@@ -1,0 +1,133 @@
+import { describe, expect, it } from 'vitest';
+import { assertCanonical } from '../src/sim/hash';
+import { scriptedBattle } from '../src/sim/scenario';
+import { createBattle, simulate } from '../src/sim/sim';
+import type { SimEvent, SimResult } from '../src/sim/types';
+
+interface Golden {
+  ticks: number;
+  perSide: number;
+  seeds: Record<string, { finalHash: number; checkpoints: number[] }>;
+}
+// Raw imports through Vite (no Node type definitions needed).
+import goldenRaw from './golden/sim-hashes.json?raw';
+const golden = JSON.parse(goldenRaw) as Golden;
+const simSources = import.meta.glob<string>('../src/sim/**/*.ts', { query: '?raw', import: 'default', eager: true });
+const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
+
+const t0 = performance.now();
+const runs = new Map<number, SimResult>();
+for (const s of SEEDS) runs.set(s, simulate(scriptedBattle(s)));
+const elapsedMs = performance.now() - t0;
+
+describe('scriptedBattle', () => {
+  it('is deterministic, valid, and respects layout rules for seeds 1..100', () => {
+    for (let seed = 1; seed <= 100; seed++) {
+      const a = scriptedBattle(seed);
+      expect(scriptedBattle(seed)).toEqual(a);
+      expect(a.units.length).toBe(24);
+      const { width, height } = a.map;
+      a.units.forEach((u, i) => {
+        expect(u.id).toBe(i + 1);
+        expect(u.side).toBe(u.id % 2 === 1 ? 'A' : 'B');
+        expect(u.x).toBeGreaterThanOrEqual(0);
+        expect(u.x).toBeLessThanOrEqual(width - 2);
+        if (u.side === 'A') {
+          expect(u.y).toBeGreaterThanOrEqual(0);
+          expect(u.y).toBeLessThanOrEqual(height / 2 - 2);
+        } else {
+          expect(u.y).toBeGreaterThanOrEqual(height / 2);
+          expect(u.y).toBeLessThanOrEqual(height - 2);
+        }
+        for (const v of a.units.slice(0, i)) {
+          expect(Math.abs(u.x - v.x) >= 2 || Math.abs(u.y - v.y) >= 2).toBe(true);
+        }
+      });
+      expect(() => createBattle(a)).not.toThrow();
+    }
+  });
+
+  it('respects perSide and maxTicks', () => {
+    for (const n of [1, 5, 12]) {
+      const b = scriptedBattle(3, { perSide: n, maxTicks: 50 });
+      expect(b.units.filter((u) => u.side === 'A').length).toBe(n);
+      expect(b.units.filter((u) => u.side === 'B').length).toBe(n);
+      expect(b.maxTicks).toBe(50);
+      expect(() => createBattle(b)).not.toThrow();
+    }
+  });
+});
+
+describe('golden hashes', () => {
+  it('golden file has the expected shape', () => {
+    expect(golden.ticks).toBe(600);
+    expect(golden.perSide).toBe(12);
+    expect(Object.keys(golden.seeds).length).toBe(40);
+  });
+
+  it('simulate twice gives identical hashes and matches the golden file', () => {
+    for (const s of SEEDS) {
+      const again = simulate(scriptedBattle(s));
+      const first = runs.get(s)!;
+      expect(again.finalHash).toBe(first.finalHash);
+      expect(again.checkpoints).toEqual(first.checkpoints);
+      const g = golden.seeds[String(s)];
+      const got = { finalHash: first.finalHash, checkpoints: first.checkpoints.map((c) => c.hash) };
+      expect(
+        got,
+        `seed ${s}: sim output differs from tests/golden/sim-hashes.json. If the sim rules changed on purpose, run \`npm run golden:update\` and commit the result.`,
+      ).toEqual(g);
+    }
+  });
+
+  it('the 40 final hashes are distinct', () => {
+    expect(new Set(SEEDS.map((s) => runs.get(s)!.finalHash)).size).toBe(40);
+  });
+});
+
+function checkIntegers(e: SimEvent): void {
+  for (const [k, v] of Object.entries(e)) {
+    if (typeof v === 'number') expect(Number.isInteger(v), `${e.type}.${k} = ${v}`).toBe(true);
+  }
+}
+
+describe('sim behaviour', () => {
+  it('state is canonical and events hold only integers', () => {
+    for (const s of SEEDS) {
+      const r = runs.get(s)!;
+      expect(() => assertCanonical(r.finalState)).not.toThrow();
+      r.events.forEach(checkIntegers);
+    }
+  });
+
+  it('units move, and stop moving at range in at least 35 of 40 seeds', () => {
+    let stopped = 0;
+    for (const s of SEEDS) {
+      const r = runs.get(s)!;
+      const moves = r.events.filter((e) => e.type === 'move');
+      expect(moves.length, `seed ${s} has move events`).toBeGreaterThan(0);
+      if (!moves.some((e) => e.tick > r.ticks - 100)) stopped++;
+    }
+    console.log(`stopped moving in last 100 ticks: ${stopped} of 40`);
+    expect(stopped).toBeGreaterThanOrEqual(35);
+  });
+
+  it('40 battles of 600 ticks run in under 10 seconds', () => {
+    console.log(`40 battles took ${Math.round(elapsedMs)} ms`);
+    expect(elapsedMs).toBeLessThan(10000);
+  });
+});
+
+describe('source scan', () => {
+  const banned = ['Math.random', 'Math.sqrt', 'Math.sin', 'Math.cos', 'Math.atan', 'Math.pow', 'Date.now', 'performance.now', 'parseFloat', 'toFixed'];
+  const files = Object.keys(simSources);
+
+  it('finds sim files', () => expect(files.length).toBeGreaterThan(5));
+
+  it('no banned float or clock APIs under src/sim', () => {
+    for (const f of files) {
+      const code = simSources[f]!.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+      for (const b of banned) expect(code.includes(b), `${f} uses ${b}`).toBe(false);
+    }
+  });
+});
