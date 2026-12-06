@@ -79,7 +79,7 @@ Each deployed unit is given a stance before the round starts. Stances are part o
 
 ## Terrain
 - Heights range from **-2 to +3 tiles** relative to a flat baseline. Terrain is **asymmetric** and randomly generated from the match seed; it is generated once per match and is identical every round, so players can learn the board.
-- **No sheer cliffs:** the generator limits the height difference between any two neighbouring tiles to at most **1 step**. Larger changes become ramps or staircases of several tiles.
+- **No sheer cliffs:** the generator limits the height difference between any two neighbouring tiles (all 8 neighbours, including diagonals) to at most **1 step**. Larger changes become ramps or staircases of several tiles.
 - **Always passable:** after generation, a flood fill checks that every tile can be reached from both deployment zones by ground units. If any tile is cut off, ramps are carved until it is connected, and there must be at least one corridor 2 tiles wide crossing the midline. Pits (-2) always have an exit ramp.
 - **Fairness checks (asymmetric but not unfair):** the generator rejects and re-rolls (deterministically, from the seed) boards where one half's average height differs from the other's by more than 0.75 steps, or where either half has fewer than 6 high-ground tiles or more than 40% of its tiles at the extremes.
 - **High ground affects visibility and range** (not damage):
