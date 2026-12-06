@@ -14,6 +14,8 @@ How we build the game, starting with the first milestone.
 5. If a design question comes up that the docs do not answer, stop and ask the user. Record the answer in `docs/07-open-questions.md`.
 
 ## Milestone 1 (M0 in `06-tech-architecture.md`): board, terrain, camera, placeholder units
+**Status: done (S1).** The grid, heights and camera changed during the session (36 x 24 tiles, heights 0..5, six replay presets); the table below is the original plan, see `09-implementation-plan.md` Status and handoff for what was built.
+
 **Goal:** open the page and see a stepped, randomly generated terrain board with checker colouring, a rotatable camera locked to the arc behind your side, and placeholder animated units standing on it. No gameplay yet.
 
 ### Shared interfaces (director writes these first)

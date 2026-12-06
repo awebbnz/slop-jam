@@ -28,6 +28,32 @@ Ranked from hardest. "Why" is what makes it hard for an agent, not just how much
 | 9 | Art, audio, results screens, GitHub Pages deploy | M5 | Volume work. | Opus |
 | (later) | Networking: QR pairing, protocol, commit-reveal, desync and reconnect | M3 | No signalling server, SDP must fit a QR code, phase-validated protocol, recovery paths, real-device testing. | **Fable** |
 
+## Status and handoff
+
+**S1 (M0) is complete** (2026-12-06, branch `claude/wizardly-davinci-e54my9`, not yet merged to `main`). Next session: **S2 on Fable**.
+
+### What exists
+- **Scaffold:** Vite, TypeScript strict (with `noUncheckedIndexedAccess`), Three.js 0.187, Vitest. `npm run dev`, `npm run build`, `npm test` (46 tests).
+- **Sim (`src/sim/`, whole numbers only):** `types.ts` (Side, Facing, UnitKind, HeightMap, helpers), `prng.ts` (`createPrng`: mulberry32 with `nextU32`, `int`, `range`), `terrain.ts` (`generateTerrain`, `validateTerrain`, `hashHeightMap`). Tuning in `src/data/terrain.ts`.
+- **Terrain:** 36 x 24 tiles, heights 0..5 (hills only), all 8 neighbours differ by at most 1, no 1x1 orphan tiles, 4-wide midline corridor, fairness checks, deterministic re-rolls (about 0.1 per seed). About 40% flat ground.
+- **Render (`src/render/`):** `layout.ts` (world layout and the yaw convention every module shares; TILE_SIZE 0.5, STEP_HEIGHT 0.2), `board.ts` (merged-geometry stepped board, baked cel shading, team tint, river, outlines), `camera.ts` (setup: arc-clamped orbit behind the active side; replay: six preset views, four corners and two sides), `sprites.ts` and `units.ts` (procedural cel-shaded units, billboard frame choice, blob shadow, colour-blind base marker, idle bob).
+- **App:** `src/main.ts` plus `src/ui/debug.ts` (seed, side, camera mode, replay view arrows, spawn controls). Preview pages: `preview/board.html`, `preview/units.html`, `preview/camera.html`.
+- **Determinism evidence:** `spikes/determinism/` (integer sim loop, Node vs Chromium, 50 seeds match) and the S1 milestone check (terrain hashes for 200 seeds match between Node and Chromium). Firefox and WebKit are not installed in the cloud container.
+
+### Decisions made during S1 (all recorded in the design docs)
+Whole numbers only in the sim; board 36 x 24 tiles with small tiles; hills 0..5, no pits; no 1x1 orphan tiles; units occupy 2x2 tiles; all tile-based numbers doubled for the finer grid; replay camera swings between four corner and two side views; laptop first; hot-seat first.
+
+### Notes for S2 (sim core)
+- **2x2 footprint:** a unit's position is the lowest-x, lowest-y tile of its block; it stands at the highest tile under it. Pathfinding, occupancy and blocking must work on 2x2 blocks.
+- **Ranges and speeds** in `02-gameplay.md` are already doubled for the fine grid. Long range on a 24-deep board is strong (Stompy reaches 18); check the balance in S3.
+- **Browser determinism test pattern:** start the Vite dev server and `page.evaluate(() => import('/src/sim/...ts'))` in Playwright Chromium, then compare with Node results (see the spike README for the global-Playwright `createRequire` trick).
+- `terrain.ts` has a diagnostic `lastGenerationRerolls()` with module state; harmless, but do not copy that pattern into sim state.
+
+### Follow-ups for later sessions (not blockers)
+- **S4:** `units.ts` places a sprite at the centre of tile (x, y); with 2x2 footprints it should sit at the centre of the block, and moving units need interpolated (non-integer) positions. Extend `UnitSpec` or add a `setPosition`.
+- **S4/S9:** the replay preset distances and setup default distance were tuned by eye at 1366x768 and 1920x1080; recheck with real battles. In setup, the arc-edge side view crops the near units at the default zoom.
+- **S8:** height tint, team tint and river are first-pass values; the art pass should revisit them.
+
 ## Sessions
 Each session starts from `main` (cloud sessions clone the default branch), works on its own `claude/<topic>` branch, and ends with the branch merged to `main` once Aidan approves. Do not start the next session until the previous milestone is on `main`.
 
@@ -108,7 +134,7 @@ Paste into a new session with the named model selected.
 **S1 (Opus):**
 > Read CLAUDE.md, docs/08-build-workflow.md and docs/09-implementation-plan.md, then run session S1 (Milestone M0 plus spike T7). You are the director. Sub-agents run on Sonnet (Haiku for mechanical tasks only). Verify each result, commit and push to a `claude/` branch, and report the spike result.
 
-**S2, S3, S6, S9 (Fable):**
+**S2, S3, S6, S9 (Fable):** (if S1 has not been merged to `main` yet, start S2 from branch `claude/wizardly-davinci-e54my9`)
 > Read CLAUDE.md, docs/08-build-workflow.md and docs/09-implementation-plan.md, then run session S<n>. You are the director on Fable. Design and write the interfaces and the tick-order or protocol rules yourself before spawning anything. Sub-agents run on Sonnet (Haiku for mechanical tasks only), never Opus or Fable. Verify every diff, run the determinism tests, commit and push to a `claude/` branch.
 
 **S4, S5, S7, S8 (Opus):**

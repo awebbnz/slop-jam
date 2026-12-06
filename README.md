@@ -17,4 +17,6 @@ A cute, turn-based tank/mech autobattler for the browser played hot-seat by two 
 
 Working instructions for Claude sessions are in [CLAUDE.md](CLAUDE.md).
 
-Status: design stage, no code yet.
+Status: Milestone M0 done (board, terrain, camera, placeholder units). Next: S2, the deterministic sim core. See [09 - Implementation plan](docs/09-implementation-plan.md#status-and-handoff).
+
+Run it: `npm install`, then `npm run dev` and open the printed URL. `npm test` runs the tests.
