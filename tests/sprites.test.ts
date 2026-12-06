@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { facingToYaw } from '../src/render/layout';
-import { chooseFrame, unitScale } from '../src/render/sprites';
+import { barFillWidth, chooseFrame, unitScale } from '../src/render/sprites';
 import { UNIT_KINDS } from '../src/sim/types';
 import type { Facing } from '../src/sim/types';
 
@@ -79,5 +79,14 @@ describe('unitScale', () => {
     expect(unitScale('zippy')).toBe(Math.min(...vals));
     expect(vals.filter((v) => v === unitScale('stompy')).length).toBe(1);
     expect(vals.filter((v) => v === unitScale('zippy')).length).toBe(1);
+  });
+});
+
+describe('barFillWidth', () => {
+  it('clamps and scales', () => {
+    expect(barFillWidth(0.5, 0.6)).toBeCloseTo(0.3);
+    expect(barFillWidth(2, 0.6)).toBeCloseTo(0.6);
+    expect(barFillWidth(-1, 0.6)).toBe(0);
+    expect(barFillWidth(NaN, 0.6)).toBe(0);
   });
 });
