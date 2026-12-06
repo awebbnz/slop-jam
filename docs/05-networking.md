@@ -38,7 +38,7 @@ Notes and risks:
 - The terrain height map is generated from the match seed (sent in `start`) with the same deterministic generator on both devices, so only the seed travels.
 - Combat is a pure function: `simulate(boardState, upgrades, roundSeed) -> events`.
 - Both devices run it independently from the same inputs, so **only inputs are sent**, not frames. Bandwidth is tiny and there is no mid-battle lag.
-- Determinism rules: fixed timestep, integer or fixed-point maths where possible, no `Math.random` (use a seeded PRNG such as mulberry32), stable iteration order (sorted by unit id), avoid transcendental functions (`Math.sin` etc.) or use lookup tables.
+- Determinism rules: fixed timestep, stable iteration order (sorted by unit id), seeded PRNG (mulberry32), and **Whole numbers only in the simulation.** Every value in sim state is an integer: positions as tile coordinates plus integer sub-tile progress (1/1000 tile), HP and damage as integers, percentages and multipliers as integer basis points (10000 = 100%), times in ticks. Distances use grid metrics or an integer square root, never `Math.sqrt`. Division rounds down explicitly (`Math.floor` or `| 0` on safe ranges). No `Math.random`, no trig or other transcendental functions, no floats in anything that is hashed. Floats are fine in `src/render/` and `src/ui/`.
 - **Desync detection:** both sides exchange state hashes; on mismatch, show an error and (host-authoritative fallback) the guest adopts the host's result.
 
 ## Fairness and cheating

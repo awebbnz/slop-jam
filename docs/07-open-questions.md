@@ -19,6 +19,7 @@
 - **Camera:** setup is locked to the 180 degree arc behind the active player's side; the battle replay starts from a neutral side-on view that can be freely adjusted during the replay. Sprites use 4 directions (3 unique frames, mirrored) for MVP.
 - **No fog of war in the replay:** both players see the whole board. Vision still exists in the sim for targeting.
 - **Setup order** alternates each round.
+- **Determinism:** **Whole numbers only in the simulation.** Every value in sim state is an integer: positions as tile coordinates plus integer sub-tile progress (1/1000 tile), HP and damage as integers, percentages and multipliers as integer basis points (10000 = 100%), times in ticks. Distances use grid metrics or an integer square root, never `Math.sqrt`. Division rounds down explicitly (`Math.floor` or `| 0` on safe ranges). No `Math.random`, no trig or other transcendental functions, no floats in anything that is hashed. Floats are fine in `src/render/` and `src/ui/`.
 
 - **Stances** (Aggressive / Balanced / Defensive) are set per unit during setup and revealed with the placement. No stance-based target priority.
 - **Leading shots** are an upgrade only, bought in ranks (25% / 50% / 75%), never perfect. Each rank costs double the previous (2 / 4 / 8).
@@ -35,7 +36,7 @@
 ## Before we build
 Needed to start the first milestones (M0 board and camera, M1 deterministic sim):
 1. **Board size and unit footprint** (19, 20): the sim grid dimensions and one-tile-per-unit rule.
-2. **Determinism approach** (27): fixed-point integers or strict floats. Must be chosen before any sim code.
+2. **Determinism approach** (27): settled, whole numbers only (see Decided).
 3. **Art approach for the prototype** (24): procedural layered placeholders vs real sprites.
 4. **Combat length cap** (21).
 
@@ -81,7 +82,7 @@ Risk spikes worth doing first: cross-browser determinism of the sim; frame rate 
 
 ## Technical
 26. Pairing UX (deferred with two-device play): is double QR scan acceptable, or add an optional small signalling fallback?
-27. Determinism: fixed-point integer maths for all sim values, or floats with strict rules?
+27. Determinism: settled, whole numbers only in the sim.
 28. Hosting: GitHub Pages or other HTTPS host?
 29. Does a match need to survive a page reload?
 

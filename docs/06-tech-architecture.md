@@ -24,6 +24,7 @@ docs/         design documents
 
 ## Key principles
 - **Sim/render separation:** the simulation emits an event stream (`move`, `fire`, `hit`, `die`, `xp`) which the renderer plays back. The sim never touches Three.js, so it can be tested headlessly and a battle can be replayed exactly from its inputs.
+- **Whole-number sim:** **Whole numbers only in the simulation.** Every value in sim state is an integer: positions as tile coordinates plus integer sub-tile progress (1/1000 tile), HP and damage as integers, percentages and multipliers as integer basis points (10000 = 100%), times in ticks. Distances use grid metrics or an integer square root, never `Math.sqrt`. Division rounds down explicitly (`Math.floor` or `| 0` on safe ranges). No `Math.random`, no trig or other transcendental functions, no floats in anything that is hashed. Floats are fine in `src/render/` and `src/ui/`.
 - **Data-driven units:** stats, upgrades, and costs live in data files so balance can change without touching logic.
 - **Phase state machine:** `Title -> Setup (first player) -> Handover -> Setup (second player) -> Battle replay -> Results -> Upgrade -> (Setup | MatchEnd)`; player input is only accepted in the phase it belongs to.
 - **Determinism tests:** run the same seeded battle twice (and in Node and a browser) and assert identical hashes; run in CI.

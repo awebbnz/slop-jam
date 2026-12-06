@@ -51,7 +51,7 @@ Tasks T1-T6 exactly as in `08-build-workflow.md`, plus one throwaway spike in `s
 
 ### S2 - M1a Sim core (Fable)
 Director designs and writes before any sub-agent starts:
-- `src/sim/fixed.ts` conventions (see Decision D2 below), `src/sim/types.ts` for `SimInput`, `SimState`, `UnitState`, `Projectile`, `SimEvent`.
+- `src/sim/fixed.ts` conventions (whole numbers only, see D2), `src/sim/types.ts` for `SimInput`, `SimState`, `UnitState`, `Projectile`, `SimEvent`.
 - `simulate(input: SimInput): SimResult` and `step(state: SimState): SimEvent[]`, `hashState(state): number`. The replay renders the event list from `simulate`, so the result is known before playback starts.
 - An **effects/modifier hook layer** (stat modifiers, on-fire, on-hit, on-land, on-damage-taken, periodic) so M4a upgrades plug in without editing the core loop.
 
@@ -92,7 +92,7 @@ From `07-open-questions.md`. Recommended answers in brackets; Aidan to confirm.
 | # | Decision | Needed by | Recommendation |
 |---|---|---|---|
 | D1 | Board 12 x 16, one unit per tile (19, 20) | S1 | Keep both for MVP |
-| D2 | Determinism approach (27) | **S2** | **Integers only in sim state.** Positions as tile coordinates plus integer sub-tile progress (e.g. 1/1000 tile), HP and damage as integers, percentages as integer basis points, distances on the grid without `Math.sqrt` (or with an integer sqrt). No floats in anything that is hashed. |
+| D2 | Determinism approach (27) | S2 | **Settled: whole numbers only** (see `07-open-questions.md` Decided). |
 | D3 | Prototype art (24) | S1 | Procedural layered placeholders until S8 |
 | D4 | Battle cap (21) | S3 | Keep 90 s |
 | D5 | Economy structure (12, 14, 15) | S5 | Loss at "below cheapest deployable unit"; offers can be saved; garage full means discard with no refund |

@@ -15,7 +15,7 @@ The design docs in `docs/` are the source of truth. Read `docs/00-vision.md` to 
 ## Engineering rules
 - TypeScript, Vite, Three.js, Vitest. Static site, no backend.
 - **Sim and render are separate.** Everything under `src/sim/` is pure TypeScript with no DOM or Three.js, deterministic, and testable headlessly.
-- **Determinism:** no `Math.random` in the sim (use the seeded PRNG), fixed timestep, stable iteration order, no reliance on floating-point functions that differ across engines. See `docs/05-networking.md`.
+- **Determinism:** whole numbers only in sim state (sub-tile positions in 1/1000 tile, percentages in basis points, times in ticks, integer square root), no `Math.random` (use the seeded PRNG), fixed timestep, stable iteration order, no trig or floats in anything hashed. See `docs/05-networking.md`.
 - Game data (units, weapons, upgrades, economy numbers) lives in data files under `src/data/`, not in logic. All numbers in the docs are placeholders.
 - Keep placeholder art procedural until real sprites exist.
 
