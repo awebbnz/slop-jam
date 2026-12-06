@@ -145,6 +145,9 @@ export function validateTerrain(map: HeightMap): string[] {
   if (extA * 10000 > T.maxExtremeShareBp * n) errors.push(`side A has too many extreme tiles (${extA}/${n})`);
   if (extB * 10000 > T.maxExtremeShareBp * n) errors.push(`side B has too many extreme tiles (${extB}/${n})`);
 
+  const orphans = countOrphans(heights);
+  if (orphans > 0) errors.push(`${orphans} orphan tiles (no orthogonal neighbour at the same height)`);
+
   return errors;
 }
 
@@ -201,6 +204,62 @@ function enforceSlopes(heights: Int8Array): void {
   }
 }
 
+const ORTHO: readonly (readonly [number, number])[] = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
+
+/** Orphan: a 1x1 island of its height, i.e. no orthogonal neighbour has the same height (single-tile peak, hole or step). */
+function isOrphan(heights: Int8Array, x: number, y: number): boolean {
+  const { width: W, height: H } = TERRAIN;
+  const h = heights[y * W + x]!;
+  for (const [dx, dy] of ORTHO) {
+    const nx = x + dx;
+    const ny = y + dy;
+    if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+    if (heights[ny * W + nx] === h) return false;
+  }
+  return true;
+}
+
+function countOrphans(heights: Int8Array): number {
+  const { width: W, height: H } = TERRAIN;
+  let n = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (isOrphan(heights, x, y)) n++;
+  return n;
+}
+
+/**
+ * Merge every orphan into a neighbouring height: the most common orthogonal neighbour height
+ * (ties to the lower one). Repeats with slope enforcement until stable or the pass limit is hit.
+ */
+function removeOrphans(heights: Int8Array): void {
+  const { width: W, height: H } = TERRAIN;
+  for (let pass = 0; pass < 20; pass++) {
+    let changed = false;
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        if (!isOrphan(heights, x, y)) continue;
+        const counts = [0, 0, 0, 0, 0, 0, 0, 0];
+        for (const [dx, dy] of ORTHO) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+          counts[heights[ny * W + nx]! - TERRAIN.minHeight]!++;
+        }
+        let best = 0;
+        for (let i = 1; i < counts.length; i++) if (counts[i]! > counts[best]!) best = i;
+        heights[y * W + x] = best + TERRAIN.minHeight;
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    enforceSlopes(heights);
+  }
+}
+
 /** Number of re-rolls used by the most recent successful generateTerrain call (diagnostics only). */
 let lastRerolls = 0;
 export function lastGenerationRerolls(): number {
@@ -213,6 +272,7 @@ export function generateTerrain(seed: number): HeightMap {
     const rng = createPrng((seed + Math.imul(k, 0x9e3779b9)) >>> 0);
     const heights = rawField(rng);
     enforceSlopes(heights);
+    removeOrphans(heights);
     const map: HeightMap = { width: TERRAIN.width, height: TERRAIN.height, heights };
     if (validateTerrain(map).length === 0) {
       lastRerolls = k;

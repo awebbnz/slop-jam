@@ -19,6 +19,8 @@
 - **Camera:** setup is locked to the 180 degree arc behind the active player's side; the battle replay starts from a neutral side-on view that can be freely adjusted during the replay. Sprites use 4 directions (3 unique frames, mirrored) for MVP.
 - **No fog of war in the replay:** both players see the whole board. Vision still exists in the sim for targeting.
 - **Setup order** alternates each round.
+- **Unit footprint:** 2x2 tiles; all tile-based numbers (ranges, speeds, splash, leash, high-ground bonuses) doubled for the finer grid.
+- **No 1x1 orphan tiles** in terrain (no single-tile peaks, holes or steps).
 - **Board:** 36 wide x 24 deep tiles (small tiles for smooth hills), halves of 36 x 12. **No pits:** terrain is hills from 0 (flat) to +5 (peak).
 - **Determinism:** **Whole numbers only in the simulation.** Every value in sim state is an integer: positions as tile coordinates plus integer sub-tile progress (1/1000 tile), HP and damage as integers, percentages and multipliers as integer basis points (10000 = 100%), times in ticks. Distances use grid metrics or an integer square root, never `Math.sqrt`. Division rounds down explicitly (`Math.floor` or `| 0` on safe ranges). No `Math.random`, no trig or other transcendental functions, no floats in anything that is hashed. Floats are fine in `src/render/` and `src/ui/`.
 
@@ -70,7 +72,7 @@ Risk spikes worth doing first: cross-browser determinism of the sim; frame rate 
 
 ## Gameplay (still open)
 19. Board size and shape: 36 wide x 24 deep tiles (wider and shallower to spread battles out, finer for smoother hills); still to confirm in playtesting.
-19a. **Rescale for the finer grid (needed before S2):** units are about 2 tiles wide. Does a unit occupy 2x2 tiles, or 1 tile with spacing rules? Ranges, speeds, splash radii and the Defensive leash were written for tiles twice the size; recommendation: double them all.
+19a. Rescale for the finer grid: settled. Units occupy 2x2 tiles; all tile-based numbers doubled.
 20. Unit footprint: one tile each, or 2x2 for the biggest units?
 21. Combat length: is a 90 s cap right?
 

@@ -73,6 +73,19 @@ describe('terrain', () => {
     expect(validateTerrain(m).some((e) => e.includes('half averages'))).toBe(true);
   });
 
+  it('detects 1x1 orphan peaks and holes', () => {
+    const W = TERRAIN.width;
+    const peak = flat(1);
+    peak.heights[10 * W + 10] = 2;
+    expect(validateTerrain(peak).some((e) => e.includes('orphan'))).toBe(true);
+    const hole = flat(1);
+    hole.heights[10 * W + 10] = 0;
+    expect(validateTerrain(hole).some((e) => e.includes('orphan'))).toBe(true);
+    const block = flat(1);
+    for (const [x, y] of [[10, 10], [11, 10], [10, 11], [11, 11]] as const) block.heights[y * W + x] = 2;
+    expect(validateTerrain(block).some((e) => e.includes('orphan'))).toBe(false);
+  });
+
   it('detects out-of-range heights', () => {
     const m = flat(0);
     m.heights[0] = 9;
