@@ -11,7 +11,7 @@
 ## Module layout (proposed)
 ```
 src/
-  sim/        pure TS, no DOM/Three: units, stats, targeting, pathfinding, PRNG, step(), hashState()
+  sim/        pure TS, no DOM/Three: terrain generation (seeded height map), line of sight, projectile arcs, units, stats, targeting, pathfinding on a height grid, PRNG, step(), hashState()
   game/       match state machine (phases), economy, XP/upgrade rules, round results
   net/        peer connection, pairing (offer/answer codec), protocol, commit-reveal, desync check
   render/     Three.js scene, board, camera controls, sprite atlas, VFX, replays sim events

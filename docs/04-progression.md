@@ -25,6 +25,7 @@ Between rounds, any unit can also buy a generic upgrade for supply (e.g. +10% HP
 Each unit gets a random name from a list ("Pip the Brave" appears once a unit earns a title such as *Slayer* at 5 kills). Names appear in the unit card and kill feed to build attachment.
 
 ## Balance levers
-- XP rates and thresholds, upgrade strength, starting supply, supply swing size, repair fee, round length caps.
-- Comeback mechanic: the losing player earns +1 extra supply and the first pick of an XP boost card.
+- XP rates and thresholds, upgrade strength, starting supply, winner/loser income, deployment cap, deployment cost scaling with level and XP, repair fee, round length caps.
+- Comeback: the loser still earns income (smaller than the winner's), and veteran upkeep naturally taxes the leader.
+- **Veteran upkeep:** the higher a unit's level and banked XP, the more supply it costs to deploy each round (see `02-gameplay.md`). Levelling a unit is therefore a trade: stronger, but a bigger share of the deployment cap.
 - Guard rails: upgrade percentages are additive, not multiplicative, to prevent runaway scaling.

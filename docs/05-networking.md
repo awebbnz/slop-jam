@@ -33,6 +33,7 @@ Notes and risks:
 | `rematch` / `leave` | both | lifecycle |
 
 ## Deterministic simulation (key decision)
+- The terrain height map is generated from the match seed (sent in `start`) with the same deterministic generator on both devices, so only the seed travels.
 - Combat is a pure function: `simulate(boardState, upgrades, roundSeed) -> events`.
 - Both devices run it independently from the same inputs, so **only inputs are sent**, not frames. Bandwidth is tiny and there is no mid-battle lag.
 - Determinism rules: fixed timestep, integer or fixed-point maths where possible, no `Math.random` (use a seeded PRNG such as mulberry32), stable iteration order (sorted by unit id), avoid transcendental functions (`Math.sin` etc.) or use lookup tables.

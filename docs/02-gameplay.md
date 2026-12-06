@@ -6,35 +6,55 @@ All numbers are **placeholders** for tuning.
 - Grid: 12 x 16 tiles. Each player owns a 12 x 8 half and may place units only there.
 - One unit per tile in MVP (large units later may occupy 2x2).
 - Facing: all units face the enemy side at start of battle.
+- **Terrain:** the board has randomly generated heights from -2 to +3 tiles. It is generated once per match from the match seed and **stays the same every round** (see Terrain below).
 - Placement is simultaneous and hidden: each player sees only their own half until both are ready (then the enemy half is revealed).
 
-## Economy
-- **Supply** is both the currency and your life total (see Match structure). Draft: start with 30 supply; no flat per-round income, it only moves through round results and spending.
-- Units cost 1-5 supply by tier. Unspent supply carries over (cap 10 banked).
-- Units already on the board are free to keep. Selling refunds 100% during the same setup phase, 70% afterwards.
-- Upgrades cost supply too (see `04-progression.md`), so the core tension is *more bodies vs. better bodies*.
+## Economy: one pool of supply (resupply) points
+There is a single supply pool per player. It is the only currency and it is also your life: the match ends when you run out.
 
-## Match structure (revised: supply points replace HQ health)
+- **Starting supply:** 30 (placeholder).
+- **Deployment cost (upkeep):** every unit you field in a round costs supply to deploy, every round. Cost = base tier cost (1-5) + level surcharge + XP surcharge (+1 more if the unit is Wrecked, the repair fee). Placeholder: +1 per level above 1, +1 per 100 banked XP. Veterans are powerful but expensive, which is the main brake on snowballing.
+- **Deployment cap:** there is a limit on how much supply can be spent on deployment each round (placeholder: 10 + 2 per round, same for both players). You cannot dump your whole pool into one round.
+- **Income, not zero-sum:** both players gain supply after every battle. The winner gains more than the loser (placeholder: winner +8, loser +5). Losing still pays, so a comeback is possible.
+- **Garage:** your roster of units persists between rounds. Unfielded units wait in the garage and cost nothing. New units are recruited from the tray at their base cost the first time you field them.
+- Upgrades cost supply too (see `04-progression.md`).
+
+## Match structure
 - **A round ends when one side has no units left** (or the 90 s cap, see combat rules).
-- **The match ends when one player runs out of supply points** (they can no longer resupply, i.e. return units to the field).
-- Supply points go up and down with results: the round winner gains supply and the loser loses supply (amounts are a draft, see below).
-- Supply is spent to return Wrecked units to the field (repair fee) and, in the draft model, to buy new units and upgrades.
+- **The match ends when a player runs out of supply points:** at the start of a setup phase, if their supply is below the cheapest deployment cost they have, they lose.
+- Supply falls through deployment spending and rises through income, so it goes up and down based on results and choices.
 - A match typically lasts 5-8 rounds (to be tuned).
-
-### Draft supply swing (placeholder, open question 1-3 in `07-open-questions.md`)
-- Swing = total cost of the winner's surviving units, minimum 2.
-- Winner gains the swing; loser loses the swing. A draw (both wiped) swings nothing.
-- Hitting 0 supply after a round ends the match.
-- The earlier HQ-health model (20 HP, damage = survivor cost) is dropped; its formula is reused here only as the swing size.
+- The earlier HQ-health model is dropped.
 
 ## Fallen units return as Wrecked
 Units are not lost permanently. Every unit that died comes back at the start of the next setup phase in the **Wrecked** state:
 - +10% damage ("aggressive"), -20% max HP and +15% damage taken ("fragile") - placeholder values
 - Keeps only half of the XP it banked **during the battle it died in** (rounded down); XP and levels from earlier rounds are never lost, so a unit never drops a level or loses upgrades
-- Returning costs a small **repair fee** of 1 supply per unit (placeholder, flat regardless of tier). A unit you cannot or will not pay for stays in the garage and is not fielded that round
+- Returning costs a small **repair fee** of +1 supply on top of the unit's normal deployment cost (placeholder). A unit you cannot or will not pay for stays in the garage and is not fielded that round
 - Deaths therefore cost supply, half the battle's XP, and tempo
 - A Wrecked unit that survives the next battle loses the status; one that dies again is Wrecked again and halves that battle's XP again
 - Wrecked units are visibly dented/smoking and display a small angry-face icon
+
+## Weapons
+Primary weapons are **artillery, bombs and short-range missiles**, with **small machine guns** for light damage.
+
+| Weapon | Role | Trajectory | Notes |
+|---|---|---|---|
+| Artillery | Long range, splash | High arc, ignores line of sight, min range | Strong from high ground, slow to fire |
+| Bombs | Medium range, big splash | Lobbed, lands on a tile | Can hit units behind blocking terrain |
+| Short-range missiles | Burst damage | Flat/curved, needs line of sight | Fast and punchy, short range |
+| Machine gun | Light chip damage | Direct, needs line of sight | Cheap, rapid fire, good against Light armour |
+
+The current roster below predates this and is a **placeholder** to be re-themed around these weapons (the Tesla mech especially).
+
+## Terrain
+- Heights range from **-2 to +3 tiles** relative to a flat baseline, generated from the match seed (smooth noise, then quantised to whole steps).
+- It is generated once per match and is identical every round, so players can learn the board and plan around it.
+- **High ground** (proposed): +1 range per height step above the target (artillery most of all), and unobstructed line of sight over lower units.
+- **Line of sight:** a tile two or more steps higher than the tiles between a shooter and target blocks direct-fire weapons (machine guns, missiles). Artillery and bombs arc over it.
+- **Slopes:** moving up a step costs extra movement time (placeholder +50% per step), going down is free. A drop or climb of more than 1 step between neighbouring tiles is impassable for ground units (cliff).
+- **Fairness:** to avoid one side getting better ground, generation is mirrored (rotational symmetry) between the two halves (proposal, see open questions).
+- Terrain is part of the deterministic simulation inputs (seed only), so both devices build the same height map.
 
 ## Unit roster (MVP)
 Stats: HP, Damage per shot (DMG), attack interval in ticks (ATK), range in tiles (RNG), move speed in tiles/s (SPD). Armor type matters for damage multipliers.

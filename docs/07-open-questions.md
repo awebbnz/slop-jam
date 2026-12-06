@@ -2,41 +2,56 @@
 
 ## Decided
 - **Fallen units return** each round as Wrecked: slightly more damage, more fragile, half the XP they banked in that battle; levels and earlier XP are never lost. Wrecked lasts until the unit survives a battle. (`02-gameplay.md`)
-- **Repair fee:** returning a Wrecked unit costs a small amount of supply (draft: 1 per unit).
+- **Repair fee:** a Wrecked unit costs a little extra to deploy (draft +1).
 - **XP banking:** kill XP is pending for 10 s; dying earlier loses it; pending XP banks at battle end if the killer is alive. (`04-progression.md`)
 - **Round win condition:** a round ends when one side has no units left (90 s cap as a safety).
-- **Match end:** a player running out of supply points loses. Supply rises and falls with round results. HQ health is removed.
+- **One supply pool**, not zero-sum: both players earn income each round, the winner more than the loser.
+- **Deployment cap:** a limit on how much supply can be spent on deployment per round.
+- **Veteran upkeep:** deployment cost rises with a unit's level and XP.
+- **Match end:** a player who runs out of supply points loses. HQ health is removed.
+- **Terrain:** randomly generated heights from -2 to +3, same every round of a match.
+- **Weapons:** artillery, bombs and short-range missiles as primary weapons, small machine guns for light damage.
+- **Art direction:** cute, chunky, animated, with oversized legs, heads and cannons; not realistic.
 - **1v1 only, multiplayer only, no bot.**
 - **Camera** is locked to the 180 degree arc behind your own side; sprites use 4 directions (3 unique frames, mirrored) for MVP.
 
-## To settle on the supply model
-1. **One pool or two?** Draft: a single pool pays for buying units, upgrades and repair fees, and it is also your life total. Spending big therefore brings you closer to losing. Alternative: a spending pool plus a separate resupply pool that only the win/loss swing touches.
-2. **Swing size:** draft is survivors' total cost (min 2). Alternatives: fixed amount per round, or growing each round.
-3. **Zero-sum or not?** Draft: the winner gains exactly what the loser loses. That is snowbally; the alternative is the loser losing the swing while the winner gains less, or a flat per-round income for both.
-4. **Is there per-round income?** The earlier +6 per round is removed in the draft. Without it, supply only moves through results and spending.
-5. **At exactly 0 or below:** instant loss, or can the player still fight one more round with units already on the board?
-6. **Repair fee size:** flat 1 per unit, or scaled by tier/level?
-7. **Starting supply** and how it relates to the match length target of 5-8 rounds.
+## To settle on the economy numbers
+1. **Income amounts:** draft is winner +8, loser +5. Is that gap right?
+2. **Deployment cap:** draft is 10 + 2 per round. Fixed, rising, or tied to something else?
+3. **Upkeep scaling:** draft is +1 per level above 1 and +1 per 100 banked XP. Too steep, too flat?
+4. **Starting supply:** draft is 30.
+5. **Loss trigger:** draft is "supply below your cheapest deployable unit at the start of setup". Or strictly 0?
+6. **Do upgrades cost supply** from the same pool, or only level-up picks (free)?
+7. **Garage size:** can you hold unlimited units, or is there a roster cap?
+8. **Recruiting new units:** base cost paid at first deployment, or a separate purchase?
+9. **Selling/discarding units:** allowed, and for what refund?
+
+## To settle on terrain and weapons
+10. **Mirrored or asymmetric terrain?** Mirroring keeps it fair; fully random is more varied but can favour a side.
+11. **Do the two halves have the same height range,** and can units placed in the -2 pits be hit by anything?
+12. **Is the river/midline** still a feature, or does terrain replace it? (Cliffs or water at the centre?)
+13. **Weapon-to-unit assignment:** the current roster needs re-theming around artillery/bombs/missiles/MG. Do you want to rename or reshape any of the 8 units?
+14. **High-ground bonus:** range only, or also damage and visibility?
+15. **Friendly fire** from splash weapons?
 
 ## Gameplay (still open)
-8. Board size and shape: 12 x 16 is a guess.
-9. Unit footprint: one tile each, or 2x2 for the biggest units?
-10. Terrain and obstacles in MVP?
-11. Combat length: is a 90 s cap right?
+16. Board size and shape: 12 x 16 is a guess; terrain may change what feels right.
+17. Unit footprint: one tile each, or 2x2 for the biggest units?
+18. Combat length: is a 90 s cap right?
 
 ## Player experience
-12. Hidden placement: is commit-reveal worth the complexity on trusted LAN?
-13. Touch controls: drag from tray vs tap-select then tap-tile.
+19. Hidden placement: is commit-reveal worth the complexity on trusted LAN?
+20. Touch controls: drag from tray vs tap-select then tap-tile.
 
 ## Art and audio
-14. Art production: hand-drawn atlas, AI-assisted, or procedural placeholders for a long time?
-15. Faces on units: every unit, or only mechs?
+21. Art production: hand-drawn atlas, AI-assisted, or procedural layered parts for a long time?
+22. Faces on units: every unit, or only mechs?
 
 ## Technical
-16. Pairing UX: is double QR scan acceptable, or add an optional small signalling fallback?
-17. Determinism: fixed-point integer maths for all sim values, or floats with strict rules?
-18. Hosting: GitHub Pages or other HTTPS host?
-19. Does a match need to survive a page reload?
+23. Pairing UX: is double QR scan acceptable, or add an optional small signalling fallback?
+24. Determinism: fixed-point integer maths for all sim values, or floats with strict rules?
+25. Hosting: GitHub Pages or other HTTPS host?
+26. Does a match need to survive a page reload?
 
 ## Naming
-20. Final game title and unit names/personalities.
+27. Final game title and unit names/personalities.

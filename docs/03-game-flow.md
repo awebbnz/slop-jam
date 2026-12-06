@@ -14,7 +14,8 @@ Title -> Pairing (host/join) -> Match start
 - Details in `05-networking.md`.
 
 ## 2. Setup phase (about 60-90 s, timer)
-- Player spends supply to buy units from the tray and drags them onto their half; units can be moved, sold, and upgraded.
+- Player chooses which units from their garage to deploy (paying each unit's deployment cost, up to the per-round deployment cap) and drags them onto their half; units can be moved, undeployed (refund within the same setup phase), and upgraded.
+- Terrain is the same every round and always visible; players plan positions around height and line of sight.
 - Level-ups from the previous round are resolved first (pick 1 of 3 upgrades per levelled unit).
 - Camera is freely rotatable; a toggle shows the last battle's replay heat-map (stretch).
 - The player taps **Ready**. A ready player can unready until both are ready. Timer expiry auto-readies.
@@ -29,7 +30,7 @@ Title -> Pairing (host/join) -> Match start
 - Every N ticks both devices compare a state hash; a mismatch is flagged (see networking).
 
 ## 5. Results
-- Banner "Round won/lost", supply swing animation (supply flows from loser to winner), MVP unit highlight, list of kills and XP gained, survivors listed.
+- Banner "Round won/lost", supply income animation (winner gets more than the loser), MVP unit highlight, list of kills and XP gained, survivors listed.
 - Fallen units are returned as **Wrecked** (half XP, aggressive but fragile) for the next setup phase; see `02-gameplay.md`.
 
 ## 6. Level-up and upgrade
