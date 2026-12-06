@@ -16,19 +16,20 @@
 - **1v1 only, multiplayer only, no bot.**
 - **Camera** is locked to the 180 degree arc behind your own side; sprites use 4 directions (3 unique frames, mirrored) for MVP.
 
-- **Stances** (Aggressive / Balanced / Defensive) are set per unit during setup and revealed with the placement.
-- **Leading shots** are an upgrade only, bought in ranks (25% / 50% / 75%), never perfect.
+- **Stances** (Aggressive / Balanced / Defensive) are set per unit during setup and revealed with the placement. No stance-based target priority.
+- **Leading shots** are an upgrade only, bought in ranks (25% / 50% / 75%), never perfect. Each rank costs double the previous (2 / 4 / 8).
+- **Minimum range** scales with weapon size: MG none, missiles 1, bombs 2, artillery 3.
+- **High ground** affects range and visibility, not damage.
+- **Roster:** the current 8 units are kept.
 - **Skirmishers** cannot kill a 3-5 cost unit alone: flat armour makes their guns useless against heavies, and big units have weak backup MGs for when skirmishers get inside their minimum range.
 - **Friendly fire:** off.
 - **Landing markers:** on, visible to both players.
 
 ## To settle on the combat model
-1. **Stance details:** are three stances enough, and should stance also let you set a priority target (e.g. "go for artillery") for aggressive units?
-2. **Lead ranks:** are 25% / 50% / 75% right, and what should each rank cost?
-3. **Armour values:** flat reduction of 0 / 1 / 2 per hit. Do heavy units become too immune to MGs, or is that the point?
-4. **Roster review:** are the 8 units and their roles right, and do you want more skirmisher or more artillery units in the MVP?
-5. **Min range:** is 3 tiles right for artillery, and should bombs and missiles also have one (currently 1)?
-6. **High-ground bonus:** range only, or also damage and visibility?
+1. **Lead ranks:** are 25% / 50% / 75% the right accuracy chunks?
+2. **Armour values:** flat reduction of 0 / 1 / 2 per hit. Do heavy units become too immune to MGs, or is that the point?
+3. **High-ground numbers:** +1 range per step up to +2, and +1 sight per step. Are those about right, and is there a penalty for shooting uphill?
+4. **Visibility rules:** can a unit only target what it sees, or is there a shared team vision so artillery can fire at what an ally spots?
 
 ## To settle on the economy numbers
 8. **Income amounts:** draft is winner +8, loser +5.

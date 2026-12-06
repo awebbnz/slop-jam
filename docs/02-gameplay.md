@@ -47,7 +47,7 @@ Flight time is in ticks (20 ticks = 1 second). All numbers are placeholders.
 | Weapon | Role | Range | Flight time | Splash | Notes |
 |---|---|---|---|---|---|
 | Artillery | Heaviest damage, long range | 6-9, min range 3 | 30-36 (about 1.5-1.8 s) | radius 1 | High arc, ignores line of sight. Must plant for 10 ticks before firing, cancelled by moving. Lands on the target's tile at the moment of firing. |
-| Bombs | Big splash, medium range | 3-6, min range 1 | 20 (1.0 s) | radius 1 | Lobbed, ignores line of sight, can hit units behind cliffs. Can fire while moving slowly. |
+| Bombs | Big splash, medium range | 3-6, min range 2 | 20 (1.0 s) | radius 1 | Lobbed, ignores line of sight, can hit units behind cliffs. Can fire while moving slowly. |
 | Short-range missiles | Burst damage, close/medium | 3-4 | 10 (0.5 s) | radius 0 (small blast) | Salvo of 3, needs line of sight. Short delay, hard to dodge unless the target is fast or close to cover. |
 | Machine gun | Light chip damage | 2-3 | 0-2 (near instant) | none | Direct fire, needs line of sight, rapid and weak. Can fire while moving. Cannot be dodged but deals low damage. |
 
@@ -64,6 +64,9 @@ Every inbound artillery, bomb or missile shows a **landing marker** on the groun
 - A **Lead** upgrade makes the shell aim partly ahead of the target's current movement. The accuracy rises in chunks, never to perfect: **Lead I** 25%, **Lead II** 50%, **Lead III** 75% of the full predicted offset (placeholder). Even at Lead III the shell is still scattered by the seeded PRNG and can be dodged by a unit that changes direction.
 - Prediction assumes the target keeps its current heading and speed, so turning or stopping beats it.
 
+### Minimum range by weapon size
+Minimum range scales with the size of the weapon: machine guns none, short-range missiles 1 tile, bombs 2 tiles, artillery and heavy artillery 3 tiles. A target inside a unit's minimum range can only be answered with its small secondary weapon.
+
 ### Friendly fire
 **Off.** Splash and projectiles only damage enemy units.
 
@@ -79,7 +82,10 @@ Each deployed unit is given a stance before the round starts. Stances are part o
 - **No sheer cliffs:** the generator limits the height difference between any two neighbouring tiles to at most **1 step**. Larger changes become ramps or staircases of several tiles.
 - **Always passable:** after generation, a flood fill checks that every tile can be reached from both deployment zones by ground units. If any tile is cut off, ramps are carved until it is connected, and there must be at least one corridor 2 tiles wide crossing the midline. Pits (-2) always have an exit ramp.
 - **Fairness checks (asymmetric but not unfair):** the generator rejects and re-rolls (deterministically, from the seed) boards where one half's average height differs from the other's by more than 0.75 steps, or where either half has fewer than 6 high-ground tiles or more than 40% of its tiles at the extremes.
-- **High ground** (proposed): +1 range per height step above the target and better line of sight; artillery benefits the most.
+- **High ground affects visibility and range** (not damage):
+  - **Range:** +1 range per height step the shooter is above its target, up to +2 (placeholder). Artillery and bombs benefit the most.
+  - **Visibility:** a unit can only target what it can see. Sight is the weapon's range plus 1, and each step of height adds +1 sight. Units on low ground cannot see past a rise that is two or more steps higher, while units on high ground see over lower units and terrain.
+  - There is no damage bonus for height.
 - **Line of sight:** a tile two or more steps higher than the tiles between a shooter and target blocks direct-fire weapons (machine guns, missiles). Artillery and bombs arc over it.
 - **Slopes:** moving up a step costs extra movement time (placeholder +50% per step), going down is free.
 - Terrain is part of the deterministic simulation inputs (the match seed only), so both devices build the same height map.
@@ -94,7 +100,7 @@ Stats: HP, Damage per shot or salvo (DMG), attack interval in ticks (ATK), range
 | **Patch** | Repair mech | 2 | none | none | 60 | - | - | 3 | 1.4 | Light (0) | Heals lowest-HP ally 4 HP/s. Good at keeping skirmishers alive. |
 | **Shelly** | Shield tank | 3 | MG | none | 110 | 3 | 5 | 3 | 0.9 | Heavy (2) | Shield bubble absorbs 60 damage for allies behind it, and shells landing inside are halved. Counters artillery clumps. |
 | **Bruno** | Heavy tank | 3 | Missile salvo, min range 1 | MG (weak) | 150 | 3 x 8 | 30 | 4 | 0.8 | Heavy (2) | Frontline tank. Taunts nearby enemies. Strong against skirmishers that get close. |
-| **Sparky** | Bomber mech | 3 | Bombs, min range 1 | MG (weak) | 70 | 30 | 40 | 5 | 1.2 | Medium (1) | Lobs bombs from medium range. Can fire while walking. Punishes clumps and stationary targets. |
+| **Sparky** | Bomber mech | 3 | Bombs, min range 2 | MG (weak) | 70 | 30 | 40 | 5 | 1.2 | Medium (1) | Lobs bombs from medium range. Can fire while walking. Punishes clumps and stationary targets. |
 | **Boomer** | Mortar tank | 3 | Artillery, min range 3 | MG (weak) | 45 | 70 | 60 | 8 | 0.7 | Medium (1) | Long-range artillery. Plants to fire. A skirmisher inside min range can only be answered with the weak MG. |
 | **Stompy** | Walker mech | 5 | Heavy artillery, min range 3 | MG (weak) | 260 | 100 | 70 | 9 | 0.6 | Heavy (2) | Highest damage in the game but slowest and cannot dodge. Inside min range it only has the weak MG. |
 

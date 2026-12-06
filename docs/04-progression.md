@@ -22,7 +22,7 @@ Placeholder prices: common 2, class 3, rare 4 (level 3 only). Upgrades do not co
 - *Tough Plating*: -15% splash damage taken.
 
 ### Class and weapon upgrades (reviewed against the new weapons)
-- **Lead (artillery, bombs, missiles):** *Lead I / II / III* raise predictive aim to 25% / 50% / 75% of a moving target's offset. Never perfect, bought in ranks (price rises each rank), and still scattered. Mutually exclusive with Homing on one unit.
+- **Lead (artillery, bombs, missiles):** *Lead I / II / III* raise predictive aim to 25% / 50% / 75% of a moving target's offset. Never perfect, bought in ranks, and still scattered. **Each rank costs double the previous one:** Lead I 2, Lead II 4, Lead III 8 supply (placeholder). Mutually exclusive with Homing on one unit.
 - **Artillery (Boomer, Stompy):** *Faster Shells* (-20% flight time, harder to dodge), *Wide Blast* (+0.5 splash radius), *Quick Plant* (-50% plant time), *Spotter* (+1 range on high ground), *Cluster Shot* (shell splits into 3 small ones).
 - **Bombs (Sparky):** *Big Bang* (+0.5 splash radius), *Run and Gun* (full fire rate while moving), *Delayed Fuse* (bomb lingers 1 s and re-explodes), *Sticky Bomb* (target is slowed).
 - **Missiles (Bruno):** *Extra Missile* (+1 per salvo), *Homing* (missiles bend slightly toward a moving target), *Loud Horn* (taunt range +1), *Reactive Armour* (shock-wave when HP drops below 30%).
