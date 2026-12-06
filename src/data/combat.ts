@@ -23,4 +23,22 @@ export const COMBAT: CombatTuning = {
   repathWaitTicks: 5,
   /** Hooks may trigger damage that triggers hooks; beyond this nesting depth hooks are skipped. */
   maxHookDepth: 4,
+  /** Reaction delay before a unit evades a landing marker, in ticks. */
+  evadeDelayTicks: 4,
+  /** How far (tiles, Chebyshev) an evading unit searches for a safe block. */
+  evadeSearchRadius: 4,
+  /** Aggressive units evade only below 50% HP or when the shell alone is lethal. */
+  aggressiveEvadeHpBp: 5000,
+  /** Splash damage falls off to 50% at the edge of the radius. */
+  splashEdgeBp: 5000,
+  /** Bombs fired while walking reload at half speed (interval x2). */
+  slowFireBp: 20000,
+  /** Shells, bombs and missiles hitting a unit inside a live shield bubble are halved. */
+  shieldShellBp: 5000,
+  /** Defensive stance leash, in tiles from the starting block. */
+  leashTiles: 4,
+  /** Kill XP per point of the victim's cost (docs/04-progression.md: cost x 10). */
+  xpPerCost: 10,
+  /** Pending kill XP banks after 10 s alive. */
+  xpBankTicks: 200,
 };

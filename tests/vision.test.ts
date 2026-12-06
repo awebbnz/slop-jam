@@ -30,7 +30,15 @@ function unit(o: { id: number; side: 'A' | 'B'; x: number; y: number; sight?: nu
     killerId: 0,
     targetId: 0,
     repathAt: 0,
-    stats: { maxHp: 10, armour: 0, speed: 50, range: 4, sight: o.sight ?? 6, damageBp: 10000, damageTakenBp: 10000, splashTakenBp: 10000 },
+    stats: { maxHp: 10, armour: 0, speed: 50, range: 4, sight: o.sight ?? 6, damageBp: 10000, damageTakenBp: 10000, splashTakenBp: 10000, salvo: 0, flightBp: 10000, splash: 0, scatter: 0, plantTicks: 0, leadBp: 0, moveFireBp: 10000, evadeDelay: 4, tauntRange: 0, shield: 0, heal: 0 },
+    plant: 0,
+    primaryReadyAt: 0,
+    secondaryReadyAt: 0,
+    shield: 0,
+    healTargetId: 0,
+    kills: 0,
+    xp: 0,
+    pendingXp: [],
     effects: [],
   };
 }
