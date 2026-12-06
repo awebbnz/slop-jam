@@ -29,7 +29,7 @@ Title -> Pairing (host/join) -> Match start
 - Every N ticks both devices compare a state hash; a mismatch is flagged (see networking).
 
 ## 5. Results
-- Banner "Round won/lost", HQ damage animation, MVP unit highlight, list of kills and XP gained, survivors listed.
+- Banner "Round won/lost", supply swing animation (supply flows from loser to winner), MVP unit highlight, list of kills and XP gained, survivors listed.
 - Fallen units are returned as **Wrecked** (half XP, aggressive but fragile) for the next setup phase; see `02-gameplay.md`.
 
 ## 6. Level-up and upgrade
@@ -37,7 +37,7 @@ Title -> Pairing (host/join) -> Match start
 - Income is added, then the next Setup begins.
 
 ## 7. Match end
-- When an HQ reaches 0: victory/defeat screen with match stats (rounds, kills, top unit), a Rematch button that re-uses the existing connection, and a Leave button.
+- When a player runs out of supply points: victory/defeat screen with match stats (rounds, kills, top unit), a Rematch button that re-uses the existing connection, and a Leave button.
 
 ## Edge cases
 - **Disconnect:** pause with a 60 s reconnect window; after that, the remaining player wins by forfeit.

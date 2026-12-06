@@ -27,10 +27,10 @@ Chibi vehicles with oversized turrets and wheels, thick dark outlines, flat colo
 
 ## UI
 - Chunky rounded panels, thick outlines matching the sprite style, bright button colours. Font: rounded display face (e.g. Fredoka or Baloo 2).
-- **Setup HUD:** top bar (round, HQ health, supply), bottom tray of unit cards to drag onto the board, ready button, timer ring.
+- **Setup HUD:** top bar (round, both players' supply meters), bottom tray of unit cards to drag onto the board, ready button, timer ring.
 - **Unit card:** portrait, name, level pips, cost, three mini stat bars.
 - **Battle HUD:** health bars over units (team coloured), floating damage numbers, XP stars flying to the killer, speed toggle (1x/2x), skip button.
-- **Results screen:** round summary, MVP unit, HQ damage, level-up fanfare.
+- **Results screen:** round summary, MVP unit, supply swing, level-up fanfare.
 - Colour-blind support: team marker shapes (circle vs diamond) on unit bases in addition to colour.
 
 ## VFX and audio

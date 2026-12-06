@@ -9,22 +9,30 @@ All numbers are **placeholders** for tuning.
 - Placement is simultaneous and hidden: each player sees only their own half until both are ready (then the enemy half is revealed).
 
 ## Economy
-- **Supply** is the currency. Start with 12 supply; gain +6 each round (+1 bonus for a win streak, capped).
+- **Supply** is both the currency and your life total (see Match structure). Draft: start with 30 supply; no flat per-round income, it only moves through round results and spending.
 - Units cost 1-5 supply by tier. Unspent supply carries over (cap 10 banked).
 - Units already on the board are free to keep. Selling refunds 100% during the same setup phase, 70% afterwards.
 - Upgrades cost supply too (see `04-progression.md`), so the core tension is *more bodies vs. better bodies*.
 
-## Match structure
-- Each player has an **HQ** with 20 HP.
-- After each battle, the loser's HQ takes damage equal to the total cost of the winner's surviving units (minimum 2).
-- First player to 0 HQ HP loses. Draw (both wiped) = both HQs take 2.
-- A match typically lasts 5-8 rounds.
+## Match structure (revised: supply points replace HQ health)
+- **A round ends when one side has no units left** (or the 90 s cap, see combat rules).
+- **The match ends when one player runs out of supply points** (they can no longer resupply, i.e. return units to the field).
+- Supply points go up and down with results: the round winner gains supply and the loser loses supply (amounts are a draft, see below).
+- Supply is spent to return Wrecked units to the field (repair fee) and, in the draft model, to buy new units and upgrades.
+- A match typically lasts 5-8 rounds (to be tuned).
+
+### Draft supply swing (placeholder, open question 1-3 in `07-open-questions.md`)
+- Swing = total cost of the winner's surviving units, minimum 2.
+- Winner gains the swing; loser loses the swing. A draw (both wiped) swings nothing.
+- Hitting 0 supply after a round ends the match.
+- The earlier HQ-health model (20 HP, damage = survivor cost) is dropped; its formula is reused here only as the swing size.
 
 ## Fallen units return as Wrecked
 Units are not lost permanently. Every unit that died comes back at the start of the next setup phase in the **Wrecked** state:
 - +10% damage ("aggressive"), -20% max HP and +15% damage taken ("fragile") - placeholder values
 - Keeps only half of the XP it banked **during the battle it died in** (rounded down); XP and levels from earlier rounds are never lost, so a unit never drops a level or loses upgrades
-- Returning is free, so deaths cost XP and tempo, not supply
+- Returning costs a small **repair fee** of 1 supply per unit (placeholder, flat regardless of tier). A unit you cannot or will not pay for stays in the garage and is not fielded that round
+- Deaths therefore cost supply, half the battle's XP, and tempo
 - A Wrecked unit that survives the next battle loses the status; one that dies again is Wrecked again and halves that battle's XP again
 - Wrecked units are visibly dented/smoking and display a small angry-face icon
 
