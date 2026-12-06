@@ -2,7 +2,7 @@
 for slop games
 
 ## Tiny Tanks Tactics (working title)
-A cute, turn-based tank/mech autobattler for the browser with local two-device multiplayer. Design proposal:
+A cute, turn-based tank/mech autobattler for the browser played hot-seat by two players on one laptop. Design proposal:
 
 - [00 - Vision](docs/00-vision.md)
 - [01 - Visual design](docs/01-visual-design.md)
@@ -13,7 +13,10 @@ A cute, turn-based tank/mech autobattler for the browser with local two-device m
 - [06 - Tech architecture](docs/06-tech-architecture.md)
 - [07 - Open questions](docs/07-open-questions.md)
 - [08 - Build workflow](docs/08-build-workflow.md)
+- [09 - Implementation plan](docs/09-implementation-plan.md)
 
 Working instructions for Claude sessions are in [CLAUDE.md](CLAUDE.md).
 
-Status: design stage, no code yet.
+Status: Milestone M0 done (board, terrain, camera, placeholder units). Next: S2, the deterministic sim core. See [09 - Implementation plan](docs/09-implementation-plan.md#status-and-handoff).
+
+Run it: `npm install`, then `npm run dev` and open the printed URL. `npm test` runs the tests.

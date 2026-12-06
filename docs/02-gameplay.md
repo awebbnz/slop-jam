@@ -3,11 +3,12 @@
 All numbers are **placeholders** for tuning.
 
 ## Board and placement
-- Grid: 12 x 16 tiles. Each player owns a 12 x 8 half and may place units only there.
-- One unit per tile in MVP (large units later may occupy 2x2).
+- Grid: 36 x 24 tiles (36 wide, 24 deep), wide and shallow so the battle spreads out sideways. Tiles are small (half the earlier size) so hills are smooth; a unit is about 2 tiles wide. Each player owns a 36 x 12 half and may place units only there.
+- **Footprint: every unit occupies a 2x2 block of tiles.** Footprints cannot overlap. A unit's position is the corner tile of its block with the lowest x and y; it moves one tile at a time. It stands at the height of the highest tile under it (placeholder).
+- All tile-based numbers below (ranges, speeds, splash radii, stance leash, high-ground range and sight bonuses) were doubled when the grid became finer; height-based numbers (steps) were not.
 - Facing: all units face the enemy side at start of battle.
-- **Terrain:** the board has randomly generated heights from -2 to +3 tiles. It is generated once per match from the match seed and **stays the same every round** (see Terrain below).
-- Placement is simultaneous and hidden: each player sees only their own half until both are ready (then the enemy half is revealed).
+- **Terrain:** the board has randomly generated hills from 0 to +5 steps (no pits). It is generated once per match from the match seed and **stays the same every round** (see Terrain below).
+- Placement is taken **in turns and hidden** (hot-seat on one laptop): one player sets up, taps Ready, a hand-over screen covers the board, then the other player sets up. During setup each player sees only their own half; the enemy half is revealed when the battle replay starts. Which player sets up first alternates each round.
 
 ## Economy: one pool of supply (resupply) points
 There is a single supply pool per player. It is the only currency and it is also your life: the match ends when you run out.
@@ -46,13 +47,13 @@ Flight time is in ticks (20 ticks = 1 second). All numbers are placeholders.
 
 | Weapon | Role | Range | Flight time | Splash | Notes |
 |---|---|---|---|---|---|
-| Artillery | Heaviest damage, long range | 6-9, min range 3 | 30-36 (about 1.5-1.8 s) | radius 1 | High arc, ignores line of sight. Must plant for 10 ticks before firing, cancelled by moving. Lands on the target's tile at the moment of firing. |
-| Bombs | Big splash, medium range | 3-6, min range 2 | 20 (1.0 s) | radius 1 | Lobbed, ignores line of sight, can hit units behind cliffs. Can fire while moving slowly. |
-| Short-range missiles | Burst damage, close/medium | 3-4 | 10 (0.5 s) | radius 0 (small blast) | Salvo of 3, needs line of sight. Short delay, hard to dodge unless the target is fast or close to cover. |
-| Machine gun | Light chip damage | 2-3 | 0-2 (near instant) | none | Direct fire, needs line of sight, rapid and weak. Can fire while moving. Cannot be dodged but deals low damage. |
+| Artillery | Heaviest damage, long range | 12-18, min range 6 | 30-36 (about 1.5-1.8 s) | radius 2 | High arc, ignores line of sight. Must plant for 10 ticks before firing, cancelled by moving. Lands on the target's tile at the moment of firing. |
+| Bombs | Big splash, medium range | 6-12, min range 4 | 20 (1.0 s) | radius 2 | Lobbed, ignores line of sight, can hit units behind cliffs. Can fire while moving slowly. |
+| Short-range missiles | Burst damage, close/medium | 6-8, min range 2 | 10 (0.5 s) | radius 1 (small blast) | Salvo of 3, needs line of sight. Short delay, hard to dodge unless the target is fast or close to cover. |
+| Machine gun | Light chip damage | 4-6 | 0-2 (near instant) | none | Direct fire, needs line of sight, rapid and weak. Can fire while moving. Cannot be dodged but deals low damage. |
 
 ### Landing markers (on)
-Every inbound artillery, bomb or missile shows a **landing marker** on the ground for its flight time. Markers are **visible to both players**, so battles are readable and dodges feel fair. **Markers stay visible inside the fog of war**: even if a spotter dies or an area is out of vision, the marker remains until the shell lands. Vision itself is live, so if the unit providing it dies, the team loses that sight (and any targets it was providing), but already-fired shells and their markers are unaffected.
+Every inbound artillery, bomb or missile shows a **landing marker** on the ground for its flight time. Markers are **visible to both players**, so battles are readable and dodges feel fair. **The replay draws no fog of war**: both players see the whole board, every unit and every marker. Vision still exists inside the simulation, where it decides what units can target. Vision is live, so if the unit providing it dies, the team loses that sight (and any targets it was providing), but already-fired shells and their markers are unaffected.
 
 ### Dodging (evade rule)
 - A unit that is not planting or mid-attack will step out of a blast area it is standing in if it can reach a safe tile before the shell lands (movement needed = distance to the nearest safe tile; reaction delay of 4 ticks). How eagerly it does this depends on its **stance** (below).
@@ -65,7 +66,7 @@ Every inbound artillery, bomb or missile shows a **landing marker** on the groun
 - Prediction assumes the target keeps its current heading and speed, so turning or stopping beats it.
 
 ### Minimum range by weapon size
-Minimum range scales with the size of the weapon: machine guns none, short-range missiles 1 tile, bombs 2 tiles, artillery and heavy artillery 3 tiles. A target inside a unit's minimum range can only be answered with its small secondary weapon.
+Minimum range scales with the size of the weapon: machine guns none, short-range missiles 2 tiles, bombs 4 tiles, artillery and heavy artillery 6 tiles. A target inside a unit's minimum range can only be answered with its small secondary weapon.
 
 ### Friendly fire
 **Off.** Splash and projectiles only damage enemy units.
@@ -74,39 +75,40 @@ Minimum range scales with the size of the weapon: machine guns none, short-range
 Each deployed unit is given a stance before the round starts. Stances are part of the placement you commit to and are revealed with it.
 - **Aggressive:** advance and engage the nearest or preferred target immediately; accepts incoming fire (only evades when the shell would be lethal or the unit is below 50% HP). Skirmishers dive artillery.
 - **Balanced (default):** engage targets in range, otherwise advance steadily; evades landing markers normally.
-- **Defensive:** hold near the starting tile (leash of 2 tiles), prefer cover and low ground, evade markers with top priority, and fall back from enemies that get inside their minimum range.
+- **Defensive:** hold near the starting tile (leash of 4 tiles), prefer cover and low ground, evade markers with top priority, and fall back from enemies that get inside their minimum range.
 - Artillery and support units usually want Defensive; skirmishers and tanks want Aggressive.
 
 ## Terrain
-- Heights range from **-2 to +3 tiles** relative to a flat baseline. Terrain is **asymmetric** and randomly generated from the match seed; it is generated once per match and is identical every round, so players can learn the board.
-- **No sheer cliffs:** the generator limits the height difference between any two neighbouring tiles to at most **1 step**. Larger changes become ramps or staircases of several tiles.
-- **Always passable:** after generation, a flood fill checks that every tile can be reached from both deployment zones by ground units. If any tile is cut off, ramps are carved until it is connected, and there must be at least one corridor 2 tiles wide crossing the midline. Pits (-2) always have an exit ramp.
-- **Fairness checks (asymmetric but not unfair):** the generator rejects and re-rolls (deterministically, from the seed) boards where one half's average height differs from the other's by more than 0.75 steps, or where either half has fewer than 6 high-ground tiles or more than 40% of its tiles at the extremes.
+- Heights range from **0 (flat baseline) to +5 (peak)**. There are **no pits**: low ground offered nothing, so terrain is hills only. With the fine grid and the 1-step neighbour rule, slopes are gentle. Terrain is **asymmetric** and randomly generated from the match seed; it is generated once per match and is identical every round, so players can learn the board.
+- **No orphans:** every tile shares its height with at least one orthogonal neighbour, so there are no single-tile peaks, holes or steps (a 2x2 unit always has somewhere sensible to stand).
+- **No sheer cliffs:** the generator limits the height difference between any two neighbouring tiles (all 8 neighbours, including diagonals) to at most **1 step**. Larger changes become ramps or staircases of several tiles.
+- **Always passable:** after generation, a flood fill checks that every tile can be reached from both deployment zones by ground units. If any tile is cut off, ramps are carved until it is connected, and there must be at least one corridor 4 tiles wide crossing the midline.
+- **Fairness checks (asymmetric but not unfair):** the generator rejects and re-rolls (deterministically, from the seed) boards where one half's average height differs from the other's by more than 1.5 steps, or where either half has fewer than 24 high-ground tiles (height 3 or more) or more than 40% of its tiles at the top height (+5).
 - **High ground affects visibility and range** (not damage):
-  - **Range:** +1 range per height step the shooter is above its target, up to +2 (placeholder). Artillery and bombs benefit the most.
-  - **Visibility:** sight is the weapon's range plus 1, and each step of height adds +1 sight. Units on low ground cannot see past a rise that is two or more steps higher, while units on high ground see over lower units and terrain.
+  - **Range:** +2 range per height step the shooter is above its target, up to +4 (placeholder). Artillery and bombs benefit the most.
+  - **Visibility:** sight is the weapon's range plus 2, and each step of height adds +2 sight. Units on low ground cannot see past a rise that is two or more steps higher, while units on high ground see over lower units and terrain.
   - **Shared team vision:** everything any ally can see is visible to the whole team, so artillery and bombers can fire at targets that a spotter (or any other unit) sees. Direct-fire weapons still need their own line of sight to shoot.
   - **No uphill penalty:** shooting at a target above you costs no range.
   - There is no damage bonus for height.
 - **Line of sight:** a tile two or more steps higher than the tiles between a shooter and target blocks direct-fire weapons (machine guns, missiles). Artillery and bombs arc over it.
 - **Slopes:** moving up a step costs extra movement time (placeholder +50% per step), going down is free.
-- Terrain is part of the deterministic simulation inputs (the match seed only), so both devices build the same height map.
+- Terrain is part of the deterministic simulation inputs (the match seed only), so the same seed always builds the same height map.
 
 ## Unit roster (MVP, reviewed against the combat philosophy)
-Stats: HP, Damage per shot or salvo (DMG), attack interval in ticks (ATK), range in tiles (RNG), move speed in tiles/s (SPD). Costs are base deployment costs (see Economy).
+Stats: HP, Damage per shot or salvo (DMG), attack interval in ticks (ATK), range in tiles (RNG), move speed in tiles/s (SPD). Ranges and speeds are on the fine 36 x 24 grid. Costs are base deployment costs (see Economy).
 
 | Unit | Class | Cost | Primary weapon | Secondary (close defence) | HP | DMG | ATK | RNG | SPD | Armour | Role and notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **Zippy** | Scout buggy | 1 | Twin MG | none | 25 | 3 | 4 | 2 | 3.2 | Light (0) | Fastest unit, dodges almost everything. Dives artillery and bombers. Dies to anything that catches it. |
-| **Pip** | Light tank | 1 | MG | none | 45 | 4 | 5 | 3 | 2.0 | Light (0) | Cheap skirmisher. Bonus damage when grouped with other Pips. |
-| **Patch** | Repair mech | 2 | none | none | 60 | - | - | 3 | 1.4 | Light (0) | Heals lowest-HP ally 4 HP/s. Good at keeping skirmishers alive. |
-| **Shelly** | Shield tank | 3 | MG | none | 110 | 3 | 5 | 3 | 0.9 | Heavy (2) | Shield bubble absorbs 60 damage for allies behind it, and shells landing inside are halved. Counters artillery clumps. |
-| **Bruno** | Heavy tank | 3 | Missile salvo, min range 1 | MG (weak) | 150 | 3 x 8 | 30 | 4 | 0.8 | Heavy (2) | Frontline tank. Taunts nearby enemies. Strong against skirmishers that get close. |
-| **Sparky** | Bomber mech | 3 | Bombs, min range 2 | MG (weak) | 70 | 30 | 40 | 5 | 1.2 | Medium (1) | Lobs bombs from medium range. Can fire while walking. Punishes clumps and stationary targets. |
-| **Boomer** | Mortar tank | 3 | Artillery, min range 3 | MG (weak) | 45 | 70 | 60 | 8 | 0.7 | Medium (1) | Long-range artillery. Plants to fire. A skirmisher inside min range can only be answered with the weak MG. |
-| **Stompy** | Walker mech | 5 | Heavy artillery, min range 3 | MG (weak) | 260 | 100 | 70 | 9 | 0.6 | Super-heavy (3) | Highest damage in the game but slowest and cannot dodge. Inside min range it only has the weak MG. |
+| **Zippy** | Scout buggy | 1 | Twin MG | none | 25 | 3 | 4 | 4 | 6.4 | Light (0) | Fastest unit, dodges almost everything. Dives artillery and bombers. Dies to anything that catches it. |
+| **Pip** | Light tank | 1 | MG | none | 45 | 4 | 5 | 6 | 4.0 | Light (0) | Cheap skirmisher. Bonus damage when grouped with other Pips. |
+| **Patch** | Repair mech | 2 | none | none | 60 | - | - | 6 | 2.8 | Light (0) | Heals lowest-HP ally 4 HP/s. Good at keeping skirmishers alive. |
+| **Shelly** | Shield tank | 3 | MG | none | 110 | 3 | 5 | 6 | 1.8 | Heavy (2) | Shield bubble absorbs 60 damage for allies behind it, and shells landing inside are halved. Counters artillery clumps. |
+| **Bruno** | Heavy tank | 3 | Missile salvo, min range 2 | MG (weak) | 150 | 3 x 8 | 30 | 8 | 1.6 | Heavy (2) | Frontline tank. Taunts nearby enemies. Strong against skirmishers that get close. |
+| **Sparky** | Bomber mech | 3 | Bombs, min range 4 | MG (weak) | 70 | 30 | 40 | 10 | 2.4 | Medium (1) | Lobs bombs from medium range. Can fire while walking. Punishes clumps and stationary targets. |
+| **Boomer** | Mortar tank | 3 | Artillery, min range 6 | MG (weak) | 45 | 70 | 60 | 16 | 1.4 | Medium (1) | Long-range artillery. Plants to fire. A skirmisher inside min range can only be answered with the weak MG. |
+| **Stompy** | Walker mech | 5 | Heavy artillery, min range 6 | MG (weak) | 260 | 100 | 70 | 18 | 1.2 | Super-heavy (3) | Highest damage in the game but slowest and cannot dodge. Inside min range it only has the weak MG. |
 
-Secondary (close-defence) MGs: 3 damage, ATK 6, range 2, usable only against targets inside the primary weapon's minimum range or when the primary is not usable. Nothing a lone 1-cost skirmisher does should kill a 3-5 cost unit.
+Secondary (close-defence) MGs: 3 damage, ATK 6, range 4, usable only against targets inside the primary weapon's minimum range or when the primary is not usable. Nothing a lone 1-cost skirmisher does should kill a 3-5 cost unit.
 
 ### Armour (flat reduction per hit)
 Each hit has its damage reduced by the target's armour value, with a minimum of 1 damage, so **machine guns always do some damage**. Four armour values: **0** Light, **1** Medium, **2** Heavy, **3** Super-heavy (Stompy). Big shells barely notice it; machine guns, which hit for 3-4, do 1-2 per bullet against Heavy and 1 against Super-heavy. Splash damage falls off to 50% at the edge of the radius.
@@ -126,7 +128,7 @@ Combat is a deterministic fixed-timestep simulation (20 ticks/s).
 5. **Damage:** `max(1, floor(DMG x (1 + upgrade bonuses)) - armour value)` per hit. No friendly fire. Splash falls off to 50% at the radius edge.
 6. **Kills:** the unit landing the final blow gets the kill and pending XP. Pending XP banks after 10 seconds alive, otherwise it is lost (see `04-progression.md`). Assists are dropped for simplicity.
 7. **End:** battle ends when one side has no units, or after 90 seconds. On timeout the side with more total remaining HP wins.
-8. **Randomness:** only a seeded PRNG (shared seed per round) for shell scatter and spread, so both devices produce identical results.
+8. **Randomness:** only a seeded PRNG (shared seed per round) for shell scatter and spread, so the same inputs always produce the same battle (exact replays, and two-device play can be added later).
 
 ## Synergy ideas (post-MVP)
 Squad bonuses for fielding 3+ of a class, mixed "combo" pairs (Patch next to Bruno boosts heal), terrain tiles (mud slows, hills extend range).

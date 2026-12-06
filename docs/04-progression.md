@@ -17,15 +17,15 @@ Every upgrade costs supply from your single pool. Reaching a level-up **unlocks 
 Placeholder prices: common 2, class 3, rare 4 (level 3 only). Upgrades do not count against the per-round deployment cap but do compete for the same supply as deployment and repair fees.
 
 ### Common (all units)
-- +20% HP, +15% damage, +0.3 move speed, +1 range, 10% damage reduction.
+- +20% HP, +15% damage, +0.6 move speed, +2 range, 10% damage reduction.
 - *Quick Reflexes*: halves the evade reaction delay (helps dodging).
 - *Tough Plating*: -15% splash damage taken.
 
 ### Class and weapon upgrades (reviewed against the new weapons)
 - **Lead (artillery, bombs, missiles):** *Lead I / II / III* raise predictive aim to 25% / 50% / 75% of a moving target's offset. Never perfect, bought in ranks, and still scattered. **Each rank costs double the previous one:** Lead I 2, Lead II 4, Lead III 8 supply (placeholder). Mutually exclusive with Homing on one unit.
-- **Artillery (Boomer, Stompy):** *Faster Shells* (-20% flight time, harder to dodge), *Wide Blast* (+0.5 splash radius), *Quick Plant* (-50% plant time), *Spotter* (+1 range on high ground), *Cluster Shot* (shell splits into 3 small ones).
-- **Bombs (Sparky):** *Big Bang* (+0.5 splash radius), *Run and Gun* (full fire rate while moving), *Delayed Fuse* (bomb lingers 1 s and re-explodes), *Sticky Bomb* (target is slowed).
-- **Missiles (Bruno):** *Extra Missile* (+1 per salvo), *Homing* (missiles bend slightly toward a moving target), *Loud Horn* (taunt range +1), *Reactive Armour* (shock-wave when HP drops below 30%).
+- **Artillery (Boomer, Stompy):** *Faster Shells* (-20% flight time, harder to dodge), *Wide Blast* (+1 splash radius), *Quick Plant* (-50% plant time), *Spotter* (+2 range on high ground), *Cluster Shot* (shell splits into 3 small ones).
+- **Bombs (Sparky):** *Big Bang* (+1 splash radius), *Run and Gun* (full fire rate while moving), *Delayed Fuse* (bomb lingers 1 s and re-explodes), *Sticky Bomb* (target is slowed).
+- **Missiles (Bruno):** *Extra Missile* (+1 per salvo), *Homing* (missiles bend slightly toward a moving target), *Loud Horn* (taunt range +2), *Reactive Armour* (shock-wave when HP drops below 30%).
 - **Machine gun (Zippy, Pip, Shelly, Stompy backup):** *Hot Rounds* (+25% damage), *Armour Piercing* (halves the penalty vs Heavy), *Squad Spirit* (Pip: +10% damage per adjacent Pip), *Hit and Run* (Zippy: retreats at 30% HP), *Thick Bubble* (Shelly: +40 shield).
 - **Support (Patch):** *Group Hug* (heal 2 allies), *Repair Bot* (heals 50% faster).
 - **Rare (level 3 only):** a signature ability, e.g. *Stompy* "Earthquake" (stuns nearby enemies for 1 s every 10 s), *Zippy* "Afterimage" (first shell aimed at it each battle misses), *Boomer* "Barrage" (fires 3 shells in a row at one spot).

@@ -9,12 +9,20 @@
 - **Deployment cap** per round, and **veteran upkeep** (cost rises with level and XP).
 - **Garage:** 20 units total, at most 12 deployed at a time.
 - **Match end:** a player who runs out of supply points loses. HQ health is removed.
-- **Terrain:** random, **asymmetric**, heights -2 to +3, same every round of a match; generated to avoid sheer cliffs (neighbours differ by at most 1 step) and to guarantee everything is passable.
+- **Terrain:** random, **asymmetric**, hills only, heights 0 to +5 (no pits), same every round of a match; generated to avoid sheer cliffs (neighbours differ by at most 1 step) and to guarantee everything is passable.
 - **Combat philosophy:** long range is the most damaging but has delayed landing; movement and timing avoid it; small fast units close in with machine guns but have weak armour.
 - **Weapons:** artillery, bombs, short-range missiles, small machine guns.
 - **Art direction:** cute, chunky, animated, with oversized legs, heads and cannons; not realistic.
 - **1v1 only, multiplayer only, no bot.**
-- **Camera** is locked to the 180 degree arc behind your own side; sprites use 4 directions (3 unique frames, mirrored) for MVP.
+- **Hot-seat on one laptop first:** each player takes their setup turn, a hand-over screen hides the board between turns, and both watch the battle as a replay together. Two-device WebRTC play is deferred until after the first release.
+- **Laptop first:** design for larger screens, mouse or trackpad and keyboard. Phones and touch are not targets for the first release.
+- **Camera:** setup is locked to the 180 degree arc behind the active player's side; the battle replay swings between six preset views (45 degree isometric views from the four corners, neutral left and right side views). Sprites use 4 directions (3 unique frames, mirrored) for MVP.
+- **No fog of war in the replay:** both players see the whole board. Vision still exists in the sim for targeting.
+- **Setup order** alternates each round.
+- **Unit footprint:** 2x2 tiles; all tile-based numbers (ranges, speeds, splash, leash, high-ground bonuses) doubled for the finer grid.
+- **No 1x1 orphan tiles** in terrain (no single-tile peaks, holes or steps).
+- **Board:** 36 wide x 24 deep tiles (small tiles for smooth hills), halves of 36 x 12. **No pits:** terrain is hills from 0 (flat) to +5 (peak).
+- **Determinism:** **Whole numbers only in the simulation.** Every value in sim state is an integer: positions as tile coordinates plus integer sub-tile progress (1/1000 tile), HP and damage as integers, percentages and multipliers as integer basis points (10000 = 100%), times in ticks. Distances use grid metrics or an integer square root, never `Math.sqrt`. Division rounds down explicitly (`Math.floor` or `| 0` on safe ranges). No `Math.random`, no trig or other transcendental functions, no floats in anything that is hashed. Floats are fine in `src/render/` and `src/ui/`.
 
 - **Stances** (Aggressive / Balanced / Defensive) are set per unit during setup and revealed with the placement. No stance-based target priority.
 - **Leading shots** are an upgrade only, bought in ranks (25% / 50% / 75%), never perfect. Each rank costs double the previous (2 / 4 / 8).
@@ -26,22 +34,22 @@
 - **Armour values:** 0 / 1 / 2 / 3 (flat per hit, minimum 1 damage so machine guns always do some).
 - **Skirmishers** cannot kill a 3-5 cost unit alone: flat armour makes their guns useless against heavies, and big units have weak backup MGs for when skirmishers get inside their minimum range.
 - **Friendly fire:** off.
-- **Landing markers:** on, visible to both players, and they stay visible in the fog of war. Vision is live (lost when the spotter dies), but fired shells keep their markers.
+- **Landing markers:** on, visible to both players. Vision is live in the sim (lost when the spotter dies), but fired shells keep their markers.
 
 ## Before we build
 Needed to start the first milestones (M0 board and camera, M1 deterministic sim):
 1. **Board size and unit footprint** (19, 20): the sim grid dimensions and one-tile-per-unit rule.
-2. **Determinism approach** (27): fixed-point integers or strict floats. Must be chosen before any sim code.
+2. **Determinism approach** (27): settled, whole numbers only (see Decided).
 3. **Art approach for the prototype** (24): procedural layered placeholders vs real sprites.
 4. **Combat length cap** (21).
 
-Needed before M2/M3 (setup loop, pairing):
+Needed before M2 (setup loop):
 5. **Economy structure** (12, 14, 15): loss trigger, level-up offer saving, garage-full behaviour. Numbers (8-11, 13) can wait for playtesting.
 6. **Terrain** (16-18): midline, fairness re-rolls, halves.
-7. **Hidden placement** (22) and **touch controls** (23).
-8. **Pairing UX** (26) and **hosting** (28).
+7. **Placement controls** (23): mouse and keyboard.
+8. **Hosting** (28) and **reload survival** (29).
 
-Risk spikes worth doing first: WebRTC QR pairing size and reliability on real phones; cross-browser determinism of the sim; frame rate with 24 animated units on terrain on a mid-range phone.
+Risk spikes worth doing first: cross-browser determinism of the sim; frame rate with 24 animated units on terrain on a laptop with integrated graphics.
 
 ## To check on the combat model
 1. **Armour tiers:** confirmed (Light 0, Medium 1, Heavy 2, Stompy 3). Settled.
@@ -63,21 +71,22 @@ Risk spikes worth doing first: WebRTC QR pairing size and reliability on real ph
 18. **Do the two halves have the same size and height range?**
 
 ## Gameplay (still open)
-19. Board size and shape: 12 x 16 is a guess; terrain may change what feels right.
+19. Board size and shape: 36 wide x 24 deep tiles (wider and shallower to spread battles out, finer for smoother hills); still to confirm in playtesting.
+19a. Rescale for the finer grid: settled. Units occupy 2x2 tiles; all tile-based numbers doubled.
 20. Unit footprint: one tile each, or 2x2 for the biggest units?
 21. Combat length: is a 90 s cap right?
 
 ## Player experience
-22. Hidden placement: is commit-reveal worth the complexity on trusted LAN?
-23. Touch controls: drag from tray vs tap-select then tap-tile.
+22. Hidden placement: settled for hot-seat (hand-over screen). Commit-reveal only matters for the deferred two-device mode.
+23. Placement controls (mouse and keyboard): drag from tray vs click-select then click-tile, and which keyboard shortcuts.
 
 ## Art and audio
 24. Art production: hand-drawn atlas, AI-assisted, or procedural layered parts for a long time?
 25. Faces on units: every unit, or only mechs?
 
 ## Technical
-26. Pairing UX: is double QR scan acceptable, or add an optional small signalling fallback?
-27. Determinism: fixed-point integer maths for all sim values, or floats with strict rules?
+26. Pairing UX (deferred with two-device play): is double QR scan acceptable, or add an optional small signalling fallback?
+27. Determinism: settled, whole numbers only in the sim.
 28. Hosting: GitHub Pages or other HTTPS host?
 29. Does a match need to survive a page reload?
 

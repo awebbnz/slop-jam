@@ -11,12 +11,12 @@ Cute, chunky, fully animated tanks and mechs: deliberately **not realistic**. Pr
 - **Facing:** the displayed frame is chosen from `(unit heading - camera yaw)`. MVP uses 4 directions (back, front, side, mirrored for left/right) = 3 unique frames per unit. Note that the camera arc limit does not remove the need for front and back views: units move in every direction during battle, so relative headings still cover 360 degrees. 8 directions (5 unique frames mirrored) is a later upgrade.
 - **Animation:** idle bob (2 frames), move (wheel/tread squash, 2-4 frames), fire (recoil 2 frames), hit flash (white tint), destroy (puff of stars and a spinning cap). Squash and stretch on everything.
 - **Animated parts:** because legs, heads and cannons are oversized and expressive, units are built as layered parts (legs, body, head, cannon) animated by code (bobbing, stomping, recoil, cannon aiming at its target, head turning) over a small number of base poses. This keeps the 4-direction frame count low while still feeling alive, and the cannon can aim independently of the body for artillery arcs.
-- **Terrain:** units stand on tiles of different heights (-2 to +3), so billboards must be placed at tile height and the blob shadow must follow the surface.
+- **Terrain:** units stand on tiles of different heights (0 to +5). Each unit is about 2 tiles wide, so billboards must be placed at tile height and the blob shadow must follow the surface.
 - **Production:** start with procedurally drawn placeholder sprites (canvas shapes) so the game is playable before art exists; swap in a hand-drawn atlas later.
 
 ## Board
-- 12 columns x 16 rows of square tiles, raised or lowered as chunky columns from -2 to +3 steps (stepped terrain like a toy diorama, with visible cliff sides). Height is shown with darker side faces and a subtle tint per level so it reads at a glance.
-- (Original flat board notes follow.) Rows 1-8 belong to Player A, rows 9-16 to Player B.
+- 36 columns (wide) x 24 rows (deep) of small square tiles, raised as chunky columns from 0 to +5 steps (hills only, no pits). The fine grid and low steps make gentle, smooth hills (stepped terrain like a toy diorama, with visible cliff sides). Height is shown with darker side faces and a subtle tint per level so it reads at a glance.
+- Rows 1-12 belong to Player A, rows 13-24 to Player B (each half is 36 x 12).
 - Checker pattern in two soft tones (mint/light-green, sand/cream). Each player's half has a slight tint toward their team colour.
 - **Midline:** a shallow river with stepping-stone bridges (decorative; no gameplay effect in MVP) so the split reads clearly. Placement highlight shows only the legal half.
 - Edges: raised chunky "toy diorama" border with a cartoon sky backdrop; the board floats above a gradient void.
@@ -24,7 +24,9 @@ Cute, chunky, fully animated tanks and mechs: deliberately **not realistic**. Pr
 
 ## Camera
 - Perspective camera, orbiting the board centre, default tilt about 50 degrees from horizontal.
-- **Locked to the 180 degree arc behind your own side** (left edge, behind your base, right edge). You can never view the board from the enemy's end. Rotation: drag (mouse) or two-finger twist (touch), clamped to that arc. Tilt clamped 35-65 degrees. Pinch/scroll to zoom within limits.
+- **Setup phase:** locked to the 180 degree arc behind the active player's side (left edge, behind their base, right edge). A player can never view the board from the enemy's end while setting up. Tilt clamped 35-65 degrees, zoom within limits.
+- **Battle replay:** the camera swings between **six preset views**: a 3rd-person 45 degree isometric view from each of the **four corners** of the board, and a **neutral side view from the left and from the right**. It starts on a side view. Swings are smooth camera moves. Tilt and zoom can still be adjusted within limits; a key resets to the default view.
+- **Controls (laptop):** setup: mouse or trackpad drag to rotate within the arc, Q/E rotate. Replay: Q/E or a horizontal drag swing to the previous/next preset view, keys 1-6 jump to a view, on-screen arrow buttons do the same. Both modes: scroll or +/- to zoom, right-drag, Shift-drag or R/F to tilt, Home resets the view. No touch gestures in the first release.
 - Player's own side faces the bottom of the screen by default; rotating never changes game state.
 - Sprites are billboards with a soft blob shadow on the tile; selection ring and range preview are flat decals on the ground.
 
@@ -32,7 +34,9 @@ Cute, chunky, fully animated tanks and mechs: deliberately **not realistic**. Pr
 - Chunky rounded panels, thick outlines matching the sprite style, bright button colours. Font: rounded display face (e.g. Fredoka or Baloo 2).
 - **Setup HUD:** top bar (round, both players' supply meters), bottom tray of unit cards to drag onto the board, ready button, timer ring.
 - **Unit card:** portrait, name, level pips, cost, three mini stat bars.
-- **Battle HUD:** health bars over units (team coloured), floating damage numbers, XP stars flying to the killer, speed toggle (1x/2x), skip button.
+- **Hand-over screen:** a full-screen cover between turns ("Pass to Player B", press a key or click to continue) so the next player cannot see the previous player's setup.
+- **Battle HUD:** health bars over units (team coloured), floating damage numbers, XP stars flying to the killer, play/pause, speed toggle (1x/2x), restart replay, skip button. **No fog of war is drawn in the replay**: both players see the whole board and every unit.
+- **Layout:** designed for laptop screens (1366 x 768 up to 1920 x 1080) with mouse hover tooltips and keyboard shortcuts for common actions (Ready, rotate, stance cycle, undo placement).
 - **Results screen:** round summary, MVP unit, supply income, level-up fanfare.
 - Colour-blind support: team marker shapes (circle vs diamond) on unit bases in addition to colour.
 
