@@ -17,7 +17,7 @@ Laptop browsers first. Design for larger screens (1366 x 768 and up), mouse or t
 
 ## Scope for the first playable (MVP)
 - 2 players, 1v1, hot-seat on one laptop with a hand-over screen between turns
-- 1 map (18 x 12 grid: 18 wide, 12 deep, split in the middle)
+- 1 map (36 x 24 tile grid: wide and shallow, split in the middle)
 - 8 unit types, 3 levels each, 3 upgrade choices per level-up
 - Full match loop: setup, battle, XP/upgrade, repeat, match end
 - No accounts, matchmaking, persistence between matches, or AI opponent (multiplayer only, 1v1 only, by design)

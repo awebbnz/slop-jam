@@ -3,11 +3,11 @@ import type { HeightMap } from '../sim/types';
 import { heightAt } from '../sim/types';
 
 /** World units per tile (x and z). */
-export const TILE_SIZE = 1;
+export const TILE_SIZE = 0.5;
 /** World units per height step (y). */
-export const STEP_HEIGHT = 0.5;
+export const STEP_HEIGHT = 0.2;
 /** World y of the bottom of every tile column. */
-export const BOARD_FLOOR_Y = -1.5;
+export const BOARD_FLOOR_Y = -0.8;
 
 /**
  * Grid to world: tile (x, y) centre sits at world (x, z).

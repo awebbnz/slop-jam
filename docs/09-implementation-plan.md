@@ -91,7 +91,7 @@ From `07-open-questions.md`. Recommended answers in brackets; Aidan to confirm.
 
 | # | Decision | Needed by | Recommendation |
 |---|---|---|---|
-| D1 | Board size (19), one unit per tile (20) | S1 | Settled: 18 wide x 12 deep, no pits; one unit per tile for MVP |
+| D1 | Board size (19), one unit per tile (20) | S1 | Settled: 36 x 24 tiles, heights 0..5, no pits. Unit footprint and rescaling of tile-based numbers still open (07, 19a) |
 | D2 | Determinism approach (27) | S2 | **Settled: whole numbers only** (see `07-open-questions.md` Decided). |
 | D3 | Prototype art (24) | S1 | Procedural layered placeholders until S8 |
 | D4 | Battle cap (21) | S3 | Keep 90 s |

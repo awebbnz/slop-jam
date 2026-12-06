@@ -9,7 +9,7 @@
 - **Deployment cap** per round, and **veteran upkeep** (cost rises with level and XP).
 - **Garage:** 20 units total, at most 12 deployed at a time.
 - **Match end:** a player who runs out of supply points loses. HQ health is removed.
-- **Terrain:** random, **asymmetric**, hills only, heights 0 to +3 (no pits), same every round of a match; generated to avoid sheer cliffs (neighbours differ by at most 1 step) and to guarantee everything is passable.
+- **Terrain:** random, **asymmetric**, hills only, heights 0 to +5 (no pits), same every round of a match; generated to avoid sheer cliffs (neighbours differ by at most 1 step) and to guarantee everything is passable.
 - **Combat philosophy:** long range is the most damaging but has delayed landing; movement and timing avoid it; small fast units close in with machine guns but have weak armour.
 - **Weapons:** artillery, bombs, short-range missiles, small machine guns.
 - **Art direction:** cute, chunky, animated, with oversized legs, heads and cannons; not realistic.
@@ -19,7 +19,7 @@
 - **Camera:** setup is locked to the 180 degree arc behind the active player's side; the battle replay starts from a neutral side-on view that can be freely adjusted during the replay. Sprites use 4 directions (3 unique frames, mirrored) for MVP.
 - **No fog of war in the replay:** both players see the whole board. Vision still exists in the sim for targeting.
 - **Setup order** alternates each round.
-- **Board:** 18 wide x 12 deep, halves of 18 x 6. **No pits:** terrain is hills from 0 to +3.
+- **Board:** 36 wide x 24 deep tiles (small tiles for smooth hills), halves of 36 x 12. **No pits:** terrain is hills from 0 (flat) to +5 (peak).
 - **Determinism:** **Whole numbers only in the simulation.** Every value in sim state is an integer: positions as tile coordinates plus integer sub-tile progress (1/1000 tile), HP and damage as integers, percentages and multipliers as integer basis points (10000 = 100%), times in ticks. Distances use grid metrics or an integer square root, never `Math.sqrt`. Division rounds down explicitly (`Math.floor` or `| 0` on safe ranges). No `Math.random`, no trig or other transcendental functions, no floats in anything that is hashed. Floats are fine in `src/render/` and `src/ui/`.
 
 - **Stances** (Aggressive / Balanced / Defensive) are set per unit during setup and revealed with the placement. No stance-based target priority.
@@ -69,7 +69,8 @@ Risk spikes worth doing first: cross-browser determinism of the sim; frame rate 
 18. **Do the two halves have the same size and height range?**
 
 ## Gameplay (still open)
-19. Board size and shape: 18 wide x 12 deep (changed from 12 x 16 to spread battles out sideways); still to confirm in playtesting.
+19. Board size and shape: 36 wide x 24 deep tiles (wider and shallower to spread battles out, finer for smoother hills); still to confirm in playtesting.
+19a. **Rescale for the finer grid (needed before S2):** units are about 2 tiles wide. Does a unit occupy 2x2 tiles, or 1 tile with spacing rules? Ranges, speeds, splash radii and the Defensive leash were written for tiles twice the size; recommendation: double them all.
 20. Unit footprint: one tile each, or 2x2 for the biggest units?
 21. Combat length: is a 90 s cap right?
 

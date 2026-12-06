@@ -1,7 +1,7 @@
 // Shared simulation types. Pure TypeScript: no DOM, no Three.js.
 // Determinism: whole numbers only in sim state (see docs/06-tech-architecture.md).
 
-/** Player side. A owns rows y < height/2 (0..5 on the 18 x 12 board), B owns the rest (6..11). */
+/** Player side. A owns rows y < height/2 (0..11 on the 36 x 24 board), B owns the rest (12..23). */
 export type Side = 'A' | 'B';
 
 /**
@@ -33,7 +33,7 @@ export const UNIT_KINDS: readonly UnitKind[] = [
 ];
 
 /**
- * Terrain heights, 0..+3 steps (no pits). Index is y * width + x.
+ * Terrain heights, 0..+5 steps (no pits). Index is y * width + x.
  * x runs 0..width-1 (columns), y runs 0..height-1 (rows, side A first).
  */
 export interface HeightMap {

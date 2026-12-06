@@ -63,9 +63,13 @@ describe('terrain', () => {
 
   it('detects fairness violation', () => {
     const m = flat(0);
-    // Side A raised to 3 with a ramp row so slopes are legal; side B stays low.
+    // Side A raised to maxHeight with a ramp down to the midline so slopes are legal; side B stays at 0.
     const W = TERRAIN.width;
-    for (let y = 0; y < 8; y++) for (let x = 0; x < W; x++) m.heights[y * W + x] = y < 5 ? 3 : y === 5 ? 2 : y === 6 ? 1 : 0;
+    const half = TERRAIN.height / 2;
+    for (let y = 0; y < half; y++) {
+      const h = Math.min(TERRAIN.maxHeight, half - y);
+      for (let x = 0; x < W; x++) m.heights[y * W + x] = h;
+    }
     expect(validateTerrain(m).some((e) => e.includes('half averages'))).toBe(true);
   });
 

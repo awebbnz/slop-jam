@@ -148,21 +148,22 @@ export function validateTerrain(map: HeightMap): string[] {
   return errors;
 }
 
-/** Raw field: a few hills (no pits) with integer linear falloff (Chebyshev distance). */
+/** Raw field: a few hills (no pits) with integer linear falloff (octagonal distance). */
 function rawField(rng: Prng): Int8Array {
   const { width: W, height: H, minHeight, maxHeight } = TERRAIN;
   const field = new Int32Array(W * H);
-  const features = rng.range(5, 8);
+  const features = rng.range(8, 12);
   for (let f = 0; f < features; f++) {
     const cx = rng.int(W);
     const cy = rng.int(H);
-    const amp = rng.range(2, maxHeight);
-    const radius = amp + rng.range(0, 1);
+    const amp = rng.range(3, maxHeight);
+    const radius = amp + rng.range(1, 3);
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
         const dx = x > cx ? x - cx : cx - x;
         const dy = y > cy ? y - cy : cy - y;
-        const d = dx > dy ? dx : dy;
+        // Octagonal distance (integer approximation of a circle) for rounder hills.
+        const d = dx > dy ? dx + (dy >> 1) : dy + (dx >> 1);
         if (d >= radius) continue;
         const c = amp - Math.floor((d * amp) / radius);
         field[y * W + x]! += c;

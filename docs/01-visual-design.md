@@ -11,12 +11,12 @@ Cute, chunky, fully animated tanks and mechs: deliberately **not realistic**. Pr
 - **Facing:** the displayed frame is chosen from `(unit heading - camera yaw)`. MVP uses 4 directions (back, front, side, mirrored for left/right) = 3 unique frames per unit. Note that the camera arc limit does not remove the need for front and back views: units move in every direction during battle, so relative headings still cover 360 degrees. 8 directions (5 unique frames mirrored) is a later upgrade.
 - **Animation:** idle bob (2 frames), move (wheel/tread squash, 2-4 frames), fire (recoil 2 frames), hit flash (white tint), destroy (puff of stars and a spinning cap). Squash and stretch on everything.
 - **Animated parts:** because legs, heads and cannons are oversized and expressive, units are built as layered parts (legs, body, head, cannon) animated by code (bobbing, stomping, recoil, cannon aiming at its target, head turning) over a small number of base poses. This keeps the 4-direction frame count low while still feeling alive, and the cannon can aim independently of the body for artillery arcs.
-- **Terrain:** units stand on tiles of different heights (0 to +3), so billboards must be placed at tile height and the blob shadow must follow the surface.
+- **Terrain:** units stand on tiles of different heights (0 to +5). Each unit is about 2 tiles wide, so billboards must be placed at tile height and the blob shadow must follow the surface.
 - **Production:** start with procedurally drawn placeholder sprites (canvas shapes) so the game is playable before art exists; swap in a hand-drawn atlas later.
 
 ## Board
-- 18 columns (wide) x 12 rows (deep) of square tiles, raised as chunky columns from 0 to +3 steps (hills only, no pits) (stepped terrain like a toy diorama, with visible cliff sides). Height is shown with darker side faces and a subtle tint per level so it reads at a glance.
-- Rows 1-6 belong to Player A, rows 7-12 to Player B (each half is 18 x 6).
+- 36 columns (wide) x 24 rows (deep) of small square tiles, raised as chunky columns from 0 to +5 steps (hills only, no pits). The fine grid and low steps make gentle, smooth hills (stepped terrain like a toy diorama, with visible cliff sides). Height is shown with darker side faces and a subtle tint per level so it reads at a glance.
+- Rows 1-12 belong to Player A, rows 13-24 to Player B (each half is 36 x 12).
 - Checker pattern in two soft tones (mint/light-green, sand/cream). Each player's half has a slight tint toward their team colour.
 - **Midline:** a shallow river with stepping-stone bridges (decorative; no gameplay effect in MVP) so the split reads clearly. Placement highlight shows only the legal half.
 - Edges: raised chunky "toy diorama" border with a cartoon sky backdrop; the board floats above a gradient void.

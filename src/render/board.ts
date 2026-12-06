@@ -25,7 +25,7 @@ const COLOR_SLAB_SIDE = 0x2a3160;
 const COLOR_SLAB_TOP = 0x3b4586;
 
 const TEAM_TINT = 0.16;
-const HEIGHT_UP_TINT = 0.1; // lerp toward white per step above 0
+const HEIGHT_UP_TINT = 0.07; // lerp toward white per step above 0
 const HEIGHT_DOWN_TINT = 0.16; // lerp toward blue-grey per step below 0
 const SIDE_BRIGHTNESS_X = 0.64; // x-facing side faces
 const SIDE_BRIGHTNESS_Z_POS = 0.54; // +z facing
