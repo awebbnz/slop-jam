@@ -24,6 +24,11 @@
 - **Board:** 36 wide x 24 deep tiles (small tiles for smooth hills), halves of 36 x 12. **No pits:** terrain is hills from 0 (flat) to +5 (peak).
 - **Determinism:** **Whole numbers only in the simulation.** Every value in sim state is an integer: positions as tile coordinates plus integer sub-tile progress (1/1000 tile), HP and damage as integers, percentages and multipliers as integer basis points (10000 = 100%), times in ticks. Distances use grid metrics or an integer square root, never `Math.sqrt`. Division rounds down explicitly (`Math.floor` or `| 0` on safe ranges). No `Math.random`, no trig or other transcendental functions, no floats in anything that is hashed. Floats are fine in `src/render/` and `src/ui/`.
 
+- **Line of sight is symmetric:** a tile blocks when it is two or more steps above the higher of the two units (S2). Units do not block sight.
+- **Movement is eight-directional** on the tile grid, one tile per step, with the destination block reserved when the step starts (S2).
+- **Units advance without vision:** a unit walks toward the nearest enemy even if its team cannot see it; vision only limits what can be targeted (S2).
+- **Deaths resolve at the end of a tick,** so mutual kills are possible; incoming-damage modifiers apply before armour (S2).
+
 - **Stances** (Aggressive / Balanced / Defensive) are set per unit during setup and revealed with the placement. No stance-based target priority.
 - **Leading shots** are an upgrade only, bought in ranks (25% / 50% / 75%), never perfect. Each rank costs double the previous (2 / 4 / 8).
 - **Minimum range** scales with weapon size: MG none, missiles 1, bombs 2, artillery 3.
