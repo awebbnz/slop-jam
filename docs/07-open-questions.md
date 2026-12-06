@@ -45,7 +45,7 @@ Risk spikes worth doing first: WebRTC QR pairing size and reliability on real ph
 
 ## To check on the combat model
 1. **Armour tiers:** confirmed (Light 0, Medium 1, Heavy 2, Stompy 3). Settled.
-2. **High-ground numbers:** +1 range per step up to +2, and +1 sight per step. Are those about right?
+2. **High-ground numbers: confirmed (settled).** Original question:** +1 range per step up to +2, and +1 sight per step. Are those about right?
 
 ## To settle on the economy numbers
 8. **Income amounts:** draft is winner +8, loser +5.
