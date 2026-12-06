@@ -9,13 +9,12 @@
 ## Settled mechanics
 - Dying keeps only half of the XP banked **in that battle**; earlier XP and levels are never lost.
 - Pending XP banks at battle end if the killer is alive.
-- Wrecked lasts until the unit survives a battle (assumption, still open below).
+- Wrecked lasts until the unit survives a battle.
 
 ## To settle on the new mechanics
-1. **Does Wrecked last until the unit survives a battle,** or just one round? Currently: until it survives a battle.
-2. **Is dying free of supply cost** too forgiving? With free returns, cheap units may suicide into targets. Possible fix: a small supply "repair" fee.
-3. **HQ damage formula:** survivors only, or also consider wrecked returns? Currently survivor cost.
-4. **Is a wipe still the win condition** when everything returns each round? Currently yes: battle ends when one side has no units alive, 90 s cap as before.
+1. **Is dying free of supply cost** too forgiving? With free returns, cheap units may suicide into targets. Possible fix: a small supply "repair" fee.
+2. **HQ damage formula:** survivors only, or also consider wrecked returns? Currently survivor cost.
+3. **Is a wipe still the win condition** when everything returns each round? Currently yes: battle ends when one side has no units alive, 90 s cap as before.
 
 ## Gameplay (still open)
 8. Board size and shape: 12 x 16 is a guess.
