@@ -7,7 +7,7 @@ All numbers are **placeholders** for tuning.
 - One unit per tile in MVP (large units later may occupy 2x2).
 - Facing: all units face the enemy side at start of battle.
 - **Terrain:** the board has randomly generated heights from -2 to +3 tiles. It is generated once per match from the match seed and **stays the same every round** (see Terrain below).
-- Placement is simultaneous and hidden: each player sees only their own half until both are ready (then the enemy half is revealed).
+- Placement is taken **in turns and hidden** (hot-seat on one laptop): one player sets up, taps Ready, a hand-over screen covers the board, then the other player sets up. During setup each player sees only their own half; the enemy half is revealed when the battle replay starts. Which player sets up first alternates each round.
 
 ## Economy: one pool of supply (resupply) points
 There is a single supply pool per player. It is the only currency and it is also your life: the match ends when you run out.
@@ -52,7 +52,7 @@ Flight time is in ticks (20 ticks = 1 second). All numbers are placeholders.
 | Machine gun | Light chip damage | 2-3 | 0-2 (near instant) | none | Direct fire, needs line of sight, rapid and weak. Can fire while moving. Cannot be dodged but deals low damage. |
 
 ### Landing markers (on)
-Every inbound artillery, bomb or missile shows a **landing marker** on the ground for its flight time. Markers are **visible to both players**, so battles are readable and dodges feel fair. **Markers stay visible inside the fog of war**: even if a spotter dies or an area is out of vision, the marker remains until the shell lands. Vision itself is live, so if the unit providing it dies, the team loses that sight (and any targets it was providing), but already-fired shells and their markers are unaffected.
+Every inbound artillery, bomb or missile shows a **landing marker** on the ground for its flight time. Markers are **visible to both players**, so battles are readable and dodges feel fair. **The replay draws no fog of war**: both players see the whole board, every unit and every marker. Vision still exists inside the simulation, where it decides what units can target. Vision is live, so if the unit providing it dies, the team loses that sight (and any targets it was providing), but already-fired shells and their markers are unaffected.
 
 ### Dodging (evade rule)
 - A unit that is not planting or mid-attack will step out of a blast area it is standing in if it can reach a safe tile before the shell lands (movement needed = distance to the nearest safe tile; reaction delay of 4 ticks). How eagerly it does this depends on its **stance** (below).
@@ -90,7 +90,7 @@ Each deployed unit is given a stance before the round starts. Stances are part o
   - There is no damage bonus for height.
 - **Line of sight:** a tile two or more steps higher than the tiles between a shooter and target blocks direct-fire weapons (machine guns, missiles). Artillery and bombs arc over it.
 - **Slopes:** moving up a step costs extra movement time (placeholder +50% per step), going down is free.
-- Terrain is part of the deterministic simulation inputs (the match seed only), so both devices build the same height map.
+- Terrain is part of the deterministic simulation inputs (the match seed only), so the same seed always builds the same height map.
 
 ## Unit roster (MVP, reviewed against the combat philosophy)
 Stats: HP, Damage per shot or salvo (DMG), attack interval in ticks (ATK), range in tiles (RNG), move speed in tiles/s (SPD). Costs are base deployment costs (see Economy).
@@ -126,7 +126,7 @@ Combat is a deterministic fixed-timestep simulation (20 ticks/s).
 5. **Damage:** `max(1, floor(DMG x (1 + upgrade bonuses)) - armour value)` per hit. No friendly fire. Splash falls off to 50% at the radius edge.
 6. **Kills:** the unit landing the final blow gets the kill and pending XP. Pending XP banks after 10 seconds alive, otherwise it is lost (see `04-progression.md`). Assists are dropped for simplicity.
 7. **End:** battle ends when one side has no units, or after 90 seconds. On timeout the side with more total remaining HP wins.
-8. **Randomness:** only a seeded PRNG (shared seed per round) for shell scatter and spread, so both devices produce identical results.
+8. **Randomness:** only a seeded PRNG (shared seed per round) for shell scatter and spread, so the same inputs always produce the same battle (exact replays, and two-device play can be added later).
 
 ## Synergy ideas (post-MVP)
 Squad bonuses for fielding 3+ of a class, mixed "combo" pairs (Patch next to Bruno boosts heal), terrain tiles (mud slows, hills extend range).

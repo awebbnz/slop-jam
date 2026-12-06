@@ -2,7 +2,7 @@
 for slop games
 
 ## Tiny Tanks Tactics (working title)
-A cute, turn-based tank/mech autobattler for the browser with local two-device multiplayer. Design proposal:
+A cute, turn-based tank/mech autobattler for the browser played hot-seat by two players on one laptop. Design proposal:
 
 - [00 - Vision](docs/00-vision.md)
 - [01 - Visual design](docs/01-visual-design.md)

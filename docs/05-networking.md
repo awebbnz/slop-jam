@@ -1,5 +1,7 @@
 # 05 - Networking
 
+> **Deferred.** The first release is hot-seat on one laptop and has no networking. This document is kept for a later two-device mode. The determinism rules below still apply to the simulation now, because they make replays exact and keep the later mode possible.
+
 ## Goals
 Two devices on the same local network play head-to-head with **no server and no accounts**. The game is hosted as a static site.
 

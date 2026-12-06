@@ -24,7 +24,9 @@ Cute, chunky, fully animated tanks and mechs: deliberately **not realistic**. Pr
 
 ## Camera
 - Perspective camera, orbiting the board centre, default tilt about 50 degrees from horizontal.
-- **Locked to the 180 degree arc behind your own side** (left edge, behind your base, right edge). You can never view the board from the enemy's end. Rotation: drag (mouse) or two-finger twist (touch), clamped to that arc. Tilt clamped 35-65 degrees. Pinch/scroll to zoom within limits.
+- **Setup phase:** locked to the 180 degree arc behind the active player's side (left edge, behind their base, right edge). A player can never view the board from the enemy's end while setting up. Tilt clamped 35-65 degrees, zoom within limits.
+- **Battle replay:** starts from a **neutral side-on view** (looking across the midline, neither player's end) and can be freely adjusted during the replay: full 360 degree rotation, tilt and zoom (within limits). A key resets to the neutral view.
+- **Controls (laptop):** mouse or trackpad drag to rotate, scroll to zoom, right-drag or Shift-drag to tilt; keyboard Q/E rotate, R/F tilt, +/- zoom, Home resets the view. No touch gestures in the first release.
 - Player's own side faces the bottom of the screen by default; rotating never changes game state.
 - Sprites are billboards with a soft blob shadow on the tile; selection ring and range preview are flat decals on the ground.
 
@@ -32,7 +34,9 @@ Cute, chunky, fully animated tanks and mechs: deliberately **not realistic**. Pr
 - Chunky rounded panels, thick outlines matching the sprite style, bright button colours. Font: rounded display face (e.g. Fredoka or Baloo 2).
 - **Setup HUD:** top bar (round, both players' supply meters), bottom tray of unit cards to drag onto the board, ready button, timer ring.
 - **Unit card:** portrait, name, level pips, cost, three mini stat bars.
-- **Battle HUD:** health bars over units (team coloured), floating damage numbers, XP stars flying to the killer, speed toggle (1x/2x), skip button.
+- **Hand-over screen:** a full-screen cover between turns ("Pass to Player B", press a key or click to continue) so the next player cannot see the previous player's setup.
+- **Battle HUD:** health bars over units (team coloured), floating damage numbers, XP stars flying to the killer, play/pause, speed toggle (1x/2x), restart replay, skip button. **No fog of war is drawn in the replay**: both players see the whole board and every unit.
+- **Layout:** designed for laptop screens (1366 x 768 up to 1920 x 1080) with mouse hover tooltips and keyboard shortcuts for common actions (Ready, rotate, stance cycle, undo placement).
 - **Results screen:** round summary, MVP unit, supply income, level-up fanfare.
 - Colour-blind support: team marker shapes (circle vs diamond) on unit bases in addition to colour.
 
