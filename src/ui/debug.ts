@@ -7,11 +7,14 @@ export interface DebugState {
   readonly seed: number;
   readonly side: Side;
   readonly cameraMode: CameraModeKind;
+  /** Label of the current replay camera preset (shown in Replay mode). */
+  readonly replayViewLabel?: string;
 }
 export interface DebugCallbacks {
   onSeed(seed: number): void;
   onSide(side: Side): void;
   onCameraMode(mode: CameraModeKind): void;
+  onReplayViewStep(step: 1 | -1): void;
   onSpawn(kind: UnitKind): void;
   onSpawnSquad(): void;
   onClearUnits(): void;
@@ -59,6 +62,7 @@ export function createDebugPanel(root: HTMLElement, initial: DebugState, callbac
     <div class="row"><button data-id="regen">Regenerate</button><button data-id="rand">Random seed</button></div>
     <div class="row"><label>Side</label><button class="sideA" data-id="sideA">A</button><button class="sideB" data-id="sideB">B</button></div>
     <div class="row"><label>Cam</label><button class="mode" data-id="setup">Setup</button><button class="mode" data-id="replay">Replay</button></div>
+    <div class="row" data-id="viewrow"><button data-id="viewprev" style="flex:0 0 34px">\u25C0</button><span data-id="viewlabel" style="text-align:center"></span><button data-id="viewnext" style="flex:0 0 34px">\u25B6</button></div>
     <div class="row"><select data-id="kind"></select><button data-id="spawn" style="flex:0 0 64px">Spawn</button></div>
     <div class="row"><button data-id="squad">Spawn squad</button><button data-id="clear">Clear units</button></div>
     <div class="status" data-id="status"></div>`;
@@ -100,6 +104,8 @@ export function createDebugPanel(root: HTMLElement, initial: DebugState, callbac
   on(q('sideB'), 'click', () => callbacks.onSide('B'));
   on(q('setup'), 'click', () => callbacks.onCameraMode('setup'));
   on(q('replay'), 'click', () => callbacks.onCameraMode('replay'));
+  on(q('viewprev'), 'click', () => callbacks.onReplayViewStep(-1));
+  on(q('viewnext'), 'click', () => callbacks.onReplayViewStep(1));
   on(q('spawn'), 'click', () => callbacks.onSpawn(kindSel.value as UnitKind));
   on(q('squad'), 'click', () => callbacks.onSpawnSquad());
   on(q('clear'), 'click', () => callbacks.onClearUnits());
@@ -113,6 +119,8 @@ export function createDebugPanel(root: HTMLElement, initial: DebugState, callbac
     toggle(q('sideB'), s.side === 'B');
     toggle(q('setup'), s.cameraMode === 'setup');
     toggle(q('replay'), s.cameraMode === 'replay');
+    q('viewrow').style.display = s.cameraMode === 'replay' ? '' : 'none';
+    q('viewlabel').textContent = s.replayViewLabel ?? '';
   };
   setState(initial);
   seedInput.value = String(initial.seed);

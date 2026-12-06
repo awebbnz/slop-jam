@@ -5,18 +5,24 @@
 //   position.z = target.z - dist * cos(pitch) * cos(yaw)
 import * as THREE from 'three';
 import type { Side } from '../sim/types';
-import { YAW_BEHIND_A, YAW_BEHIND_B, YAW_REPLAY_NEUTRAL } from './layout';
+import { YAW_BEHIND_A, YAW_BEHIND_B } from './layout';
 
 export type CameraMode = { kind: 'setup'; side: Side } | { kind: 'replay' };
 
 export interface CameraController {
-  /** Switch mode. Setup: yaw resets to behind that side, pitch 50 deg. Replay: yaw resets to YAW_REPLAY_NEUTRAL, pitch 60 deg. Transition is smoothed. */
+  /** Switch mode. Setup: yaw resets to behind that side, pitch 50 deg. Replay: goes to DEFAULT_REPLAY_VIEW_ID. Transition is smoothed. */
   setMode(mode: CameraMode): void;
   getMode(): CameraMode;
   /** Current (smoothed) yaw in radians, layout.ts convention, normalised to (-PI, PI]. */
   getYaw(): number;
   /** Reset to the current mode's default view. */
   resetView(): void;
+  /** Replay mode only: swing to the next (+1) or previous (-1) preset, wrapping. No-op in setup mode. */
+  swingReplayView(step: 1 | -1): void;
+  /** Replay mode only: jump (smoothly) to a preset by index into REPLAY_VIEWS. */
+  setReplayView(index: number): void;
+  /** Index of the current (target) replay preset. */
+  getReplayViewIndex(): number;
   /** Call once per frame. Applies held keys, smoothing, and writes camera.position / lookAt. */
   update(dtSeconds: number): void;
   dispose(): void;
@@ -25,11 +31,8 @@ export interface CameraController {
 // ---- Tuning constants -------------------------------------------------------------------------
 const DEG = Math.PI / 180;
 export const DEFAULT_PITCH = 50 * DEG;
-/** Replay starts steeper so the wide board fills the screen when seen side-on. */
-export const DEFAULT_PITCH_REPLAY = 60 * DEG;
-/** Default zoom per mode (board is 18 wide x 12 deep; replay neutral view looks along the long axis). */
+/** Default zoom for setup mode. Replay zoom comes from the REPLAY_VIEWS presets. */
 export const DEFAULT_DISTANCE_SETUP = 22;
-export const DEFAULT_DISTANCE_REPLAY = 34;
 export const MIN_DISTANCE = 10;
 export const MAX_DISTANCE = 44;
 export const SETUP_PITCH_MIN = 35 * DEG;
@@ -51,6 +54,10 @@ export const WHEEL_ZOOM_PER_PX = 0.0012;
 export const WHEEL_LINE_PX = 16;
 /** Exponential smoothing rate (1/s): current approaches desired by 1 - exp(-rate*dt) per update. */
 export const SMOOTHING_RATE = 14;
+/** Yaw smoothing rate in replay: slower than SMOOTHING_RATE so a preset swing reads as a deliberate camera move. */
+export const REPLAY_YAW_SMOOTHING_RATE = 5;
+/** Horizontal left-drag distance (px) in replay that swings one preset. */
+export const REPLAY_DRAG_SWING_PX = 80;
 /** Largest dt accepted by update(), to survive tab switches. */
 export const MAX_DT = 0.1;
 
@@ -101,8 +108,40 @@ export function clampPitch(pitch: number, mode: CameraMode): number {
   return Math.max(lo, Math.min(hi, pitch));
 }
 
+// ---- Replay presets ---------------------------------------------------------------------------
+
+export interface ReplayView {
+  readonly id: string;
+  readonly label: string;
+  /** Radians, layout.ts convention. */
+  readonly yaw: number;
+  /** Radians above horizontal. */
+  readonly pitch: number;
+  readonly distance: number;
+}
+
+/** Ordered by increasing yaw; swinging steps through this list with wrap-around. */
+export const REPLAY_VIEWS: readonly ReplayView[] = [
+  { id: 'corner-b-west', label: 'Corner B-W', yaw: -135 * DEG, pitch: 40 * DEG, distance: 35 },
+  { id: 'side-west', label: 'Side W', yaw: -90 * DEG, pitch: 60 * DEG, distance: 32 },
+  { id: 'corner-a-west', label: 'Corner A-W', yaw: -45 * DEG, pitch: 40 * DEG, distance: 35 },
+  { id: 'corner-a-east', label: 'Corner A-E', yaw: 45 * DEG, pitch: 40 * DEG, distance: 35 },
+  { id: 'side-east', label: 'Side E', yaw: 90 * DEG, pitch: 60 * DEG, distance: 32 },
+  { id: 'corner-b-east', label: 'Corner B-E', yaw: 135 * DEG, pitch: 40 * DEG, distance: 35 },
+];
+export const DEFAULT_REPLAY_VIEW_ID = 'side-east';
+const DEFAULT_REPLAY_INDEX = Math.max(
+  0,
+  REPLAY_VIEWS.findIndex((v) => v.id === DEFAULT_REPLAY_VIEW_ID),
+);
+
+/** Index reached by stepping +-1 from `index` in a list of `count`, wrapping around. */
+export function nextReplayViewIndex(index: number, step: 1 | -1, count: number): number {
+  return (((index + step) % count) + count) % count;
+}
+
 function defaultYaw(mode: CameraMode): number {
-  if (mode.kind === 'replay') return YAW_REPLAY_NEUTRAL;
+  if (mode.kind === 'replay') return REPLAY_VIEWS[DEFAULT_REPLAY_INDEX]!.yaw;
   return setupCentre(mode.side);
 }
 
@@ -129,13 +168,14 @@ export function createCameraController(
   // Unwrapped angles (see clampYawUnwrapped). Desired is clamped; current eases toward it.
   let desiredYaw = defaultYaw(mode);
   let desiredPitch = DEFAULT_PITCH;
+  let replayIndex = DEFAULT_REPLAY_INDEX;
   let desiredDist = DEFAULT_DISTANCE_SETUP;
   let yaw = desiredYaw;
   let pitch = desiredPitch;
   let dist = desiredDist;
 
   const keys = new Set<string>();
-  let dragging: { id: number; kind: 'yaw' | 'pitch'; x: number; y: number } | null = null;
+  let dragging: { id: number; kind: 'yaw' | 'pitch'; x: number; y: number; acc: number } | null = null;
 
   const clampDesired = (): void => {
     desiredYaw = clampYawUnwrapped(desiredYaw, mode);
@@ -145,8 +185,26 @@ export function createCameraController(
 
   const applyDefaults = (): void => {
     desiredYaw = defaultYaw(mode);
-    desiredPitch = mode.kind === 'replay' ? DEFAULT_PITCH_REPLAY : DEFAULT_PITCH;
-    desiredDist = mode.kind === 'replay' ? DEFAULT_DISTANCE_REPLAY : DEFAULT_DISTANCE_SETUP;
+    if (mode.kind === 'replay') {
+      replayIndex = DEFAULT_REPLAY_INDEX;
+      const v = REPLAY_VIEWS[replayIndex]!;
+      desiredPitch = v.pitch;
+      desiredDist = v.distance;
+    } else {
+      desiredPitch = DEFAULT_PITCH;
+      desiredDist = DEFAULT_DISTANCE_SETUP;
+    }
+  };
+
+  /** Replay: target a preset; current yaw is re-based so smoothing takes the shortest angular path. */
+  const goToReplayView = (index: number): void => {
+    if (mode.kind !== 'replay') return;
+    replayIndex = ((Math.trunc(index) % REPLAY_VIEWS.length) + REPLAY_VIEWS.length) % REPLAY_VIEWS.length;
+    const v = REPLAY_VIEWS[replayIndex]!;
+    desiredYaw = v.yaw;
+    desiredPitch = v.pitch;
+    desiredDist = v.distance;
+    yaw = desiredYaw + normaliseAngle(yaw - desiredYaw);
   };
 
   // --- pointer ---
@@ -155,7 +213,7 @@ export function createCameraController(
     if (dragging) return;
     const isPitch = e.button === 2 || (e.button === 0 && e.shiftKey);
     if (e.button !== 0 && e.button !== 2) return;
-    dragging = { id: e.pointerId, kind: isPitch ? 'pitch' : 'yaw', x: e.clientX, y: e.clientY };
+    dragging = { id: e.pointerId, kind: isPitch ? 'pitch' : 'yaw', x: e.clientX, y: e.clientY, acc: 0 };
     try {
       dom.setPointerCapture(e.pointerId);
     } catch {
@@ -169,8 +227,15 @@ export function createCameraController(
     const dy = e.clientY - dragging.y;
     dragging.x = e.clientX;
     dragging.y = e.clientY;
-    if (dragging.kind === 'yaw') desiredYaw += dx * DRAG_YAW_PER_PX;
-    else desiredPitch += dy * DRAG_PITCH_PER_PX;
+    if (dragging.kind === 'yaw') {
+      if (mode.kind === 'replay') {
+        dragging.acc += dx;
+        if (Math.abs(dragging.acc) >= REPLAY_DRAG_SWING_PX) {
+          controller.swingReplayView(dragging.acc > 0 ? 1 : -1);
+          dragging.acc = 0; // reset the origin so a long drag can swing several presets
+        }
+      } else desiredYaw += dx * DRAG_YAW_PER_PX;
+    } else desiredPitch += dy * DRAG_PITCH_PER_PX;
     clampDesired();
   };
   const endDrag = (e: PointerEvent): void => {
@@ -196,6 +261,19 @@ export function createCameraController(
       controller.resetView();
       e.preventDefault();
       return;
+    }
+    if (mode.kind === 'replay') {
+      if (k === 'q' || k === 'e') {
+        if (!e.repeat) controller.swingReplayView(k === 'e' ? 1 : -1);
+        e.preventDefault();
+        return;
+      }
+      if (/^[1-9]$/.test(k)) {
+        const i = Number(k) - 1;
+        if (i < REPLAY_VIEWS.length) controller.setReplayView(i);
+        e.preventDefault();
+        return;
+      }
     }
     if (['q', 'e', 'r', 'f', '+', '=', '-', '_'].includes(k)) {
       keys.add(k === '=' ? '+' : k === '_' ? '-' : k);
@@ -255,25 +333,31 @@ export function createCameraController(
       applyDefaults();
       if (mode.kind === 'replay') yaw = desiredYaw + normaliseAngle(yaw - desiredYaw);
     },
+    swingReplayView(step: 1 | -1): void {
+      if (mode.kind !== 'replay') return;
+      goToReplayView(nextReplayViewIndex(replayIndex, step, REPLAY_VIEWS.length));
+    },
+    setReplayView(index: number): void {
+      goToReplayView(index);
+    },
+    getReplayViewIndex(): number {
+      return replayIndex;
+    },
     update(dtSeconds: number): void {
       const dt = Math.max(0, Math.min(MAX_DT, dtSeconds));
       const dir = (pos: string, neg: string): number => (keys.has(pos) ? 1 : 0) - (keys.has(neg) ? 1 : 0);
-      desiredYaw += dir('e', 'q') * KEY_YAW_SPEED * dt;
+      // Replay yaw only changes through presets (Q/E are single-press swings there).
+      if (mode.kind === 'setup') desiredYaw += dir('e', 'q') * KEY_YAW_SPEED * dt;
       desiredPitch += dir('r', 'f') * KEY_PITCH_SPEED * dt;
       desiredDist *= Math.exp(-dir('+', '-') * KEY_ZOOM_SPEED * dt);
       clampDesired();
 
       const k = 1 - Math.exp(-SMOOTHING_RATE * dt);
-      yaw += (desiredYaw - yaw) * k;
+      const ky = mode.kind === 'replay' ? 1 - Math.exp(-REPLAY_YAW_SMOOTHING_RATE * dt) : k;
+      yaw += (desiredYaw - yaw) * ky;
       pitch += (desiredPitch - pitch) * k;
       dist += (desiredDist - dist) * k;
 
-      // Keep replay angles bounded (shift both by whole turns; no visible change).
-      if (mode.kind === 'replay' && Math.abs(desiredYaw) > 4 * Math.PI) {
-        const shift = Math.round(desiredYaw / TWO_PI) * TWO_PI;
-        desiredYaw -= shift;
-        yaw -= shift;
-      }
       writeCamera();
     },
     dispose(): void {

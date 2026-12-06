@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createCameraController } from '../render/camera';
+import { REPLAY_VIEWS, createCameraController } from '../render/camera';
 import type { CameraMode } from '../render/camera';
 
 const W = 18;
@@ -53,6 +53,18 @@ for (const id of Object.keys(modes)) {
     (e.currentTarget as HTMLElement).blur();
   });
 }
+// The page markup has no swing buttons, so add them next to Reset.
+const resetBtn = document.getElementById('btn-reset')!;
+for (const [id, text, step] of [['btn-prev', '\u25C0', -1], ['btn-next', '\u25B6', 1]] as const) {
+  const b = document.createElement('button');
+  b.id = id;
+  b.textContent = text;
+  b.addEventListener('click', () => {
+    controller.swingReplayView(step);
+    b.blur();
+  });
+  resetBtn.after(b);
+}
 document.getElementById('btn-reset')!.addEventListener('click', (e) => {
   controller.resetView();
   (e.currentTarget as HTMLElement).blur();
@@ -76,7 +88,7 @@ function frame(now: number): void {
   const dist = camera.position.length();
   const pitchDeg = (Math.asin(camera.position.y / dist) * 180) / Math.PI;
   readout.textContent =
-    `mode: ${m.kind === 'setup' ? 'setup ' + m.side : 'replay'}\n` +
+    `mode: ${m.kind === 'setup' ? 'setup ' + m.side : 'replay: ' + REPLAY_VIEWS[controller.getReplayViewIndex()]!.label}\n` +
     `yaw: ${yawDeg.toFixed(1)} deg\npitch: ${pitchDeg.toFixed(1)} deg\ndist: ${dist.toFixed(2)}`;
   renderer.render(scene, camera);
   requestAnimationFrame(frame);

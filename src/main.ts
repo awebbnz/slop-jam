@@ -6,7 +6,7 @@ import { createBoard } from './render/board';
 import type { BoardView } from './render/board';
 import { createUnitLayer } from './render/units';
 import type { UnitLayer, UnitSpec } from './render/units';
-import { createCameraController } from './render/camera';
+import { REPLAY_VIEWS, createCameraController } from './render/camera';
 import { createDebugPanel } from './ui/debug';
 import type { CameraModeKind } from './ui/debug';
 
@@ -36,6 +36,7 @@ let layer: UnitLayer;
 let units: UnitSpec[] = [];
 let nextId = 1;
 let note = '';
+let shownViewIndex = -1;
 
 function build(): void {
   if (board) {
@@ -58,7 +59,8 @@ function build(): void {
 }
 
 function refresh(): void {
-  panel.setState({ seed, side, cameraMode });
+  shownViewIndex = controller.getReplayViewIndex();
+  panel.setState({ seed, side, cameraMode, replayViewLabel: REPLAY_VIEWS[shownViewIndex]?.label });
   panel.setStatus(`seed ${seed} | side ${side} | cam ${cameraMode} | units ${units.length}${note ? '\n' + note : ''}`);
 }
 
@@ -108,7 +110,7 @@ function spawn(kind: UnitKind, s: Side, pref?: { x: number; y: number }): boolea
 
 const panel = createDebugPanel(
   app,
-  { seed, side, cameraMode },
+  { seed, side, cameraMode, replayViewLabel: REPLAY_VIEWS[controller.getReplayViewIndex()]?.label },
   {
     onSeed(s) {
       seed = s;
@@ -127,6 +129,10 @@ const panel = createDebugPanel(
       cameraMode = m;
       note = '';
       applyCamera();
+      refresh();
+    },
+    onReplayViewStep(step) {
+      controller.swingReplayView(step);
       refresh();
     },
     onSpawn(kind) {
@@ -172,6 +178,7 @@ function frame(now: number): void {
   const dt = (now - last) / 1000;
   last = now;
   controller.update(dt);
+  if (cameraMode === 'replay' && controller.getReplayViewIndex() !== shownViewIndex) refresh();
   layer.update(now / 1000, controller.getYaw());
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
