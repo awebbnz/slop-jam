@@ -3,10 +3,10 @@
 All numbers are **placeholders** for tuning.
 
 ## Board and placement
-- Grid: 12 x 16 tiles. Each player owns a 12 x 8 half and may place units only there.
+- Grid: 18 x 12 tiles (18 wide, 12 deep), wide and shallow so the battle spreads out sideways. Each player owns an 18 x 6 half and may place units only there.
 - One unit per tile in MVP (large units later may occupy 2x2).
 - Facing: all units face the enemy side at start of battle.
-- **Terrain:** the board has randomly generated heights from -2 to +3 tiles. It is generated once per match from the match seed and **stays the same every round** (see Terrain below).
+- **Terrain:** the board has randomly generated hills from 0 to +3 tiles (no pits). It is generated once per match from the match seed and **stays the same every round** (see Terrain below).
 - Placement is taken **in turns and hidden** (hot-seat on one laptop): one player sets up, taps Ready, a hand-over screen covers the board, then the other player sets up. During setup each player sees only their own half; the enemy half is revealed when the battle replay starts. Which player sets up first alternates each round.
 
 ## Economy: one pool of supply (resupply) points
@@ -78,10 +78,10 @@ Each deployed unit is given a stance before the round starts. Stances are part o
 - Artillery and support units usually want Defensive; skirmishers and tanks want Aggressive.
 
 ## Terrain
-- Heights range from **-2 to +3 tiles** relative to a flat baseline. Terrain is **asymmetric** and randomly generated from the match seed; it is generated once per match and is identical every round, so players can learn the board.
+- Heights range from **0 (flat baseline) to +3 tiles**. There are **no pits**: low ground offered nothing, so terrain is hills only. Terrain is **asymmetric** and randomly generated from the match seed; it is generated once per match and is identical every round, so players can learn the board.
 - **No sheer cliffs:** the generator limits the height difference between any two neighbouring tiles (all 8 neighbours, including diagonals) to at most **1 step**. Larger changes become ramps or staircases of several tiles.
-- **Always passable:** after generation, a flood fill checks that every tile can be reached from both deployment zones by ground units. If any tile is cut off, ramps are carved until it is connected, and there must be at least one corridor 2 tiles wide crossing the midline. Pits (-2) always have an exit ramp.
-- **Fairness checks (asymmetric but not unfair):** the generator rejects and re-rolls (deterministically, from the seed) boards where one half's average height differs from the other's by more than 0.75 steps, or where either half has fewer than 6 high-ground tiles or more than 40% of its tiles at the extremes.
+- **Always passable:** after generation, a flood fill checks that every tile can be reached from both deployment zones by ground units. If any tile is cut off, ramps are carved until it is connected, and there must be at least one corridor 2 tiles wide crossing the midline.
+- **Fairness checks (asymmetric but not unfair):** the generator rejects and re-rolls (deterministically, from the seed) boards where one half's average height differs from the other's by more than 0.75 steps, or where either half has fewer than 6 high-ground tiles or more than 40% of its tiles at the top height (+3).
 - **High ground affects visibility and range** (not damage):
   - **Range:** +1 range per height step the shooter is above its target, up to +2 (placeholder). Artillery and bombs benefit the most.
   - **Visibility:** sight is the weapon's range plus 1, and each step of height adds +1 sight. Units on low ground cannot see past a rise that is two or more steps higher, while units on high ground see over lower units and terrain.

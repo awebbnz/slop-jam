@@ -17,7 +17,7 @@ How we build the game, starting with the first milestone.
 **Goal:** open the page and see a stepped, randomly generated terrain board with checker colouring, a rotatable camera locked to the arc behind your side, and placeholder animated units standing on it. No gameplay yet.
 
 ### Shared interfaces (director writes these first)
-- `src/sim/types.ts`: `HeightMap = { width: number; height: number; heights: Int8Array }` (heights -2 to +3, index `y * width + x`), `Side = 'A' | 'B'`, `Facing` (0-3).
+- `src/sim/types.ts`: `HeightMap = { width: number; height: number; heights: Int8Array }` (heights 0 to +3, index `y * width + x`), `Side = 'A' | 'B'`, `Facing` (0-3).
 - `src/sim/terrain.ts` exports `generateTerrain(seed: number): HeightMap` and `hashHeightMap(map: HeightMap): number`.
 - `src/render/` modules receive a `HeightMap` and never generate terrain themselves.
 
@@ -25,7 +25,7 @@ How we build the game, starting with the first milestone.
 | # | Task | Files | Depends on | Acceptance |
 |---|---|---|---|---|
 | T1 | Project scaffold: Vite, TypeScript (strict), Three.js, Vitest, npm scripts (`dev`, `build`, `test`), `.gitignore` for `node_modules` and `dist` | root config, `index.html`, `src/main.ts` | none | `npm run build` and `npm test` succeed; page shows a blank Three.js canvas |
-| T2 | Seeded PRNG (mulberry32) and terrain generator, per `docs/02-gameplay.md` Terrain: 12 x 16, heights -2..+3, asymmetric, neighbours differ by at most 1, every tile reachable from both deployment zones, at least one 2-wide corridor across the midline, fairness re-roll checks | `src/sim/prng.ts`, `src/sim/terrain.ts`, `tests/terrain.test.ts` | interfaces | Tests: same seed gives same hash; 1000 seeds all satisfy the neighbour and connectivity rules; fairness checks hold |
+| T2 | Seeded PRNG (mulberry32) and terrain generator, per `docs/02-gameplay.md` Terrain: 18 x 12, heights 0..+3 (no pits), asymmetric, neighbours differ by at most 1, every tile reachable from both deployment zones, at least one 2-wide corridor across the midline, fairness re-roll checks | `src/sim/prng.ts`, `src/sim/terrain.ts`, `tests/terrain.test.ts` | interfaces | Tests: same seed gives same hash; 1000 seeds all satisfy the neighbour and connectivity rules; fairness checks hold |
 | T3 | Board renderer: stepped tile columns with darker side faces, checker colouring, per-height tint, team tint on each half, midline marker | `src/render/board.ts` | T1, interfaces | Screenshot shows readable heights; changing the seed changes the board |
 | T4 | Camera controls with two modes: **setup** (orbit locked to the 180 degree arc behind the active player's side, tilt 35-65 degrees, zoom limits) and **replay** (starts at a neutral side-on view, free 360 degree orbit, tilt and zoom limits, reset key). Mouse/trackpad drag, scroll zoom, keyboard Q/E R/F +/- Home | `src/render/camera.ts` | T1 | Setup mode cannot be rotated past the arc; replay mode rotates freely and resets to neutral; works with mouse and keyboard |
 | T5 | Placeholder units: procedural layered-part sprites (legs, body, head, cannon) as billboards at tile height with blob shadow, 4-direction frame selection from `heading - camera yaw`, idle bob | `src/render/units.ts`, `src/render/sprites.ts` | T1, T3 | A handful of units of different types stand correctly on different heights and turn as the camera rotates |

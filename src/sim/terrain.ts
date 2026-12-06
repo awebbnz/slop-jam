@@ -123,7 +123,7 @@ export function validateTerrain(map: HeightMap): string[] {
     for (let x = 0; x < W; x++) {
       const v = at(x, y);
       const high = v >= T.highGroundMinHeight ? 1 : 0;
-      const ext = v === T.minHeight || v === T.maxHeight ? 1 : 0;
+      const ext = v === T.maxHeight ? 1 : 0;
       if (isA) {
         sumA += v;
         highA += high;
@@ -148,17 +148,16 @@ export function validateTerrain(map: HeightMap): string[] {
   return errors;
 }
 
-/** Raw field: a few hills and pits with integer linear falloff (Chebyshev distance). */
+/** Raw field: a few hills (no pits) with integer linear falloff (Chebyshev distance). */
 function rawField(rng: Prng): Int8Array {
   const { width: W, height: H, minHeight, maxHeight } = TERRAIN;
   const field = new Int32Array(W * H);
-  const features = rng.range(7, 11);
+  const features = rng.range(5, 8);
   for (let f = 0; f < features; f++) {
     const cx = rng.int(W);
     const cy = rng.int(H);
-    const hill = rng.int(10) < 7; // more hills than pits
-    const amp = hill ? rng.range(2, maxHeight) : rng.range(1, -minHeight);
-    const radius = amp + rng.range(1, 3);
+    const amp = rng.range(2, maxHeight);
+    const radius = amp + rng.range(0, 1);
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
         const dx = x > cx ? x - cx : cx - x;
@@ -166,7 +165,7 @@ function rawField(rng: Prng): Int8Array {
         const d = dx > dy ? dx : dy;
         if (d >= radius) continue;
         const c = amp - Math.floor((d * amp) / radius);
-        field[y * W + x]! += hill ? c : -c;
+        field[y * W + x]! += c;
       }
     }
   }
