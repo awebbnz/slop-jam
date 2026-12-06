@@ -1,0 +1,24 @@
+# slop-jam: working instructions
+
+This repository holds the design and (soon) the code for a browser-based, local-multiplayer, turn-based tank/mech autobattler (working title *Tiny Tanks Tactics*).
+
+## Read first
+The design docs in `docs/` are the source of truth. Read `docs/00-vision.md` to `docs/07-open-questions.md` and `docs/08-build-workflow.md` before changing anything. If a decision changes, update the relevant doc in the same commit.
+
+## How we build: director plus sub-agents
+- **The main session acts as the director and runs on Opus.** It plans, defines interfaces and types, splits work into small tasks, reviews every sub-agent result, runs the tests and the build, and integrates.
+- **Sub-agents run on Sonnet** (use the Agent tool with the Sonnet model). The director gives each one a self-contained prompt: the goal, the files it may touch, the interface it must match, the acceptance criteria, and what it must not change. Sub-agents implement; they do not make design decisions.
+- Run independent tasks in parallel only when they touch different files. Interfaces between tasks are written by the director first.
+- The director reads the diff and runs the checks before accepting any sub-agent work. Do not trust a report without verifying.
+- See `docs/08-build-workflow.md` for the milestone plan, task breakdown and a prompt template.
+
+## Engineering rules
+- TypeScript, Vite, Three.js, Vitest. Static site, no backend.
+- **Sim and render are separate.** Everything under `src/sim/` is pure TypeScript with no DOM or Three.js, deterministic, and testable headlessly.
+- **Determinism:** no `Math.random` in the sim (use the seeded PRNG), fixed timestep, stable iteration order, no reliance on floating-point functions that differ across engines. See `docs/05-networking.md`.
+- Game data (units, weapons, upgrades, economy numbers) lives in data files under `src/data/`, not in logic. All numbers in the docs are placeholders.
+- Keep placeholder art procedural until real sprites exist.
+
+## Git
+- Work on a branch named `claude/<topic>`; do not push to `main` unless asked.
+- Commit in small steps with clear messages and push when a task is verified.

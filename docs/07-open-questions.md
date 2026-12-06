@@ -44,7 +44,7 @@ Needed before M2/M3 (setup loop, pairing):
 Risk spikes worth doing first: WebRTC QR pairing size and reliability on real phones; cross-browser determinism of the sim; frame rate with 24 animated units on terrain on a mid-range phone.
 
 ## To check on the combat model
-1. **Armour tiers:** I put Stompy alone at 3 and kept Bruno and Shelly at 2. Is that the split you meant, or should armour 3 cover more units?
+1. **Armour tiers:** confirmed (Light 0, Medium 1, Heavy 2, Stompy 3). Settled.
 2. **High-ground numbers:** +1 range per step up to +2, and +1 sight per step. Are those about right?
 
 ## To settle on the economy numbers
