@@ -84,7 +84,9 @@ Each deployed unit is given a stance before the round starts. Stances are part o
 - **Fairness checks (asymmetric but not unfair):** the generator rejects and re-rolls (deterministically, from the seed) boards where one half's average height differs from the other's by more than 0.75 steps, or where either half has fewer than 6 high-ground tiles or more than 40% of its tiles at the extremes.
 - **High ground affects visibility and range** (not damage):
   - **Range:** +1 range per height step the shooter is above its target, up to +2 (placeholder). Artillery and bombs benefit the most.
-  - **Visibility:** a unit can only target what it can see. Sight is the weapon's range plus 1, and each step of height adds +1 sight. Units on low ground cannot see past a rise that is two or more steps higher, while units on high ground see over lower units and terrain.
+  - **Visibility:** sight is the weapon's range plus 1, and each step of height adds +1 sight. Units on low ground cannot see past a rise that is two or more steps higher, while units on high ground see over lower units and terrain.
+  - **Shared team vision:** everything any ally can see is visible to the whole team, so artillery and bombers can fire at targets that a spotter (or any other unit) sees. Direct-fire weapons still need their own line of sight to shoot.
+  - **No uphill penalty:** shooting at a target above you costs no range.
   - There is no damage bonus for height.
 - **Line of sight:** a tile two or more steps higher than the tiles between a shooter and target blocks direct-fire weapons (machine guns, missiles). Artillery and bombs arc over it.
 - **Slopes:** moving up a step costs extra movement time (placeholder +50% per step), going down is free.
@@ -102,17 +104,17 @@ Stats: HP, Damage per shot or salvo (DMG), attack interval in ticks (ATK), range
 | **Bruno** | Heavy tank | 3 | Missile salvo, min range 1 | MG (weak) | 150 | 3 x 8 | 30 | 4 | 0.8 | Heavy (2) | Frontline tank. Taunts nearby enemies. Strong against skirmishers that get close. |
 | **Sparky** | Bomber mech | 3 | Bombs, min range 2 | MG (weak) | 70 | 30 | 40 | 5 | 1.2 | Medium (1) | Lobs bombs from medium range. Can fire while walking. Punishes clumps and stationary targets. |
 | **Boomer** | Mortar tank | 3 | Artillery, min range 3 | MG (weak) | 45 | 70 | 60 | 8 | 0.7 | Medium (1) | Long-range artillery. Plants to fire. A skirmisher inside min range can only be answered with the weak MG. |
-| **Stompy** | Walker mech | 5 | Heavy artillery, min range 3 | MG (weak) | 260 | 100 | 70 | 9 | 0.6 | Heavy (2) | Highest damage in the game but slowest and cannot dodge. Inside min range it only has the weak MG. |
+| **Stompy** | Walker mech | 5 | Heavy artillery, min range 3 | MG (weak) | 260 | 100 | 70 | 9 | 0.6 | Super-heavy (3) | Highest damage in the game but slowest and cannot dodge. Inside min range it only has the weak MG. |
 
 Secondary (close-defence) MGs: 3 damage, ATK 6, range 2, usable only against targets inside the primary weapon's minimum range or when the primary is not usable. Nothing a lone 1-cost skirmisher does should kill a 3-5 cost unit.
 
 ### Armour (flat reduction per hit)
-Each hit has its damage reduced by the target's armour value, with a minimum of 1 damage: Light 0, Medium 1, Heavy 2. Big shells barely notice it; machine guns, which hit for 3-4, are nearly useless against heavy armour (Heavy takes 1-2 per bullet). Splash damage falls off to 50% at the edge of the radius.
+Each hit has its damage reduced by the target's armour value, with a minimum of 1 damage, so **machine guns always do some damage**. Four armour values: **0** Light, **1** Medium, **2** Heavy, **3** Super-heavy (Stompy). Big shells barely notice it; machine guns, which hit for 3-4, do 1-2 per bullet against Heavy and 1 against Super-heavy. Splash damage falls off to 50% at the edge of the radius.
 
 Worked check (placeholder numbers, 20 ticks per second):
 - Zippy fires 5 shots per second at 3 damage. Against Boomer (armour 1) each shot does 2, so 10 DPS and Boomer (45 HP) dies in about 4.5 s.
 - Boomer's backup MG fires about 3.3 shots per second at 3 damage, 10 DPS against Zippy (armour 0), so Zippy (25 HP) dies in about 2.5 s. **A lone Zippy loses to a lone Boomer.**
-- Against Stompy (armour 2) each Zippy shot does 1, so 5 DPS and Stompy (260 HP) would take about 52 s. A lone skirmisher cannot kill it.
+- Against Stompy (armour 3) each Zippy shot still does the minimum 1, so 5 DPS and Stompy (260 HP) would take about 52 s. A lone skirmisher cannot kill it.
 - Three or four skirmishers together are a real threat to artillery, which is the intended counterplay, and they cost 3-4 supply against the artillery's 3-5.
 
 ## Combat rules

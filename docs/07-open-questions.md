@@ -21,15 +21,17 @@
 - **Minimum range** scales with weapon size: MG none, missiles 1, bombs 2, artillery 3.
 - **High ground** affects range and visibility, not damage.
 - **Roster:** the current 8 units are kept.
+- **Shared team vision:** artillery can fire at what any ally sees. **No uphill range penalty.**
+- **Lead ranks:** 25% / 50% / 75%.
+- **Armour values:** 0 / 1 / 2 / 3 (flat per hit, minimum 1 damage so machine guns always do some).
 - **Skirmishers** cannot kill a 3-5 cost unit alone: flat armour makes their guns useless against heavies, and big units have weak backup MGs for when skirmishers get inside their minimum range.
 - **Friendly fire:** off.
 - **Landing markers:** on, visible to both players.
 
 ## To settle on the combat model
-1. **Lead ranks:** are 25% / 50% / 75% the right accuracy chunks?
-2. **Armour values:** flat reduction of 0 / 1 / 2 per hit. Do heavy units become too immune to MGs, or is that the point?
-3. **High-ground numbers:** +1 range per step up to +2, and +1 sight per step. Are those about right, and is there a penalty for shooting uphill?
-4. **Visibility rules:** can a unit only target what it sees, or is there a shared team vision so artillery can fire at what an ally spots?
+1. **Armour tiers:** I put Stompy alone at 3 and kept Bruno and Shelly at 2. Is that the split you meant, or should armour 3 cover more units?
+2. **High-ground numbers:** +1 range per step up to +2, and +1 sight per step. Are those about right?
+3. **Spotting:** does a unit need to survive to share vision, and do landing markers disappear if the spotter dies?
 
 ## To settle on the economy numbers
 8. **Income amounts:** draft is winner +8, loser +5.
