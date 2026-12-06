@@ -11,7 +11,9 @@
 //
 //  1. EFFECTS      For each active unit, each effect in list order: an effect whose expiresAt
 //                  <= T is removed (onExpire, stats recomputed); otherwise if nextAt <= T its
-//                  onPeriodic runs and nextAt advances by the period.
+//                  onPeriodic runs and nextAt advances by the period. A unit brought to 0 hp
+//                  earlier in this phase is no longer active, so its own periodic hooks do
+//                  not run (damage-taken hooks still do).
 //  2. VISION       Team vision is computed from positions as they are now. Shared: a unit is
 //                  visible if any active enemy sees it.
 //  3. TARGETING    Each active unit targets the nearest visible active enemy (squared tile
@@ -41,6 +43,9 @@
 //  8. END CHECK    If a side has no living units the other side wins ('eliminated'; both empty
 //                  is a draw). Otherwise at T >= maxTicks the side with more total hp wins
 //                  ('timeout'; equal is a draw).
+//
+// DAMAGE reported in 'damage' events and returned by damage() is the full hit after armour; it
+// is not capped at the target's remaining hp (the event's hp field is).
 //
 // HOOKS run inside the phases above and act through SimContext. A hook that deals damage can
 // trigger more hooks; beyond tuning.maxHookDepth nested levels the damage still applies but
@@ -102,6 +107,8 @@ class Runtime implements SimContext {
   /** Unit id per tile (0 = empty). Derived from state at the start of every step, never hashed. */
   readonly occ: Int16Array;
   private hookDepth = 0;
+  /** True once this tick's MOVEMENT phase has run (or for tick 0, where nothing moves). */
+  movementDone = false;
 
   constructor(world: SimWorld, state: SimState) {
     this.map = world.map;
@@ -317,6 +324,11 @@ class Runtime implements SimContext {
   emitMove(u: UnitState): void {
     const tick = this.state.tick;
     const speed = u.stats.speed;
+    // The event describes the end of this tick. If MOVEMENT has not run yet (a speed change in
+    // the EFFECTS phase), this tick's advance is still to come and is included here.
+    let progress = u.moveProgress;
+    if (!this.movementDone && isActive(u)) progress += speed;
+    if (progress > u.moveCost) progress = u.moveCost;
     this.events.push({
       type: 'move',
       tick,
@@ -326,9 +338,9 @@ class Runtime implements SimContext {
       toX: u.toX,
       toY: u.toY,
       facing: u.facing,
-      progressBp: Math.floor((u.moveProgress * BP) / u.moveCost),
+      progressBp: Math.floor((progress * BP) / u.moveCost),
       // A unit with no speed never arrives; report the cap so the renderer just holds it.
-      arriveTick: speed > 0 ? tick + ticksToCover(u.moveCost - u.moveProgress, speed) : this.state.maxTicks + 1,
+      arriveTick: speed > 0 ? tick + ticksToCover(u.moveCost - progress, speed) : this.state.maxTicks + 1,
     });
   }
 
@@ -428,6 +440,7 @@ class Runtime implements SimContext {
       }
       this.decideMove(u, carry);
     }
+    this.movementDone = true;
   }
 
   decideMove(u: UnitState, carry: number): void {
@@ -474,7 +487,10 @@ class Runtime implements SimContext {
     u.moveProgress = carry < first.cost ? carry : first.cost - 1;
     u.facing = facingFor(first.x - u.x, first.y - u.y, u.facing);
     this.mark(first.x, first.y, u.id);
+    // The step starts after this unit's advance for the tick, so nothing more is added.
+    this.movementDone = true;
     this.emitMove(u);
+    this.movementDone = false;
   }
 
   projectilesPhase(): void {
@@ -624,6 +640,7 @@ export function createBattle(input: SimInput, rules: SimRules = DEFAULT_RULES): 
   };
 
   const rt = new Runtime(world, state);
+  rt.movementDone = true;
   for (const u of units) {
     rt.emit({
       type: 'spawn',

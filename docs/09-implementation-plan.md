@@ -47,6 +47,8 @@ Ranked from hardest. "Why" is what makes it hard for an agent, not just how much
 - New per-unit state (cooldowns, plant timer, pending XP, shield) goes on `UnitState` as integers; the hash picks it up automatically. New tunable stats (attack interval, flight time, splash radius, plant time, evade delay) are new `StatKey`s with a base value in `baseStats()`.
 - Shield, heal and taunt can be effects on Shelly, Patch and Bruno (given to every unit of that kind in `createBattle`) rather than special cases in the loop.
 - Range checks use the unit's logical tile (it changes on arrival, not mid-step). `Projectile` positions are in millitiles; a block's centre is `(x + 1) * 1000`.
+- `tests/sim-core.test.ts` and `tests/sim-hooks.test.ts` pin the tick order, the damage pipeline and every hook; tests there that assert "nothing deals damage" or "timeout draw" will need updating once units fire.
+- `npm test` has 222 tests. Firefox and WebKit are still not installed in the cloud container, so the browser check is Chromium only.
 - Regenerate the golden hashes when rules change (`npm run golden:update`) and say so in the commit.
 - Movement has no separation or formation logic: units queue behind allies and wait 5 ticks when blocked. Check how this looks once units fight.
 
