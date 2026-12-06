@@ -6,14 +6,16 @@
 - **1v1 only, multiplayer only, no bot.**
 - **Camera** is locked to the 180 degree arc behind your own side; sprites use 4 directions (3 unique frames, mirrored) for MVP.
 
+## Settled mechanics
+- Dying keeps only half of the XP banked **in that battle**; earlier XP and levels are never lost.
+- Pending XP banks at battle end if the killer is alive.
+- Wrecked lasts until the unit survives a battle (assumption, still open below).
+
 ## To settle on the new mechanics
-1. **Half of what XP?** Half of total banked XP, or only the XP gained during that battle? Currently: total banked XP.
-2. **Does a death-revive stay Wrecked for one round or until it earns a survive/kill?** Currently: until it survives a battle.
-3. **Can Wrecked units drop a level and lose upgrades?** Currently yes. Alternative: keep the level but reset XP progress.
-4. **Does pending XP bank at battle end** if the killer is alive but under 10 s? Currently yes.
-5. **Is dying free of supply cost** too forgiving? With free returns, cheap units may suicide into targets. Possible fix: a small supply "repair" fee.
-6. **HQ damage formula:** survivors only, or also consider wrecked returns? Currently survivor cost.
-7. **Is a wipe still the win condition** when everything returns each round? Yes, battle ends when one side has no units alive, 90 s cap as before.
+1. **Does Wrecked last until the unit survives a battle,** or just one round? Currently: until it survives a battle.
+2. **Is dying free of supply cost** too forgiving? With free returns, cheap units may suicide into targets. Possible fix: a small supply "repair" fee.
+3. **HQ damage formula:** survivors only, or also consider wrecked returns? Currently survivor cost.
+4. **Is a wipe still the win condition** when everything returns each round? Currently yes: battle ends when one side has no units alive, 90 s cap as before.
 
 ## Gameplay (still open)
 8. Board size and shape: 12 x 16 is a guess.

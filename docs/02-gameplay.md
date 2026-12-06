@@ -23,9 +23,9 @@ All numbers are **placeholders** for tuning.
 ## Fallen units return as Wrecked
 Units are not lost permanently. Every unit that died comes back at the start of the next setup phase in the **Wrecked** state:
 - +10% damage ("aggressive"), -20% max HP and +15% damage taken ("fragile") - placeholder values
-- Keeps only half of its banked XP (rounded down); level is recalculated from the reduced XP, so a unit can drop a level and lose upgrades from the lost level
+- Keeps only half of the XP it banked **during the battle it died in** (rounded down); XP and levels from earlier rounds are never lost, so a unit never drops a level or loses upgrades
 - Returning is free, so deaths cost XP and tempo, not supply
-- A Wrecked unit that survives the next battle loses the status; one that dies again is Wrecked again and halves its XP again
+- A Wrecked unit that survives the next battle loses the status; one that dies again is Wrecked again and halves that battle's XP again
 - Wrecked units are visibly dented/smoking and display a small angry-face icon
 
 ## Unit roster (MVP)

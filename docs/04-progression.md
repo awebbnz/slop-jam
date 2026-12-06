@@ -6,7 +6,7 @@ Units are heroes: each has a name, an XP bar, a level (1-3 in MVP), and a set of
 - Kill: XP equal to the victim's cost x 10 (e.g. Stompy kill = 50).
 - **Banking:** XP from a kill is *pending* and banks after the killer survives 10 seconds (200 ticks) after that kill. If the killer dies before then, that pending XP is lost. Each kill has its own 10 s timer. Pending XP still banks at the end of a battle if the unit is alive (assumption).
 - No assist XP and no survival bonus: banking replaces them.
-- When a unit dies it returns Wrecked next round with half its banked XP (see `02-gameplay.md`).
+- When a unit dies it returns Wrecked next round and keeps only half of the XP it banked in that battle. XP and levels from earlier rounds are permanent (see `02-gameplay.md`).
 - Thresholds (placeholder): Level 2 at 40 XP, Level 3 at 120 XP.
 - Level-ups apply at the end of the round, never mid-battle (keeps combat simple and deterministic).
 
