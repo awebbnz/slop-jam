@@ -493,7 +493,7 @@ export function createEffectsLayer(map: HeightMap): EffectsLayer {
           continue;
         }
         const u = age / LAND_WINDOW;
-        const big = rt * 2.6 * (0.35 + 0.65 * easeOut(u * 1.6));
+        const big = rt * 1.5 * (0.35 + 0.65 * easeOut(u * 1.6));
         fx.take(starTex, wx, wy + rt * 0.3, wz, big, big, 1 - u * u, 0xffe45c, age * 0.12);
         const inner = big * 0.6;
         fx.take(starTex, wx, wy + rt * 0.35, wz, inner, inner, 1 - u, 0xffffff, -age * 0.15);
@@ -501,7 +501,7 @@ export function createEffectsLayer(map: HeightMap): EffectsLayer {
         for (let k = 0; k < 6; k++) {
           const ang = baseAng + (k * Math.PI) / 3;
           const d = rt * (0.3 + 1.0 * easeOut(u));
-          const sz = rt * 0.9 * (1 - u * 0.7);
+          const sz = rt * 0.4 * (1 - u * 0.7);
           const col = k % 3 === 0 ? 0xffffff : k % 3 === 1 ? 0xffb02e : 0xff7a2f;
           fx.take(dotTex, wx + Math.cos(ang) * d, wy + rt * 0.25 + u * rt * 0.4, wz + Math.sin(ang) * d, sz, sz, 1 - u * u, col);
         }

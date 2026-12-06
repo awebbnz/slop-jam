@@ -57,7 +57,7 @@ const BOB_SPEED = 4.2;
 const MOVE_SPEED = 13;
 const BAR_W = 0.55;
 const BAR_H = 0.09;
-const BAR_PAD = 0.025;
+const BAR_PAD = 0.04;
 const SHIELD_H = 0.045;
 const BAR_ORDER = 100;
 
@@ -115,11 +115,13 @@ export function createUnitLayer(map: HeightMap): UnitLayer {
   const shieldMat = barMat(0x9fe6ff);
 
   /** Left-anchored bar sprite (x from -w/2), local to a bar group. */
-  function barPart(parent: THREE.Group, mat: THREE.SpriteMaterial, w: number, h: number, order: number): THREE.Sprite {
-    // Sprites face the screen, so a position offset would be in world space; keep every part at
-    // the bar's origin and anchor with sprite.center instead (screen space).
+  function barPart(parent: THREE.Group, mat: THREE.SpriteMaterial, w: number, h: number, order: number, lift: number): THREE.Sprite {
+    // Sprites face the screen, so a position offset would be in world space (sideways offsets
+    // turn with the camera, vertical ones shrink with the pitch). Keep every part at the unit's
+    // feet and offset it with sprite.center instead, which works in screen space like the unit
+    // sprite itself. center.y = 0.5 - lift / h puts the part's middle `lift` above the feet.
     const sp = new THREE.Sprite(mat);
-    sp.center.set(0.5, 0.5);
+    sp.center.set(0.5, 0.5 - lift / h);
     sp.scale.set(w, h, 1);
     sp.renderOrder = BAR_ORDER + order;
     parent.add(sp);
@@ -133,11 +135,16 @@ export function createUnitLayer(map: HeightMap): UnitLayer {
     fill.center.x = BAR_W / (2 * w);
   }
 
-  function makeBar(w: number, h: number, fillMat: THREE.SpriteMaterial): { group: THREE.Group; fill: THREE.Sprite } {
+  function makeBar(
+    w: number,
+    h: number,
+    fillMat: THREE.SpriteMaterial,
+    lift: number,
+  ): { group: THREE.Group; fill: THREE.Sprite } {
     const group = new THREE.Group();
-    barPart(group, barNavyMat, w + BAR_PAD, h + BAR_PAD, 0);
-    barPart(group, barEmptyMat, w, h, 1);
-    const fill = barPart(group, fillMat, w, h, 2);
+    barPart(group, barNavyMat, w + BAR_PAD, h + BAR_PAD, 0, lift);
+    barPart(group, barEmptyMat, w, h, 1, lift);
+    const fill = barPart(group, fillMat, w, h, 2, lift);
     return { group, fill };
   }
 
@@ -199,11 +206,10 @@ export function createUnitLayer(map: HeightMap): UnitLayer {
     group.add(flashSprite);
 
     // Bars float above the head, in the group's local space.
-    const hp = makeBar(BAR_W, BAR_H, barFillMats[spec.side]);
-    hp.group.position.y = scale + 0.14;
+    const hpLift = scale + 0.14;
+    const hp = makeBar(BAR_W, BAR_H, barFillMats[spec.side], hpLift);
     hp.group.visible = false;
-    const sh = makeBar(BAR_W, SHIELD_H, shieldMat);
-    sh.group.position.y = scale + 0.14 - BAR_H / 2 - SHIELD_H / 2 - BAR_PAD;
+    const sh = makeBar(BAR_W, SHIELD_H, shieldMat, hpLift - BAR_H / 2 - SHIELD_H / 2 - BAR_PAD);
     sh.group.visible = false;
     group.add(hp.group, sh.group);
 
