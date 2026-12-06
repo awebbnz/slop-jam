@@ -52,7 +52,7 @@ Flight time is in ticks (20 ticks = 1 second). All numbers are placeholders.
 | Machine gun | Light chip damage | 2-3 | 0-2 (near instant) | none | Direct fire, needs line of sight, rapid and weak. Can fire while moving. Cannot be dodged but deals low damage. |
 
 ### Landing markers (on)
-Every inbound artillery, bomb or missile shows a **landing marker** on the ground for its flight time. Markers are **visible to both players**, so battles are readable and dodges feel fair.
+Every inbound artillery, bomb or missile shows a **landing marker** on the ground for its flight time. Markers are **visible to both players**, so battles are readable and dodges feel fair. **Markers stay visible inside the fog of war**: even if a spotter dies or an area is out of vision, the marker remains until the shell lands. Vision itself is live, so if the unit providing it dies, the team loses that sight (and any targets it was providing), but already-fired shells and their markers are unaffected.
 
 ### Dodging (evade rule)
 - A unit that is not planting or mid-attack will step out of a blast area it is standing in if it can reach a safe tile before the shell lands (movement needed = distance to the nearest safe tile; reaction delay of 4 ticks). How eagerly it does this depends on its **stance** (below).

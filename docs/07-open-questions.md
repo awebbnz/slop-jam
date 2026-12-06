@@ -26,12 +26,26 @@
 - **Armour values:** 0 / 1 / 2 / 3 (flat per hit, minimum 1 damage so machine guns always do some).
 - **Skirmishers** cannot kill a 3-5 cost unit alone: flat armour makes their guns useless against heavies, and big units have weak backup MGs for when skirmishers get inside their minimum range.
 - **Friendly fire:** off.
-- **Landing markers:** on, visible to both players.
+- **Landing markers:** on, visible to both players, and they stay visible in the fog of war. Vision is live (lost when the spotter dies), but fired shells keep their markers.
 
-## To settle on the combat model
+## Before we build
+Needed to start the first milestones (M0 board and camera, M1 deterministic sim):
+1. **Board size and unit footprint** (19, 20): the sim grid dimensions and one-tile-per-unit rule.
+2. **Determinism approach** (27): fixed-point integers or strict floats. Must be chosen before any sim code.
+3. **Art approach for the prototype** (24): procedural layered placeholders vs real sprites.
+4. **Combat length cap** (21).
+
+Needed before M2/M3 (setup loop, pairing):
+5. **Economy structure** (12, 14, 15): loss trigger, level-up offer saving, garage-full behaviour. Numbers (8-11, 13) can wait for playtesting.
+6. **Terrain** (16-18): midline, fairness re-rolls, halves.
+7. **Hidden placement** (22) and **touch controls** (23).
+8. **Pairing UX** (26) and **hosting** (28).
+
+Risk spikes worth doing first: WebRTC QR pairing size and reliability on real phones; cross-browser determinism of the sim; frame rate with 24 animated units on terrain on a mid-range phone.
+
+## To check on the combat model
 1. **Armour tiers:** I put Stompy alone at 3 and kept Bruno and Shelly at 2. Is that the split you meant, or should armour 3 cover more units?
 2. **High-ground numbers:** +1 range per step up to +2, and +1 sight per step. Are those about right?
-3. **Spotting:** does a unit need to survive to share vision, and do landing markers disappear if the spotter dies?
 
 ## To settle on the economy numbers
 8. **Income amounts:** draft is winner +8, loser +5.
