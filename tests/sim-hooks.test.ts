@@ -129,7 +129,29 @@ describe('stat mods', () => {
       ],
     };
     const s = statsOf(rulesWith(all), pair([ref('all')]));
-    expect(s).toEqual({ maxHp: 25, armour: 2, speed: 420, range: 5, sight: 9, damageBp: 10000, damageTakenBp: 8000, splashTakenBp: 15000 });
+    // Zippy base (src/sim/effects.ts baseStats): MG, so salvo 1, no splash/scatter/plant/lead, moves and fires
+    // at full rate, evadeDelay = tuning 4, no taunt, shield or heal.
+    expect(s).toEqual({
+      maxHp: 25,
+      armour: 2,
+      speed: 420,
+      range: 5,
+      sight: 9,
+      damageBp: 10000,
+      damageTakenBp: 8000,
+      splashTakenBp: 15000,
+      salvo: 1,
+      flightBp: 10000,
+      splash: 0,
+      scatter: 0,
+      plantTicks: 0,
+      leadBp: 0,
+      moveFireBp: 10000,
+      evadeDelay: 4,
+      tauntRange: 0,
+      shield: 0,
+      heal: 0,
+    });
   });
   it('a +speed effect makes a unit arrive sooner', () => {
     const fast: EffectDef = { id: 'fast', mods: [{ stat: 'speed', add: 160 }] };
@@ -599,11 +621,20 @@ describe('deaths', () => {
       id: 'k',
       hooks: { onBattleStart: (ctx, self) => void ctx.damage({ sourceId: self.id, targetId: 2, amount: 1000, weapon: 'effect' }) },
     };
-    const rules = rulesWith(killer);
+    // holdfire: no shooting, so the walker neither kills the patches nor dies; only the killer hook matters.
+    const holdfire: EffectDef = {
+      id: 'holdfire',
+      hooks: {
+        onFire: (_c, _s, _f, plan) => {
+          plan.shots = [];
+        },
+      },
+    };
+    const rules = rulesWith(killer, holdfire);
     const reached = (withKiller: boolean): boolean => {
       // unit 1 walks down column 10 toward unit 3; unit 2 stands in the way at (10, 10)
       const units = [
-        unit(1, 'A', 'zippy', 10, 2, withKiller ? [ref('k')] : []),
+        unit(1, 'A', 'zippy', 10, 2, withKiller ? [ref('k'), ref('holdfire')] : [ref('holdfire')]),
         unit(2, 'B', 'patch', 10, 10, [ref('still')]),
         unit(3, 'B', 'patch', 10, 22, [ref('still')]),
       ];

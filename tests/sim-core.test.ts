@@ -165,11 +165,21 @@ describe('tick 0', () => {
 describe('two squads walk toward each other and stop at range', () => {
   const kinds: UnitKind[] = ['zippy', 'pip', 'bruno', 'boomer'];
   const xs = [8, 12, 16, 20];
+  // This describe tests movement only: a test-only effect cancels every shot.
+  const HOLDFIRE: EffectDef = {
+    id: 'holdfire',
+    hooks: {
+      onFire: (_c, _s, _f, plan) => {
+        plan.shots = [];
+      },
+    },
+  };
+  const hold: EffectRef[] = [{ id: 'holdfire', stacks: 1 }];
   const units: UnitSetup[] = [
-    ...kinds.map((k, i) => unit(i + 1, 'A', k, xs[i]!, 2)),
-    ...kinds.map((k, i) => unit(i + 5, 'B', k, xs[i]!, 20)),
+    ...kinds.map((k, i) => unit(i + 1, 'A', k, xs[i]!, 2, hold)),
+    ...kinds.map((k, i) => unit(i + 5, 'B', k, xs[i]!, 20, hold)),
   ];
-  const result = simulate(mkInput(units, flatMap(), { maxTicks: 600 }));
+  const result = simulate(mkInput(units, flatMap(), { maxTicks: 600 }), rulesWith(HOLDFIRE));
   const { finalState: fs } = result;
   const world: SimWorld = { map: flatMap(), rules: DEFAULT_RULES };
 
