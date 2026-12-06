@@ -30,7 +30,7 @@ Title -> Match start
 
 ## 4. Battle replay (30-60 s)
 - The battle is simulated in full from both placements and the round seed, then played back as a replay that both players watch together.
-- The camera starts at a **neutral side-on view** and can be freely rotated, tilted and zoomed during the replay; a key resets it.
+- The camera starts at a **neutral side view** and swings between six preset views (four corner isometric views, left and right side views); tilt and zoom stay adjustable and a key resets it.
 - **No fog of war is drawn**: both players see the whole board, every unit and every landing marker.
 - Controls: play/pause, speed 1x/2x, restart replay, skip to result.
 - Health bars, damage numbers, XP stars as kills occur.

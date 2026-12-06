@@ -30,7 +30,7 @@ docs/         design documents
 - **Determinism tests:** run the same seeded battle twice (and in Node and a browser) and assert identical hashes; run in CI.
 
 ## Rendering notes
-- Orthographic-feeling perspective camera with `OrbitControls`-style limits (custom: arc-clamped mode for setup, free orbit for the replay, mouse and keyboard input).
+- Orthographic-feeling perspective camera with `OrbitControls`-style limits (custom: arc-clamped mode for setup, six preset views for the replay, mouse and keyboard input).
 - Billboard sprites with a per-unit facing-frame lookup based on camera yaw.
 - Draw order handled by depth with alpha-tested sprites; blob shadows as flat decals.
 - Target 60 fps on a mid-range laptop with integrated graphics: ~100 units max, texture atlas, instancing, no post-processing initially.

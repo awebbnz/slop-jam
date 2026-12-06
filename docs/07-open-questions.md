@@ -16,7 +16,7 @@
 - **1v1 only, multiplayer only, no bot.**
 - **Hot-seat on one laptop first:** each player takes their setup turn, a hand-over screen hides the board between turns, and both watch the battle as a replay together. Two-device WebRTC play is deferred until after the first release.
 - **Laptop first:** design for larger screens, mouse or trackpad and keyboard. Phones and touch are not targets for the first release.
-- **Camera:** setup is locked to the 180 degree arc behind the active player's side; the battle replay starts from a neutral side-on view that can be freely adjusted during the replay. Sprites use 4 directions (3 unique frames, mirrored) for MVP.
+- **Camera:** setup is locked to the 180 degree arc behind the active player's side; the battle replay swings between six preset views (45 degree isometric views from the four corners, neutral left and right side views). Sprites use 4 directions (3 unique frames, mirrored) for MVP.
 - **No fog of war in the replay:** both players see the whole board. Vision still exists in the sim for targeting.
 - **Setup order** alternates each round.
 - **Unit footprint:** 2x2 tiles; all tile-based numbers (ranges, speeds, splash, leash, high-ground bonuses) doubled for the finer grid.

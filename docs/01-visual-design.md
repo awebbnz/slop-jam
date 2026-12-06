@@ -25,8 +25,8 @@ Cute, chunky, fully animated tanks and mechs: deliberately **not realistic**. Pr
 ## Camera
 - Perspective camera, orbiting the board centre, default tilt about 50 degrees from horizontal.
 - **Setup phase:** locked to the 180 degree arc behind the active player's side (left edge, behind their base, right edge). A player can never view the board from the enemy's end while setting up. Tilt clamped 35-65 degrees, zoom within limits.
-- **Battle replay:** starts from a **neutral side-on view** (looking across the midline, neither player's end) and can be freely adjusted during the replay: full 360 degree rotation, tilt and zoom (within limits). A key resets to the neutral view.
-- **Controls (laptop):** mouse or trackpad drag to rotate, scroll to zoom, right-drag or Shift-drag to tilt; keyboard Q/E rotate, R/F tilt, +/- zoom, Home resets the view. No touch gestures in the first release.
+- **Battle replay:** the camera swings between **six preset views**: a 3rd-person 45 degree isometric view from each of the **four corners** of the board, and a **neutral side view from the left and from the right**. It starts on a side view. Swings are smooth camera moves. Tilt and zoom can still be adjusted within limits; a key resets to the default view.
+- **Controls (laptop):** setup: mouse or trackpad drag to rotate within the arc, Q/E rotate. Replay: Q/E or a horizontal drag swing to the previous/next preset view, keys 1-6 jump to a view, on-screen arrow buttons do the same. Both modes: scroll or +/- to zoom, right-drag, Shift-drag or R/F to tilt, Home resets the view. No touch gestures in the first release.
 - Player's own side faces the bottom of the screen by default; rotating never changes game state.
 - Sprites are billboards with a soft blob shadow on the tile; selection ring and range preview are flat decals on the ground.
 

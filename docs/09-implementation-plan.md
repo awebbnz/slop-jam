@@ -67,7 +67,7 @@ Sonnet tasks: weapons and cooldowns with min range and high-ground range; projec
 Done when: scenario tests reproduce the worked checks in `02-gameplay.md`; a 12 v 12 battle is deterministic over 100 seeds; battles end in the 30-60 s target range with the placeholder roster (or the gap is reported).
 
 ### S4 - M1c Battle replay (Opus)
-Renderer consumes `SimEvent[]` only. Camera in replay mode (neutral side-on start, free orbit, reset key). No fog of war drawn. Tasks: unit movement interpolation and facing; projectile arcs and landing markers; hit flash, damage numbers, death puff; health bars; play/pause, 1x/2x, restart, skip with keyboard shortcuts; frame-rate check at 1366 x 768 and 1920 x 1080 with 24 units.
+Renderer consumes `SimEvent[]` only. Camera in replay mode (six preset views: four corners and two sides, swing keys, reset key). No fog of war drawn. Tasks: unit movement interpolation and facing; projectile arcs and landing markers; hit flash, damage numbers, death puff; health bars; play/pause, 1x/2x, restart, skip with keyboard shortcuts; frame-rate check at 1366 x 768 and 1920 x 1080 with 24 units.
 
 ### S5 - M2 Hot-seat match loop (Opus)
 `src/game/` phase state machine (Title, Setup first player, Hand-over, Setup second player, Battle replay, Results, Upgrade, Match end), setup order alternating each round, economy (supply, deployment cap, upkeep, repair fee, income), garage (20 / 12), Wrecked state, placement UI for mouse and keyboard (tray, drag or click-to-place, stance picker, shortcuts), hand-over cover screen, results screen with "watch again", match end, `localStorage` save after each phase. Economy numbers in `src/data/economy.ts`.
@@ -100,7 +100,7 @@ From `07-open-questions.md`. Recommended answers in brackets; Aidan to confirm.
 | D8 | Placement controls (23) | S5 | Click-select then click-tile, drag as an extra; keyboard shortcuts for Ready, stance cycle, undo |
 | D9 | Hosting (28), reload survival (29) | S5 | GitHub Pages; survive reload via `localStorage` save after each phase |
 
-Settled: hot-seat first (D7 hidden placement is the hand-over screen), laptop first, setup camera locked to the active player's arc, replay camera neutral and free, no fog of war in the replay.
+Settled: hot-seat first (D7 hidden placement is the hand-over screen), laptop first, setup camera locked to the active player's arc, replay camera swings between four corner and two side views, no fog of war in the replay.
 
 ## Kickoff prompts
 Paste into a new session with the named model selected.
