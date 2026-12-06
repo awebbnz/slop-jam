@@ -2,9 +2,131 @@
 // Whole numbers only. Speed is in millitiles per tick: tiles per second * 50.
 import type { UnitDef, UnitKind, WeaponKind, WeaponKindDef, WeaponMount } from '../sim/types';
 
-export const WEAPONS: Readonly<Record<WeaponKind, WeaponKindDef>> = {} as Record<WeaponKind, WeaponKindDef>;
+export const WEAPONS: Readonly<Record<WeaponKind, WeaponKindDef>> = {
+  mg: {
+    kind: 'mg',
+    minRange: 0,
+    flightTicksMin: 0,
+    flightTicksMax: 2,
+    splashRadius: 0,
+    needsLos: true,
+    plantTicks: 0,
+    fireWhileMoving: 'yes',
+  },
+  missile: {
+    kind: 'missile',
+    minRange: 2,
+    flightTicksMin: 10,
+    flightTicksMax: 10,
+    splashRadius: 1,
+    needsLos: true,
+    plantTicks: 0,
+    fireWhileMoving: 'no',
+  },
+  bomb: {
+    kind: 'bomb',
+    minRange: 4,
+    flightTicksMin: 20,
+    flightTicksMax: 20,
+    splashRadius: 2,
+    needsLos: false,
+    plantTicks: 0,
+    fireWhileMoving: 'slow',
+  },
+  artillery: {
+    kind: 'artillery',
+    minRange: 6,
+    flightTicksMin: 30,
+    flightTicksMax: 36,
+    splashRadius: 2,
+    needsLos: false,
+    plantTicks: 10,
+    fireWhileMoving: 'no',
+  },
+};
 
 /** Close-defence machine gun carried by Bruno, Sparky, Boomer and Stompy. */
 export const SECONDARY_MG: WeaponMount = { weapon: 'mg', damage: 3, salvo: 1, interval: 6, range: 4 };
 
-export const UNITS: Readonly<Record<UnitKind, UnitDef>> = {} as Record<UnitKind, UnitDef>;
+export const UNITS: Readonly<Record<UnitKind, UnitDef>> = {
+  zippy: {
+    kind: 'zippy',
+    cost: 1,
+    maxHp: 25,
+    armour: 0,
+    speed: 320,
+    range: 4,
+    primary: { weapon: 'mg', damage: 3, salvo: 1, interval: 4, range: 4 },
+    secondary: null,
+  },
+  pip: {
+    kind: 'pip',
+    cost: 1,
+    maxHp: 45,
+    armour: 0,
+    speed: 200,
+    range: 6,
+    primary: { weapon: 'mg', damage: 4, salvo: 1, interval: 5, range: 6 },
+    secondary: null,
+  },
+  patch: {
+    kind: 'patch',
+    cost: 2,
+    maxHp: 60,
+    armour: 0,
+    speed: 140,
+    range: 6,
+    primary: null,
+    secondary: null,
+  },
+  shelly: {
+    kind: 'shelly',
+    cost: 3,
+    maxHp: 110,
+    armour: 2,
+    speed: 90,
+    range: 6,
+    primary: { weapon: 'mg', damage: 3, salvo: 1, interval: 5, range: 6 },
+    secondary: null,
+  },
+  bruno: {
+    kind: 'bruno',
+    cost: 3,
+    maxHp: 150,
+    armour: 2,
+    speed: 80,
+    range: 8,
+    primary: { weapon: 'missile', damage: 8, salvo: 3, interval: 30, range: 8 },
+    secondary: SECONDARY_MG,
+  },
+  sparky: {
+    kind: 'sparky',
+    cost: 3,
+    maxHp: 70,
+    armour: 1,
+    speed: 120,
+    range: 10,
+    primary: { weapon: 'bomb', damage: 30, salvo: 1, interval: 40, range: 10 },
+    secondary: SECONDARY_MG,
+  },
+  boomer: {
+    kind: 'boomer',
+    cost: 3,
+    maxHp: 45,
+    armour: 1,
+    speed: 70,
+    range: 16,
+    primary: { weapon: 'artillery', damage: 70, salvo: 1, interval: 60, range: 16 },
+    secondary: SECONDARY_MG,
+  },
+  stompy: {
+    kind: 'stompy',
+    cost: 5,
+    maxHp: 260,
+    armour: 3,
+    speed: 60,
+    range: 18,
+    primary: { weapon: 'artillery', damage: 100, salvo: 1, interval: 70, range: 18 },
+    secondary: SECONDARY_MG,
+  },
+};

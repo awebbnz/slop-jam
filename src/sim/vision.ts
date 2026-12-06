@@ -29,35 +29,79 @@
 //
 // EFFECTIVE RANGE (effectiveRange): range + min(tuning.highGroundRangeMax,
 //   tuning.highGroundRangePerStep * max(0, shooterHeight - targetHeight)). No uphill penalty.
+import { SUB, absInt, distSq, divFloor } from './fixed';
+import { blockHeight, heightAt } from './types';
 import type { CombatTuning, HeightMap, UnitState } from './types';
 
 export function hasLineOfSight(map: HeightMap, tuning: CombatTuning, ax: number, ay: number, bx: number, by: number): boolean {
-  void map; void tuning; void ax; void ay; void bx; void by;
-  throw new Error('not implemented');
+  const adx = absInt(ax - bx);
+  const ady = absInt(ay - by);
+  if (adx <= 2 && ady <= 2) return true;
+  let px = ax;
+  let py = ay;
+  let qx = bx;
+  let qy = by;
+  if (by < ay || (by === ay && bx < ax)) {
+    px = bx;
+    py = by;
+    qx = ax;
+    qy = ay;
+  }
+  const ha = blockHeight(map, ax, ay);
+  const hb = blockHeight(map, bx, by);
+  const limit = (ha > hb ? ha : hb) + tuning.losBlockSteps;
+  const pxm = (px + 1) * SUB;
+  const pym = (py + 1) * SUB;
+  const dxm = (qx + 1) * SUB - pxm;
+  const dym = (qy + 1) * SUB - pym;
+  const n = 2 * (adx > ady ? adx : ady);
+  for (let i = 1; i < n; i++) {
+    const tx = divFloor(pxm + divFloor(dxm * i, n), SUB);
+    const ty = divFloor(pym + divFloor(dym * i, n), SUB);
+    if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) continue;
+    if (tx >= ax && tx <= ax + 1 && ty >= ay && ty <= ay + 1) continue;
+    if (tx >= bx && tx <= bx + 1 && ty >= by && ty <= by + 1) continue;
+    if (heightAt(map, tx, ty) >= limit) return false;
+  }
+  return true;
 }
 
 /** Sight radius in tiles of a viewer with base sight `sight` whose block origin is (x, y). */
 export function sightRadius(map: HeightMap, tuning: CombatTuning, sight: number, x: number, y: number): number {
-  void map; void tuning; void sight; void x; void y;
-  throw new Error('not implemented');
+  return sight + tuning.sightPerStep * blockHeight(map, x, y);
 }
 
 /** True if `viewer` sees `target` (both must be alive; uses their x, y and viewer.stats.sight). */
 export function canSee(map: HeightMap, tuning: CombatTuning, viewer: UnitState, target: UnitState): boolean {
-  void map; void tuning; void viewer; void target;
-  throw new Error('not implemented');
+  const s = sightRadius(map, tuning, viewer.stats.sight, viewer.x, viewer.y);
+  if (distSq(viewer.x, viewer.y, target.x, target.y) > s * s) return false;
+  return hasLineOfSight(map, tuning, viewer.x, viewer.y, target.x, target.y);
 }
 
 /** Team vision, see above. out.length >= units.length; entries beyond units.length are untouched. */
 export function computeVisibility(map: HeightMap, tuning: CombatTuning, units: readonly UnitState[], out: Uint8Array): void {
-  void map; void tuning; void units; void out;
-  throw new Error('not implemented');
+  for (let i = 0; i < units.length; i++) {
+    const t = units[i]!;
+    let seen = 0;
+    if (t.alive) {
+      for (let j = 0; j < units.length; j++) {
+        const v = units[j]!;
+        if (!v.alive || v.side === t.side) continue;
+        if (canSee(map, tuning, v, t)) {
+          seen = 1;
+          break;
+        }
+      }
+    }
+    out[i] = seen;
+  }
 }
 
 /** Range in tiles of a weapon with base `range` fired from height shooterHeight at targetHeight. */
 export function effectiveRange(tuning: CombatTuning, range: number, shooterHeight: number, targetHeight: number): number {
-  void tuning; void range; void shooterHeight; void targetHeight;
-  throw new Error('not implemented');
+  const diff = shooterHeight - targetHeight;
+  const bonus = Math.min(tuning.highGroundRangeMax, tuning.highGroundRangePerStep * (diff > 0 ? diff : 0));
+  return range + bonus;
 }
 
 /**
@@ -65,6 +109,6 @@ export function effectiveRange(tuning: CombatTuning, range: number, shooterHeigh
  * tiles after the high-ground bonus: distSq <= effectiveRange squared.
  */
 export function inRange(map: HeightMap, tuning: CombatTuning, range: number, sx: number, sy: number, tx: number, ty: number): boolean {
-  void map; void tuning; void range; void sx; void sy; void tx; void ty;
-  throw new Error('not implemented');
+  const r = effectiveRange(tuning, range, blockHeight(map, sx, sy), blockHeight(map, tx, ty));
+  return distSq(sx, sy, tx, ty) <= r * r;
 }

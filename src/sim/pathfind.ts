@@ -19,6 +19,8 @@
 // NO PATH: if no goal node can be reached, found is false and steps leads to the closed node with
 //   the lowest (h, then g, then node index); steps is empty if that is the start.
 // No floats, no Math.sqrt, no Math.random, no Map/Set iteration, no reliance on sort().
+import { BP, STEP_DIAG, STEP_ORTHO } from './fixed';
+import { blockHeight, blockInBounds } from './types';
 import type { HeightMap } from './types';
 
 export interface PathRequest {
@@ -55,14 +57,24 @@ export interface PathResult {
 
 /** Cost in millitiles of one step between adjacent block origins (see COST above). */
 export function stepCost(map: HeightMap, fromX: number, fromY: number, toX: number, toY: number, slopeCostBp: number): number {
-  void map; void fromX; void fromY; void toX; void toY; void slopeCostBp;
-  throw new Error('not implemented');
+  const base = fromX !== toX && fromY !== toY ? STEP_DIAG : STEP_ORTHO;
+  const diff = blockHeight(map, toX, toY) - blockHeight(map, fromX, fromY);
+  const up = diff > 0 ? diff : 0;
+  return Math.floor((base * (BP + slopeCostBp * up)) / BP);
 }
 
 /** True if a unit with id selfId may stand with its block origin at (x, y). */
 export function blockFree(map: HeightMap, occ: Int16Array, selfId: number, x: number, y: number): boolean {
-  void map; void occ; void selfId; void x; void y;
-  throw new Error('not implemented');
+  if (!blockInBounds(map, x, y)) return false;
+  const i = y * map.width + x;
+  const w = map.width;
+  const a = occ[i]!;
+  const b = occ[i + 1]!;
+  const c = occ[i + w]!;
+  const d = occ[i + w + 1]!;
+  return (
+    (a === 0 || a === selfId) && (b === 0 || b === selfId) && (c === 0 || c === selfId) && (d === 0 || d === selfId)
+  );
 }
 
 /**
@@ -70,11 +82,154 @@ export function blockFree(map: HeightMap, occ: Int16Array, selfId: number, x: nu
  * destination is in bounds and free, and for a diagonal both orthogonal neighbours are free.
  */
 export function canStep(map: HeightMap, occ: Int16Array, selfId: number, fromX: number, fromY: number, toX: number, toY: number): boolean {
-  void map; void occ; void selfId; void fromX; void fromY; void toX; void toY;
-  throw new Error('not implemented');
+  const dx = toX - fromX;
+  const dy = toY - fromY;
+  if (dx < -1 || dx > 1 || dy < -1 || dy > 1 || (dx === 0 && dy === 0)) return false;
+  if (!blockFree(map, occ, selfId, toX, toY)) return false;
+  if (dx !== 0 && dy !== 0) {
+    if (!blockFree(map, occ, selfId, toX, fromY)) return false;
+    if (!blockFree(map, occ, selfId, fromX, toY)) return false;
+  }
+  return true;
 }
 
+// N, NE, E, SE, S, SW, W, NW
+const DIR_X = [0, 1, 1, 1, 0, -1, -1, -1];
+const DIR_Y = [-1, -1, 0, 1, 1, 1, 0, -1];
+
 export function findPath(req: PathRequest): PathResult {
-  void req;
-  throw new Error('not implemented');
+  const { map, occ, selfId, fromX, fromY, targetX, targetY, goalRadius, slopeCostBp } = req;
+  const w = map.width;
+  const n = w * map.height;
+  const INF = 0x7fffffff;
+
+  const hOf = (idx: number): number => {
+    const x = idx % w;
+    const y = (idx - x) / w;
+    const dx = x > targetX ? x - targetX : targetX - x;
+    const dy = y > targetY ? y - targetY : targetY - y;
+    const d = (dx > dy ? dx : dy) - goalRadius;
+    return d > 0 ? STEP_ORTHO * d : 0;
+  };
+
+  const startIdx = fromY * w + fromX;
+  if (req.isGoal(fromX, fromY)) return { found: true, steps: [] };
+
+  const g = new Int32Array(n).fill(INF);
+  const parent = new Int32Array(n).fill(-1);
+  const closed = new Uint8Array(n);
+
+  // Binary min-heap of (f, node); h is recomputed from the node for tie-breaking.
+  let cap = 64;
+  let heapF = new Int32Array(cap);
+  let heapN = new Int32Array(cap);
+  let size = 0;
+  const less = (f1: number, n1: number, f2: number, n2: number): boolean => {
+    if (f1 !== f2) return f1 < f2;
+    const h1 = hOf(n1);
+    const h2 = hOf(n2);
+    if (h1 !== h2) return h1 < h2;
+    return n1 < n2;
+  };
+  const push = (f: number, node: number): void => {
+    if (size === cap) {
+      cap *= 2;
+      const nf = new Int32Array(cap);
+      const nn = new Int32Array(cap);
+      nf.set(heapF);
+      nn.set(heapN);
+      heapF = nf;
+      heapN = nn;
+    }
+    let i = size++;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (!less(f, node, heapF[p]!, heapN[p]!)) break;
+      heapF[i] = heapF[p]!;
+      heapN[i] = heapN[p]!;
+      i = p;
+    }
+    heapF[i] = f;
+    heapN[i] = node;
+  };
+  const popNode = (): number => {
+    const top = heapN[0]!;
+    size--;
+    if (size > 0) {
+      const f = heapF[size]!;
+      const node = heapN[size]!;
+      let i = 0;
+      for (;;) {
+        let c = 2 * i + 1;
+        if (c >= size) break;
+        if (c + 1 < size && less(heapF[c + 1]!, heapN[c + 1]!, heapF[c]!, heapN[c]!)) c++;
+        if (!less(heapF[c]!, heapN[c]!, f, node)) break;
+        heapF[i] = heapF[c]!;
+        heapN[i] = heapN[c]!;
+        i = c;
+      }
+      heapF[i] = f;
+      heapN[i] = node;
+    }
+    return top;
+  };
+
+  const buildSteps = (endIdx: number): PathStep[] => {
+    const rev: number[] = [];
+    for (let c = endIdx; c !== startIdx; c = parent[c]!) rev.push(c);
+    const steps: PathStep[] = [];
+    let px = fromX;
+    let py = fromY;
+    for (let k = rev.length - 1; k >= 0; k--) {
+      const idx = rev[k]!;
+      const x = idx % w;
+      const y = (idx - x) / w;
+      steps.push({ x, y, cost: stepCost(map, px, py, x, y, slopeCostBp) });
+      px = x;
+      py = y;
+    }
+    return steps;
+  };
+
+  g[startIdx] = 0;
+  push(hOf(startIdx), startIdx);
+
+  while (size > 0) {
+    const cur = popNode();
+    if (closed[cur]) continue;
+    closed[cur] = 1;
+    const cx = cur % w;
+    const cy = (cur - cx) / w;
+    if (req.isGoal(cx, cy)) return { found: true, steps: buildSteps(cur) };
+    const gc = g[cur]!;
+    for (let d = 0; d < 8; d++) {
+      const nx = cx + DIR_X[d]!;
+      const ny = cy + DIR_Y[d]!;
+      if (!canStep(map, occ, selfId, cx, cy, nx, ny)) continue;
+      const ni = ny * w + nx;
+      if (closed[ni]) continue;
+      const ng = gc + stepCost(map, cx, cy, nx, ny, slopeCostBp);
+      if (ng < g[ni]!) {
+        g[ni] = ng;
+        parent[ni] = cur;
+        push(ng + hOf(ni), ni);
+      }
+    }
+  }
+
+  // No goal reachable: walk to the closed node with the lowest (h, g, index).
+  let best = startIdx;
+  let bestH = hOf(startIdx);
+  let bestG = 0;
+  for (let i = 0; i < n; i++) {
+    if (!closed[i]) continue;
+    const h = hOf(i);
+    const gi = g[i]!;
+    if (h < bestH || (h === bestH && gi < bestG)) {
+      best = i;
+      bestH = h;
+      bestG = gi;
+    }
+  }
+  return { found: false, steps: best === startIdx ? [] : buildSteps(best) };
 }
