@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Camera preview</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #1b2230; font-family: system-ui, sans-serif; }
+      canvas { display: block; width: 100vw; height: 100vh; }
+      #hud { position: fixed; top: 8px; left: 8px; color: #fff; background: rgba(0,0,0,.55); padding: 8px 10px; border-radius: 6px; }
+      #hud button { margin-right: 4px; }
+      #readout { font: 13px monospace; margin-top: 6px; white-space: pre; }
+    </style>
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+    <div id="hud">
+      <button id="btn-a">Setup A</button><button id="btn-b">Setup B</button><button id="btn-r">Replay</button><button id="btn-reset">Reset</button>
+      <div id="readout"></div>
+    </div>
+    <script type="module" src="/src/preview/camera.ts"></script>
+  </body>
+</html>
