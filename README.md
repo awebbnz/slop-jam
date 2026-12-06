@@ -13,6 +13,7 @@ A cute, turn-based tank/mech autobattler for the browser with local two-device m
 - [06 - Tech architecture](docs/06-tech-architecture.md)
 - [07 - Open questions](docs/07-open-questions.md)
 - [08 - Build workflow](docs/08-build-workflow.md)
+- [09 - Implementation plan](docs/09-implementation-plan.md)
 
 Working instructions for Claude sessions are in [CLAUDE.md](CLAUDE.md).
 

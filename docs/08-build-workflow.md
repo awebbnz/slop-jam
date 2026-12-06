@@ -3,8 +3,8 @@
 How we build the game, starting with the first milestone.
 
 ## Roles
-- **Director (main session, Opus):** owns the plan. Defines interfaces and shared types first, writes task prompts, spawns sub-agents, reviews their diffs, runs tests and the build, resolves conflicts, commits and pushes.
-- **Sub-agents (Sonnet):** each implements one bounded task from a self-contained prompt. They do not change interfaces, docs or files outside their task without asking the director.
+- **Director (main session, Opus or Fable per `09-implementation-plan.md`):** owns the plan. Defines interfaces and shared types first, writes task prompts, spawns sub-agents, reviews their diffs, runs tests and the build, resolves conflicts, commits and pushes.
+- **Sub-agents (Sonnet, or Haiku for mechanical tasks; never Opus or Fable):** each implements one bounded task from a self-contained prompt. They do not change interfaces, docs or files outside their task without asking the director.
 
 ## Rules for the director
 1. Write the shared interfaces and types **before** spawning anything that depends on them.
