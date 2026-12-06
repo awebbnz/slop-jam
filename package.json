@@ -6,7 +6,9 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "golden:update": "node scripts/update-golden.mjs",
+    "test:browser": "node scripts/determinism-browser.mjs"
   },
   "dependencies": {
     "three": "^0.187.0"

@@ -30,9 +30,29 @@ Ranked from hardest. "Why" is what makes it hard for an agent, not just how much
 
 ## Status and handoff
 
-**S1 (M0) is complete** (2026-12-06, branch `claude/wizardly-davinci-e54my9`, not yet merged to `main`). Next session: **S2 on Fable**.
+**S1 (M0) and S2 (M1a sim core) are complete.** S1 is on `main`. S2 was built on 2026-12-06 on branch `claude/stoic-goldberg-7tetc3` (not yet merged). Next session: **S3 on Fable** (combat rules).
 
-### What exists
+### What S2 added (sim core)
+- **Conventions:** `src/sim/fixed.ts` (ticks, millitiles, basis points, `isqrt`, `divFloor`, `mulBp`). Speeds are millitiles per tick (tiles/s x 50).
+- **Types:** `src/sim/types.ts` now holds `SimInput`, `SimState`, `UnitState`, `Projectile`, `SimEvent`, `SimResult`, the stat and effect types and `SimContext`.
+- **Core:** `src/sim/sim.ts` with `createBattle`, `step`, `simulate`. **The tick order is the header comment of that file**: effects, vision, targeting, movement, firing (S3), projectiles, deaths, end check. Units act in id order.
+- **Modules:** `pathfind.ts` (A* for 2x2 blocks, eight directions, slope cost, unit blocking, best-effort when blocked), `vision.ts` (symmetric line of sight, sight radius with height, shared team vision, high-ground range), `hash.ts` (generic canonical FNV-1a over the whole state; throws on floats or undefined), `effects.ts` (stat computation, validation), `rules.ts` (`DEFAULT_RULES`), `scenario.ts` (`scriptedBattle(seed)` for tests and debug pages).
+- **Data:** `src/data/units.ts` (roster and weapon kinds), `src/data/combat.ts` (tuning), `src/data/effects.ts` (Wrecked).
+- **What units do so far:** target the nearest visible enemy, walk toward the nearest enemy, stop when the target is in range (and in line of sight for direct-fire weapons), face it. Nothing fires yet, so every battle ends as a draw on the tick cap.
+- **Determinism:** `npm test` locks 40 scripted 12 v 12 battles to golden hashes; `npm run test:browser` runs the same battles in Chromium against the Node hashes; `npm run golden:update` regenerates the lock after a deliberate rule change.
+
+### Notes for S3 (combat rules)
+- Add the FIRING phase and the landing damage at the two places marked `[S3]` in `sim.ts`; extend TARGETING and MOVEMENT in place (preferences, taunt, stance, evade, plant, leash). Keep the phase order and update the header comment when rules are added.
+- Build a `ShotPlan` per attack, call `runHooks(shooter, 'onFire', plan)`, then `spawnProjectile` for each shot. Resolve landing damage through `damage()` so the modify and on-damage hooks run. The pipeline, kill credit and end-of-tick deaths already exist.
+- New per-unit state (cooldowns, plant timer, pending XP, shield) goes on `UnitState` as integers; the hash picks it up automatically. New tunable stats (attack interval, flight time, splash radius, plant time, evade delay) are new `StatKey`s with a base value in `baseStats()`.
+- Shield, heal and taunt can be effects on Shelly, Patch and Bruno (given to every unit of that kind in `createBattle`) rather than special cases in the loop.
+- Range checks use the unit's logical tile (it changes on arrival, not mid-step). `Projectile` positions are in millitiles; a block's centre is `(x + 1) * 1000`.
+- `tests/sim-core.test.ts` and `tests/sim-hooks.test.ts` pin the tick order, the damage pipeline and every hook; tests there that assert "nothing deals damage" or "timeout draw" will need updating once units fire.
+- `npm test` has 222 tests. Firefox and WebKit are still not installed in the cloud container, so the browser check is Chromium only.
+- Regenerate the golden hashes when rules change (`npm run golden:update`) and say so in the commit.
+- Movement has no separation or formation logic: units queue behind allies and wait 5 ticks when blocked. Check how this looks once units fight.
+
+### What S1 built
 - **Scaffold:** Vite, TypeScript strict (with `noUncheckedIndexedAccess`), Three.js 0.187, Vitest. `npm run dev`, `npm run build`, `npm test` (46 tests).
 - **Sim (`src/sim/`, whole numbers only):** `types.ts` (Side, Facing, UnitKind, HeightMap, helpers), `prng.ts` (`createPrng`: mulberry32 with `nextU32`, `int`, `range`), `terrain.ts` (`generateTerrain`, `validateTerrain`, `hashHeightMap`). Tuning in `src/data/terrain.ts`.
 - **Terrain:** 36 x 24 tiles, heights 0..5 (hills only), all 8 neighbours differ by at most 1, no 1x1 orphan tiles, 4-wide midline corridor, fairness checks, deterministic re-rolls (about 0.1 per seed). About 40% flat ground.
@@ -43,7 +63,7 @@ Ranked from hardest. "Why" is what makes it hard for an agent, not just how much
 ### Decisions made during S1 (all recorded in the design docs)
 Whole numbers only in the sim; board 36 x 24 tiles with small tiles; hills 0..5, no pits; no 1x1 orphan tiles; units occupy 2x2 tiles; all tile-based numbers doubled for the finer grid; replay camera swings between four corner and two side views; laptop first; hot-seat first.
 
-### Notes for S2 (sim core)
+### Notes carried from S1
 - **2x2 footprint:** a unit's position is the lowest-x, lowest-y tile of its block; it stands at the highest tile under it. Pathfinding, occupancy and blocking must work on 2x2 blocks.
 - **Ranges and speeds** in `02-gameplay.md` are already doubled for the fine grid. Long range on a 24-deep board is strong (Stompy reaches 18); check the balance in S3.
 - **Browser determinism test pattern:** start the Vite dev server and `page.evaluate(() => import('/src/sim/...ts'))` in Playwright Chromium, then compare with Node results (see the spike README for the global-Playwright `createRequire` trick).

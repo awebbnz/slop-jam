@@ -90,7 +90,7 @@ Each deployed unit is given a stance before the round starts. Stances are part o
   - **Shared team vision:** everything any ally can see is visible to the whole team, so artillery and bombers can fire at targets that a spotter (or any other unit) sees. Direct-fire weapons still need their own line of sight to shoot.
   - **No uphill penalty:** shooting at a target above you costs no range.
   - There is no damage bonus for height.
-- **Line of sight:** a tile two or more steps higher than the tiles between a shooter and target blocks direct-fire weapons (machine guns, missiles). Artillery and bombs arc over it.
+- **Line of sight:** a tile between two units that is two or more steps above **the higher of the two** blocks sight and direct-fire weapons (machine guns, missiles) between them. The rule is symmetric: if A sees B, B sees A. A unit on a hill and a unit below it see each other over anything lower than the hill plus two steps, so a unit at height 4 or 5 is never blocked. Units do not block line of sight. Artillery and bombs arc over terrain.
 - **Slopes:** moving up a step costs extra movement time (placeholder +50% per step), going down is free.
 - Terrain is part of the deterministic simulation inputs (the match seed only), so the same seed always builds the same height map.
 
@@ -122,10 +122,10 @@ Worked check (placeholder numbers, 20 ticks per second):
 ## Combat rules
 Combat is a deterministic fixed-timestep simulation (20 ticks/s).
 1. **Stance and targeting:** each unit follows its setup stance (Aggressive, Balanced, Defensive). Each unit picks the nearest enemy in range; if none, moves toward the nearest enemy. Zippy prefers artillery and bombers (Boomer, Sparky, Stompy). Bruno's taunt forces nearby enemies to retarget him. Artillery prefers the highest-value clump.
-2. **Movement:** units move tile-to-tile along a grid pathfinder (A* on the height grid), blocked by other units; ties broken by unit id. Slope cost applies.
+2. **Movement:** units move tile-to-tile along a grid pathfinder (A* on the height grid) in eight directions (a diagonal step costs 1.414 tiles), blocked by other units; a unit reserves the block it is stepping into, so footprints never overlap, and it may not cut a corner between two units. Units act in id order, so the lower id wins a contested tile. Slope cost applies. A unit advances on the nearest enemy even when nobody on its team can see it yet, and then walks until it has its own line of sight; it holds position once its target is in range (with line of sight if its weapon needs it).
 3. **Attacking:** when in range and off cooldown, fire. Projectiles are simulated entities with a flight time. Their landing tile is fixed at the moment of firing, so a target that has moved away is missed. Machine guns are near instant.
 4. **Evading:** see the dodge rules above.
-5. **Damage:** `max(1, floor(DMG x (1 + upgrade bonuses)) - armour value)` per hit. No friendly fire. Splash falls off to 50% at the radius edge.
+5. **Damage:** `max(1, floor(floor(DMG x dealt%) x taken%) - armour value)` per hit, where dealt% is the attacker's damage multiplier (100% plus its additive bonuses) and taken% is the target's (Wrecked +15%, damage reduction upgrades, splash reduction for splash hits). No friendly fire. Splash falls off to 50% at the radius edge. Damage lands the moment it is dealt but units only die at the end of the tick, so two units can kill each other in the same tick; the kill goes to whoever brought the unit to 0 HP.
 6. **Kills:** the unit landing the final blow gets the kill and pending XP. Pending XP banks after 10 seconds alive, otherwise it is lost (see `04-progression.md`). Assists are dropped for simplicity.
 7. **End:** battle ends when one side has no units, or after 90 seconds. On timeout the side with more total remaining HP wins.
 8. **Randomness:** only a seeded PRNG (shared seed per round) for shell scatter and spread, so the same inputs always produce the same battle (exact replays, and two-device play can be added later).
