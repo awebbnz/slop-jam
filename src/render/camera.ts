@@ -10,7 +10,7 @@ import { YAW_BEHIND_A, YAW_BEHIND_B, YAW_REPLAY_NEUTRAL } from './layout';
 export type CameraMode = { kind: 'setup'; side: Side } | { kind: 'replay' };
 
 export interface CameraController {
-  /** Switch mode. Setup: yaw resets to behind that side, pitch 50 deg. Replay: yaw resets to YAW_REPLAY_NEUTRAL, pitch 70 deg. Transition is smoothed. */
+  /** Switch mode. Setup: yaw resets to behind that side, pitch 50 deg. Replay: yaw resets to YAW_REPLAY_NEUTRAL, pitch 60 deg. Transition is smoothed. */
   setMode(mode: CameraMode): void;
   getMode(): CameraMode;
   /** Current (smoothed) yaw in radians, layout.ts convention, normalised to (-PI, PI]. */
@@ -26,12 +26,12 @@ export interface CameraController {
 const DEG = Math.PI / 180;
 export const DEFAULT_PITCH = 50 * DEG;
 /** Replay starts steeper so the wide board fills the screen when seen side-on. */
-export const DEFAULT_PITCH_REPLAY = 70 * DEG;
+export const DEFAULT_PITCH_REPLAY = 60 * DEG;
 /** Default zoom per mode (board is 18 wide x 12 deep; replay neutral view looks along the long axis). */
 export const DEFAULT_DISTANCE_SETUP = 22;
-export const DEFAULT_DISTANCE_REPLAY = 23;
+export const DEFAULT_DISTANCE_REPLAY = 34;
 export const MIN_DISTANCE = 10;
-export const MAX_DISTANCE = 34;
+export const MAX_DISTANCE = 44;
 export const SETUP_PITCH_MIN = 35 * DEG;
 export const SETUP_PITCH_MAX = 65 * DEG;
 export const REPLAY_PITCH_MIN = 20 * DEG;
