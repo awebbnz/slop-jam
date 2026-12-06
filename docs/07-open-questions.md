@@ -28,10 +28,11 @@
 - **Movement is eight-directional** on the tile grid, one tile per step, with the destination block reserved when the step starts (S2).
 - **Units advance without vision:** a unit walks toward the nearest enemy even if its team cannot see it; vision only limits what can be targeted (S2).
 - **Deaths resolve at the end of a tick,** so mutual kills are possible; incoming-damage modifiers apply before armour (S2).
+- **Combat rules (S3):** see `02-gameplay.md` "Combat rules as built (S3)": shots and blasts use interpolated unit centres; secondary MG only inside the primary's minimum range; bombs fire on the move at half rate; shield bubble halves shells and absorbs a 60-point pool without regenerating; Balanced and Defensive evade alike; "mid-attack" dropped from the evade rule.
 
 - **Stances** (Aggressive / Balanced / Defensive) are set per unit during setup and revealed with the placement. No stance-based target priority.
 - **Leading shots** are an upgrade only, bought in ranks (25% / 50% / 75%), never perfect. Each rank costs double the previous (2 / 4 / 8).
-- **Minimum range** scales with weapon size: MG none, missiles 1, bombs 2, artillery 3.
+- **Minimum range** scales with weapon size: MG none, missiles 2, bombs 4, artillery 6 (fine grid).
 - **High ground** affects range and visibility, not damage.
 - **Roster:** the current 8 units are kept.
 - **Shared team vision:** artillery can fire at what any ally sees. **No uphill range penalty.**
@@ -59,6 +60,8 @@ Risk spikes worth doing first: cross-browser determinism of the sim; frame rate 
 ## To check on the combat model
 1. **Armour tiers:** confirmed (Light 0, Medium 1, Heavy 2, Stompy 3). Settled.
 2. **High-ground numbers: confirmed (settled).** Original question:** +1 range per step up to +2, and +1 sight per step. Are those about right?
+3. **Bruno dodges artillery (S3 finding):** at 1.6 tiles/s Bruno can just step 2 tiles out of an artillery blast in the ~28 ticks it has after reacting, so in a 1 v 1 a Stompy or Boomer never hits a Balanced Bruno and loses (an Aggressive Bruno does get hit). This works against "heavy artillery beats slow armour". Options: shorter artillery flight time, a bigger splash radius, a longer reaction delay, slower Bruno, or accept it (Lead upgrades and mixed squads change it).
+4. **Battle length (S3 finding):** over 100 scripted 12 v 12 battles (random placement, `npm run battle:stats`) the median is about 30 s, a tenth end before 19 s, and a tenth hit the 90 s cap. The 30-60 s target is met by about 40%; most of the rest are shorter. Revisit with real placements in S5.
 
 ## To settle on the economy numbers
 8. **Income amounts:** draft is winner +8, loser +5.

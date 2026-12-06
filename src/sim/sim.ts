@@ -6,8 +6,8 @@
 // =================================================================================================
 // TICK ORDER. step() runs tick number T = state.tick + 1. Phases run in this order, and inside a
 // phase units and projectiles are handled in ascending id order. A unit is "active" if it is
-// alive and has hp > 0. Phases marked [S3] are reserved for the combat rules session; their
-// place in the order is fixed here.
+// alive and has hp > 0. Distances between units are squared tile distances between block
+// origins; blasts and aim points use unit centres in millitiles (combat.ts, POSITIONS).
 //
 //  1. EFFECTS      For each active unit, each effect in list order: an effect whose expiresAt
 //                  <= T is removed (onExpire, stats recomputed); otherwise if nextAt <= T its
@@ -16,45 +16,109 @@
 //                  not run (damage-taken hooks still do).
 //  2. VISION       Team vision is computed from positions as they are now. Shared: a unit is
 //                  visible if any active enemy sees it.
-//  3. TARGETING    Each active unit targets the nearest visible active enemy (squared tile
-//                  distance between block origins, ties to the lower id), or nothing.
-//                  [S3: target preferences, taunt, stance, minimum range, secondary weapon.]
+//  3. TARGETING    Each active unit with a weapon picks a target with chooseTarget
+//                  (targeting.ts): Bruno's taunt first, then preferred kinds (Zippy), then the
+//                  most valuable clump (artillery), else the nearest visible enemy; or nothing.
+//                  A healer (no weapons) instead sets healTargetId to the most damaged ally
+//                  (chooseHealTarget, any range), else the nearest ally.
 //  4. MOVEMENT     Each active unit:
 //                  a. Mid-step: progress += speed. On reaching the step cost the unit arrives:
 //                     its position becomes the destination, the tiles it left are released
 //                     at once (a higher id may enter them this same tick), and the overshoot
 //                     is carried into the next step if one starts this tick.
-//                  b. Not mid-step (including just arrived): if its target is engaged (in
-//                     effective range, with line of sight if its weapon needs it) it holds and
-//                     turns to face it. Otherwise it plans with A* toward its target, or toward
-//                     the nearest active enemy if it has no target, and starts the first step:
-//                     the destination block is reserved immediately, so no two units ever
-//                     overlap. If there is no step to take it waits repathWaitTicks.
-//                  [S3: evade, plant, defensive leash, fall back.]
-//  5. FIRING       [S3] Builds a ShotPlan per attack, runs onFire, spawns projectiles.
+//                  b. Not mid-step (including just arrived): the first rule that applies:
+//                     i.   EVADE. If the unit's centre is inside the blast of a known landing
+//                          marker (combat.ts knownThreats: enemy, splash, fired at least
+//                          stats.evadeDelay ticks ago, not landed) and it may evade, it takes
+//                          the first step of findEscape toward the cheapest block outside every
+//                          known blast that it can reach by the earliest of those landings
+//                          (cost <= speed * (landTick - T), within evadeSearchRadius). If there
+//                          is none it carries on with the rules below.
+//                          May evade: speed > 0; not planting or planted (plantTicks > 0 and
+//                          plant > 0); not inside a live shield bubble; and if Aggressive, only
+//                          below aggressiveEvadeHpBp of max hp or when one marker's damage >= hp.
+//                     ii.  HEAL. A healer holds if healTargetId is within stats.range (no line
+//                          of sight needed), otherwise walks toward it.
+//                     iii. FALL BACK. A Defensive unit whose target is inside its primary
+//                          weapon's minimum range steps to the free neighbouring block inside
+//                          its leash that is farthest from the target, if that is farther than
+//                          now (ties to the lower tile index); otherwise it holds.
+//                     iv.  ENGAGED. If canAttackFrom its block (combat.ts: the weapon it would
+//                          use, its range with the high-ground bonus, line of sight if needed),
+//                          it holds and turns to face the target.
+//                     v.   ADVANCE. It plans with A* toward a block from which it can attack its
+//                          target, or toward the nearest active enemy if it has no target (then
+//                          the goal also needs its own line of sight). A Defensive unit outside
+//                          its leash plans back into it instead.
+//                     Steps from ii, iii and v are only started if (1) for a Defensive unit, the
+//                     destination is inside the leash or nearer home than now, and (2) for a unit
+//                     that may evade, the destination's centre is not inside a known blast;
+//                     otherwise the unit holds this tick. A started step reserves its block at
+//                     once, so no two units ever overlap. If ii or v finds no step it waits
+//                     repathWaitTicks.
+//  5. FIRING       Each active unit: plant = 0 if mid-step, else plant + 1 (capped at
+//                  stats.plantTicks). Then:
+//                  - A healer whose heal is ready (primaryReadyAt <= T) heals the most damaged
+//                    ally within stats.range by stats.heal, and waits heal.interval.
+//                  - A unit with an active target picks its weapon (weaponSlotFor: the primary,
+//                    or the secondary when the target is inside the primary's minimum range)
+//                    and fires if canAttackFrom its block, the slot is ready, it is not mid-step
+//                    or the weapon fires on the move (moveFireBp > 0; the secondary uses its
+//                    weapon kind), and for a primary with plantTicks > 0, plant >= plantTicks.
+//                    planAttack builds the ShotPlan (aim, lead, flight time, scatter drawn from
+//                    the seeded PRNG in shot order), onFire hooks may edit it, then each shot is
+//                    spawned ('fire' event = landing marker). The slot waits its interval
+//                    (x moveFireBp / BP if fired mid-step). A unit not mid-step turns to face
+//                    its target.
 //  6. PROJECTILES  For each projectile that existed when the phase began: onProjectileTick,
-//                  then if landTick <= T it lands: 'land' event, [S3: damage resolution],
-//                  onLand, removed. Projectiles spawned during this phase wait for tick T + 1.
+//                  then if landTick <= T it lands: 'land' event, then damage: a direct shot
+//                  (splashRadius 0) hits its target if it is still active; a blast hits every
+//                  active enemy whose centre is inside it, with splash falloff
+//                  (combat.ts splashAmount) and splash = true. Then onLand, and it is removed.
+//                  Projectiles spawned during this phase wait for tick T + 1.
 //  7. DEATHS       Each unit that is alive with hp <= 0 dies: its tiles are released, 'die' is
-//                  emitted, then its onDeath and its killer's onKill run. Damage is applied to
-//                  hp the moment it is dealt, but units only die here, so two units can kill
-//                  each other in the same tick. A unit at 0 hp takes no further damage and the
-//                  kill belongs to whoever brought it to 0. [S3: pending XP.]
-//  8. END CHECK    If a side has no living units the other side wins ('eliminated'; both empty
+//                  emitted, its pending XP is lost ('xp' lost), its onDeath runs, then the
+//                  killer is credited: kills + 1, and if the killer is still active it gains
+//                  pending XP (victim cost x xpPerCost, banks at T + xpBankTicks), then its
+//                  onKill runs. Damage is applied to hp the moment it is dealt, but units only
+//                  die here, so two units can kill each other in the same tick. A unit at 0 hp
+//                  takes no further damage and the kill belongs to whoever brought it to 0.
+//  8. XP           Each active unit banks its pending XP entries with bankAt <= T.
+//  9. END CHECK    If a side has no living units the other side wins ('eliminated'; both empty
 //                  is a draw). Otherwise at T >= maxTicks the side with more total hp wins
-//                  ('timeout'; equal is a draw).
+//                  ('timeout'; equal is a draw). When the battle ends, every living unit banks
+//                  all its pending XP.
 //
-// DAMAGE reported in 'damage' events and returned by damage() is the full hit after armour; it
-// is not capped at the target's remaining hp (the event's hp field is).
+// DAMAGE (Runtime.damage). The hit starts as amount, the attacker's damageBp and the target's
+// damageTakenBp (x splashTakenBp for splash hits). If the target is inside a live shield bubble
+// (combat.ts shelterOf) and the weapon is not a machine gun or an effect, takenBp is multiplied
+// by shieldShellBp. Then the modify hooks run, then
+//   final = max(1, floor(floor(amount * dealtBp) * takenBp) - armour)
+// and the bubble (if any, and still up) absorbs min(final, shield) of it ('shield' event). If
+// nothing is left the hit ends there (no 'damage' event, no damage hooks). Damage reported in
+// 'damage' events and returned by damage() is the hit after armour and shield; it is not capped
+// at the target's remaining hp (the event's hp field is).
 //
 // HOOKS run inside the phases above and act through SimContext. A hook that deals damage can
 // trigger more hooks; beyond tuning.maxHookDepth nested levels the damage still applies but
 // hooks are skipped. Hooks see a snapshot of the unit's effect list taken before the first call.
 // =================================================================================================
 import { computeStats, effectDef, makeEffectInstance, validateEffectRefs } from './effects';
-import { BP, distSq, mulBp, ticksToCover } from './fixed';
+import { BP, SUB, distSq, isqrt, mulBp, ticksToCover } from './fixed';
+import {
+  canAttackFrom,
+  inBlast,
+  knownThreats,
+  mountOf,
+  planAttack,
+  shelterOf,
+  splashAmount,
+  unitCenter,
+  weaponSlotFor,
+} from './combat';
+import { chooseHealTarget, chooseTarget, nearestAlly } from './targeting';
 import { hashState } from './hash';
-import { canStep, findPath } from './pathfind';
+import { canStep, findEscape, findPath, stepCost, type PathStep } from './pathfind';
 import { rngInt } from './prng';
 import { DEFAULT_RULES } from './rules';
 import {
@@ -77,7 +141,7 @@ import {
   type UnitState,
   type Winner,
 } from './types';
-import { computeVisibility, hasLineOfSight, inRange } from './vision';
+import { computeVisibility, hasLineOfSight } from './vision';
 
 /** simulate() records a state hash every this many ticks. */
 export const HASH_INTERVAL = 100;
@@ -185,6 +249,10 @@ class Runtime implements SimContext {
       cancelled: false,
       final: 0,
     };
+    const shelter = shelterOf(this.rules, this.state.units, target);
+    if (shelter !== undefined && spec.weapon !== 'mg' && spec.weapon !== 'effect') {
+      hit.takenBp = mulBp(hit.takenBp, this.rules.tuning.shieldShellBp);
+    }
     const hooksOn = this.hookDepth < this.rules.tuning.maxHookDepth;
     this.hookDepth++;
     try {
@@ -195,6 +263,13 @@ class Runtime implements SimContext {
       if (hit.cancelled || hit.amount <= 0) return 0;
       let final = mulBp(mulBp(hit.amount, hit.dealtBp), hit.takenBp) - hit.armour;
       if (final < 1) final = 1;
+      if (shelter !== undefined && shelter.shield > 0) {
+        const absorbed = final < shelter.shield ? final : shelter.shield;
+        shelter.shield -= absorbed;
+        final -= absorbed;
+        this.events.push({ type: 'shield', tick: this.state.tick, id: shelter.id, targetId: target.id, absorbed, shield: shelter.shield });
+        if (final === 0) return 0;
+      }
       hit.final = final;
       target.hp = target.hp > final ? target.hp - final : 0;
       if (target.hp === 0) target.killerId = hit.sourceId;
@@ -376,22 +451,23 @@ class Runtime implements SimContext {
     computeVisibility(this.map, this.rules.tuning, units, visible);
     for (const u of units) {
       if (!isActive(u)) continue;
-      let best = 0;
-      let bestD = 0;
-      for (let i = 0; i < units.length; i++) {
-        const e = units[i]!;
-        if (e.side === u.side || visible[i] !== 1 || !isActive(e)) continue;
-        const d = distSq(u.x, u.y, e.x, e.y);
-        if (best === 0 || d < bestD) {
-          best = e.id;
-          bestD = d;
-        }
+      if (this.isHealer(u)) {
+        const h = chooseHealTarget(units, u, 0);
+        u.healTargetId = h !== 0 ? h : nearestAlly(units, u);
+        continue;
       }
+      const best = chooseTarget(this.map, this.rules, units, visible, u);
       if (best !== u.targetId) {
         u.targetId = best;
         this.events.push({ type: 'target', tick: this.state.tick, id: u.id, targetId: best });
       }
     }
+  }
+
+  /** A unit with no weapons and a heal ability. */
+  isHealer(u: UnitState): boolean {
+    const def = this.rules.units[u.kind];
+    return def.primary === null && def.secondary === null && def.heal !== null;
   }
 
   /** Nearest active enemy whether visible or not (units advance on the enemy even when blind). */
@@ -407,18 +483,6 @@ class Runtime implements SimContext {
       }
     }
     return best;
-  }
-
-  weaponNeedsLos(u: UnitState): boolean {
-    const primary = this.rules.units[u.kind].primary;
-    return primary !== null && this.rules.weapons[primary.weapon].needsLos;
-  }
-
-  /** Could a unit like `u` standing at (x, y) engage a target at (tx, ty)? */
-  canEngageFrom(u: UnitState, x: number, y: number, tx: number, ty: number, needLos: boolean): boolean {
-    const tuning = this.rules.tuning;
-    if (!inRange(this.map, tuning, u.stats.range, x, y, tx, ty)) return false;
-    return !needLos || hasLineOfSight(this.map, tuning, x, y, tx, ty);
   }
 
   movementPhase(): void {
@@ -443,54 +507,278 @@ class Runtime implements SimContext {
     this.movementDone = true;
   }
 
-  decideMove(u: UnitState, carry: number): void {
-    const tick = this.state.tick;
-    const target = u.targetId !== 0 ? this.unit(u.targetId) : undefined;
-    const goal = target !== undefined && isActive(target) ? target : this.nearestEnemy(u);
-    if (goal === undefined) return;
-    const blind = goal !== target;
-    const weaponLos = this.weaponNeedsLos(u);
-    if (!blind && this.canEngageFrom(u, u.x, u.y, goal.x, goal.y, weaponLos)) {
-      const facing = facingFor(goal.x - u.x, goal.y - u.y, u.facing);
-      if (facing !== u.facing) {
-        u.facing = facing;
-        this.events.push({ type: 'face', tick, id: u.id, facing });
-      }
-      return;
+  /** May `u` evade landing markers now (TICK ORDER 4.b.i)? `threats` are the ones covering it. */
+  mayEvade(u: UnitState, threats: readonly Projectile[]): boolean {
+    if (u.stats.speed <= 0) return false;
+    if (u.stats.plantTicks > 0 && u.plant > 0) return false;
+    if (shelterOf(this.rules, this.state.units, u) !== undefined) return false;
+    if (u.stance === 'aggressive') {
+      if (u.hp * BP < u.stats.maxHp * this.rules.tuning.aggressiveEvadeHpBp) return true;
+      for (const p of threats) if (p.damage >= u.hp) return true;
+      return false;
     }
+    return true;
+  }
+
+  faceToward(u: UnitState, tx: number, ty: number): void {
+    const facing = facingFor(tx - u.x, ty - u.y, u.facing);
+    if (facing !== u.facing) {
+      u.facing = facing;
+      this.events.push({ type: 'face', tick: this.state.tick, id: u.id, facing });
+    }
+  }
+
+  insideLeash(u: UnitState, x: number, y: number): boolean {
+    const r = this.rules.tuning.leashTiles;
+    return distSq(x, y, u.homeX, u.homeY) <= r * r;
+  }
+
+  /**
+   * Start a step to the adjacent block `step` (checks 4.b (1) and (2) unless `evading`).
+   * Returns false, without moving, if the step is refused.
+   */
+  tryStep(u: UnitState, step: PathStep, carry: number, known: readonly Projectile[], canEvade: boolean, evading: boolean): boolean {
+    if (!canStep(this.map, this.occ, u.id, u.x, u.y, step.x, step.y)) return false;
+    if (!evading) {
+      if (
+        u.stance === 'defensive' &&
+        !this.insideLeash(u, step.x, step.y) &&
+        distSq(step.x, step.y, u.homeX, u.homeY) >= distSq(u.x, u.y, u.homeX, u.homeY)
+      ) {
+        return false;
+      }
+      if (canEvade) {
+        const cx = (step.x + 1) * SUB;
+        const cy = (step.y + 1) * SUB;
+        for (const p of known) if (inBlast(p.toX, p.toY, p.splashRadius, cx, cy)) return false;
+      }
+    }
+    u.toX = step.x;
+    u.toY = step.y;
+    u.moveCost = step.cost;
+    u.moveProgress = carry < step.cost ? carry : step.cost - 1;
+    u.facing = facingFor(step.x - u.x, step.y - u.y, u.facing);
+    this.mark(step.x, step.y, u.id);
+    // The step starts after this unit's advance for the tick, so nothing more is added.
+    this.movementDone = true;
+    this.emitMove(u);
+    this.movementDone = false;
+    return true;
+  }
+
+  /** Plan with A* and take the first step (4.b ii and v). */
+  pathStep(
+    u: UnitState,
+    carry: number,
+    tx: number,
+    ty: number,
+    goalRadius: number,
+    isGoal: (x: number, y: number) => boolean,
+    known: readonly Projectile[],
+    canEvade: boolean,
+  ): void {
+    const tick = this.state.tick;
     if (tick < u.repathAt || u.stats.speed <= 0) return;
-    // Without team vision of the goal the unit walks until it can see it itself.
-    const needLos = weaponLos || blind;
     const tuning = this.rules.tuning;
-    const gx = goal.x;
-    const gy = goal.y;
     const path = findPath({
       map: this.map,
       occ: this.occ,
       selfId: u.id,
       fromX: u.x,
       fromY: u.y,
-      targetX: gx,
-      targetY: gy,
-      goalRadius: u.stats.range + tuning.highGroundRangeMax,
+      targetX: tx,
+      targetY: ty,
+      goalRadius,
       slopeCostBp: tuning.slopeCostBp,
-      isGoal: (x, y) => this.canEngageFrom(u, x, y, gx, gy, needLos),
+      isGoal,
     });
     const first = path.steps[0];
-    if (first === undefined || !canStep(this.map, this.occ, u.id, u.x, u.y, first.x, first.y)) {
+    if (first === undefined) {
       u.repathAt = tick + tuning.repathWaitTicks;
       return;
     }
-    u.toX = first.x;
-    u.toY = first.y;
-    u.moveCost = first.cost;
-    u.moveProgress = carry < first.cost ? carry : first.cost - 1;
-    u.facing = facingFor(first.x - u.x, first.y - u.y, u.facing);
-    this.mark(first.x, first.y, u.id);
-    // The step starts after this unit's advance for the tick, so nothing more is added.
-    this.movementDone = true;
-    this.emitMove(u);
-    this.movementDone = false;
+    if (!canStep(this.map, this.occ, u.id, u.x, u.y, first.x, first.y)) {
+      u.repathAt = tick + tuning.repathWaitTicks;
+      return;
+    }
+    // A refused step (leash, known blast) just holds this tick.
+    this.tryStep(u, first, carry, known, canEvade, false);
+  }
+
+  decideMove(u: UnitState, carry: number): void {
+    const tick = this.state.tick;
+    const tuning = this.rules.tuning;
+    const known = knownThreats(this.state.projectiles, u, tick);
+    const c = unitCenter(u);
+    const covering = known.filter((p) => inBlast(p.toX, p.toY, p.splashRadius, c.x, c.y));
+    const canEvade = this.mayEvade(u, covering);
+
+    // i. EVADE
+    if (covering.length > 0 && canEvade) {
+      let land = covering[0]!.landTick;
+      for (const p of covering) if (p.landTick < land) land = p.landTick;
+      const steps = findEscape({
+        map: this.map,
+        occ: this.occ,
+        selfId: u.id,
+        fromX: u.x,
+        fromY: u.y,
+        maxRadius: tuning.evadeSearchRadius,
+        maxCost: u.stats.speed * (land - tick),
+        slopeCostBp: tuning.slopeCostBp,
+        isSafe: (x, y) => {
+          const cx = (x + 1) * SUB;
+          const cy = (y + 1) * SUB;
+          for (const p of known) if (inBlast(p.toX, p.toY, p.splashRadius, cx, cy)) return false;
+          return true;
+        },
+      });
+      if (steps !== null && steps.length > 0 && this.tryStep(u, steps[0]!, carry, known, canEvade, true)) return;
+    }
+
+    // ii. HEAL
+    if (this.isHealer(u)) {
+      const ally = u.healTargetId !== 0 ? this.unit(u.healTargetId) : undefined;
+      if (ally === undefined || !isActive(ally)) return;
+      const r = u.stats.range;
+      if (distSq(u.x, u.y, ally.x, ally.y) <= r * r) return;
+      const ax = ally.x;
+      const ay = ally.y;
+      this.pathStep(u, carry, ax, ay, r, (x, y) => distSq(x, y, ax, ay) <= r * r, known, canEvade);
+      return;
+    }
+
+    const target = u.targetId !== 0 ? this.unit(u.targetId) : undefined;
+    const engagedTarget = target !== undefined && isActive(target) ? target : undefined;
+
+    // iii. FALL BACK
+    const primary = this.rules.units[u.kind].primary;
+    if (u.stance === 'defensive' && engagedTarget !== undefined && primary !== null) {
+      const minR = this.rules.weapons[primary.weapon].minRange;
+      const d0 = distSq(u.x, u.y, engagedTarget.x, engagedTarget.y);
+      if (d0 < minR * minR) {
+        if (u.stats.speed > 0) {
+          let best: PathStep | undefined;
+          let bestD = d0;
+          let bestIdx = 0;
+          for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              if (dx === 0 && dy === 0) continue;
+              const nx = u.x + dx;
+              const ny = u.y + dy;
+              if (!canStep(this.map, this.occ, u.id, u.x, u.y, nx, ny) || !this.insideLeash(u, nx, ny)) continue;
+              const d = distSq(nx, ny, engagedTarget.x, engagedTarget.y);
+              const idx = ny * this.map.width + nx;
+              if (d > bestD || (best !== undefined && d === bestD && idx < bestIdx)) {
+                best = { x: nx, y: ny, cost: stepCost(this.map, u.x, u.y, nx, ny, tuning.slopeCostBp) };
+                bestD = d;
+                bestIdx = idx;
+              }
+            }
+          }
+          if (best !== undefined && this.tryStep(u, best, carry, known, canEvade, false)) return;
+        }
+        this.faceToward(u, engagedTarget.x, engagedTarget.y);
+        return;
+      }
+    }
+
+    // iv. ENGAGED
+    if (engagedTarget !== undefined && canAttackFrom(this.map, this.rules, u, u.x, u.y, engagedTarget.x, engagedTarget.y)) {
+      this.faceToward(u, engagedTarget.x, engagedTarget.y);
+      return;
+    }
+
+    // v. ADVANCE (or back into the leash)
+    if (u.stance === 'defensive' && !this.insideLeash(u, u.x, u.y)) {
+      const r = tuning.leashTiles;
+      this.pathStep(u, carry, u.homeX, u.homeY, r, (x, y) => this.insideLeash(u, x, y), known, canEvade);
+      return;
+    }
+    const goal = engagedTarget ?? this.nearestEnemy(u);
+    if (goal === undefined) return;
+    const blind = goal !== engagedTarget;
+    const gx = goal.x;
+    const gy = goal.y;
+    this.pathStep(
+      u,
+      carry,
+      gx,
+      gy,
+      u.stats.range + tuning.highGroundRangeMax,
+      (x, y) =>
+        canAttackFrom(this.map, this.rules, u, x, y, gx, gy) && (!blind || hasLineOfSight(this.map, tuning, x, y, gx, gy)),
+      known,
+      canEvade,
+    );
+  }
+
+  firingPhase(): void {
+    const tick = this.state.tick;
+    const units = this.state.units;
+    for (const u of units) {
+      if (!isActive(u)) continue;
+      const moving = u.moveCost > 0;
+      if (moving) u.plant = 0;
+      else if (u.plant < u.stats.plantTicks) u.plant++;
+
+      const def = this.rules.units[u.kind];
+      if (this.isHealer(u)) {
+        if (u.stats.heal > 0 && def.heal !== null && u.primaryReadyAt <= tick) {
+          const id = chooseHealTarget(units, u, u.stats.range);
+          if (id !== 0) {
+            this.heal(id, u.stats.heal, u.id);
+            u.primaryReadyAt = tick + def.heal.interval;
+          }
+        }
+        continue;
+      }
+
+      const target = u.targetId !== 0 ? this.unit(u.targetId) : undefined;
+      if (target === undefined || !isActive(target)) continue;
+      const slot = weaponSlotFor(this.rules, u, distSq(u.x, u.y, target.x, target.y));
+      if (slot === null) continue;
+      if (!canAttackFrom(this.map, this.rules, u, u.x, u.y, target.x, target.y)) continue;
+      const readyAt = slot === 'primary' ? u.primaryReadyAt : u.secondaryReadyAt;
+      if (tick < readyAt) continue;
+      const mount = mountOf(this.rules, u, slot);
+      let moveFireBp = u.stats.moveFireBp;
+      if (slot === 'secondary') {
+        const fwm = this.rules.weapons[mount.weapon].fireWhileMoving;
+        moveFireBp = fwm === 'yes' ? BP : fwm === 'slow' ? this.rules.tuning.slowFireBp : 0;
+      }
+      if (moving && moveFireBp <= 0) continue;
+      if (slot === 'primary' && u.stats.plantTicks > 0 && u.plant < u.stats.plantTicks) continue;
+
+      const plan = planAttack(this, u, target, slot);
+      this.runHooks(u, 'onFire', plan);
+      for (const shot of plan.shots) this.spawnProjectile(shot);
+      const wait = moving ? mulBp(mount.interval, moveFireBp) : mount.interval;
+      if (slot === 'primary') u.primaryReadyAt = tick + wait;
+      else u.secondaryReadyAt = tick + wait;
+      if (!moving) this.faceToward(u, target.x, target.y);
+    }
+  }
+
+  /** Damage of a projectile landing this tick (TICK ORDER 6). */
+  resolveLanding(p: Projectile): void {
+    if (p.splashRadius <= 0) {
+      const t = this.unit(p.targetId);
+      if (t !== undefined && isActive(t) && t.side !== p.side) {
+        this.damage({ sourceId: p.ownerId, targetId: t.id, amount: p.damage, weapon: p.weapon, projectileId: p.id });
+      }
+      return;
+    }
+    const edge = this.rules.tuning.splashEdgeBp;
+    for (const e of this.state.units) {
+      if (e.side === p.side || !isActive(e)) continue;
+      const c = unitCenter(e);
+      if (!inBlast(p.toX, p.toY, p.splashRadius, c.x, c.y)) continue;
+      const amount = splashAmount(p.damage, isqrt(distSq(p.toX, p.toY, c.x, c.y)), p.splashRadius, edge);
+      if (amount > 0) {
+        this.damage({ sourceId: p.ownerId, targetId: e.id, amount, weapon: p.weapon, splash: true, projectileId: p.id });
+      }
+    }
   }
 
   projectilesPhase(): void {
@@ -510,7 +798,7 @@ class Runtime implements SimContext {
       }
       landed.push(true);
       this.events.push({ type: 'land', tick, projectileId: p.id, ownerId: p.ownerId, weapon: p.weapon, milliX: p.toX, milliY: p.toY });
-      // [S3] Damage resolution for the landing goes here, before onLand.
+      this.resolveLanding(p);
       if (owner !== undefined) this.runHooks(owner, 'onLand', p);
     }
     // Keep ids ascending: survivors in order, then anything spawned during the phase.
@@ -530,9 +818,39 @@ class Runtime implements SimContext {
       u.moveProgress = 0;
       u.targetId = 0;
       this.events.push({ type: 'die', tick, id: u.id, killerId: u.killerId });
+      if (u.pendingXp.length > 0) {
+        let lost = 0;
+        for (const e of u.pendingXp) lost += e.xp;
+        u.pendingXp = [];
+        this.events.push({ type: 'xp', tick, id: u.id, amount: lost, change: 'lost' });
+      }
       const killer = u.killerId !== 0 ? this.unit(u.killerId) : undefined;
       this.runHooks(u, 'onDeath', killer);
-      if (killer !== undefined) this.runHooks(killer, 'onKill', u);
+      if (killer !== undefined) {
+        killer.kills++;
+        if (isActive(killer)) {
+          const xp = this.rules.units[u.kind].cost * this.rules.tuning.xpPerCost;
+          killer.pendingXp.push({ xp, bankAt: tick + this.rules.tuning.xpBankTicks });
+          this.events.push({ type: 'xp', tick, id: killer.id, amount: xp, change: 'pending' });
+        }
+        this.runHooks(killer, 'onKill', u);
+      }
+    }
+  }
+
+  /** Bank pending XP due by `upTo` (all of it when upTo is Infinity-like: pass maxTicks + bank). */
+  xpPhase(all: boolean): void {
+    const tick = this.state.tick;
+    for (const u of this.state.units) {
+      if (!isActive(u) || u.pendingXp.length === 0) continue;
+      let k = 0;
+      while (k < u.pendingXp.length && (all || u.pendingXp[k]!.bankAt <= tick)) {
+        const e = u.pendingXp[k]!;
+        u.xp += e.xp;
+        this.events.push({ type: 'xp', tick, id: u.id, amount: e.xp, change: 'banked' });
+        k++;
+      }
+      if (k > 0) u.pendingXp = u.pendingXp.slice(k);
     }
   }
 
@@ -564,6 +882,7 @@ class Runtime implements SimContext {
     }
     state.ended = true;
     state.winner = winner;
+    this.xpPhase(true);
     this.events.push({ type: 'end', tick: state.tick, winner, reason: state.endReason });
   }
 }
@@ -622,6 +941,14 @@ export function createBattle(input: SimInput, rules: SimRules = DEFAULT_RULES): 
       killerId: 0,
       targetId: 0,
       repathAt: 0,
+      plant: 0,
+      primaryReadyAt: 0,
+      secondaryReadyAt: 0,
+      shield: stats.shield,
+      healTargetId: 0,
+      kills: 0,
+      xp: 0,
+      pendingXp: [],
       stats,
       effects,
     });
@@ -668,9 +995,10 @@ export function step(world: SimWorld, state: SimState): SimEvent[] {
   rt.effectsPhase();
   rt.targetingPhase();
   rt.movementPhase();
-  // 5. FIRING [S3]
+  rt.firingPhase();
   rt.projectilesPhase();
   rt.deathsPhase();
+  rt.xpPhase(false);
   rt.endCheck();
   return rt.events;
 }
@@ -692,5 +1020,6 @@ export function simulate(input: SimInput, rules: SimRules = DEFAULT_RULES): SimR
     winner: state.winner === '' ? 'draw' : state.winner,
     endReason: state.endReason === '' ? 'timeout' : state.endReason,
     ticks: state.tick,
+    outcomes: state.units.map((u) => ({ id: u.id, side: u.side, alive: u.alive, hp: u.hp, kills: u.kills, xp: u.xp })),
   };
 }

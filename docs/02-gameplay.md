@@ -130,5 +130,18 @@ Combat is a deterministic fixed-timestep simulation (20 ticks/s).
 7. **End:** battle ends when one side has no units, or after 90 seconds. On timeout the side with more total remaining HP wins.
 8. **Randomness:** only a seeded PRNG (shared seed per round) for shell scatter and spread, so the same inputs always produce the same battle (exact replays, and two-device play can be added later).
 
+### Combat rules as built (S3)
+The exact order of resolution is the TICK ORDER comment at the top of `src/sim/sim.ts`. Decisions taken while building it (placeholders where numeric):
+- **Positions for shots and blasts** are unit centres in 1/1000 tile, interpolated along a step in progress, so a unit halfway out of a blast is judged where it is. A blast covers a centre strictly inside its radius; splash falls off linearly to 50% at the edge. All hits from a shell, bomb or missile count as splash hits (for splash-damage upgrades); machine-gun hits are direct and cannot miss.
+- **Aim:** a shell is aimed at the target's centre at the moment of firing, moved by the Lead offset (0 without the upgrade) and a seeded scatter of up to 0.5 tiles (artillery), 0.4 (bombs) or 0.3 (missiles) on each axis. Flight time grows linearly with distance from the minimum to the maximum in the weapons table.
+- **Weapon choice:** the primary weapon, unless the target is inside its minimum range; then the secondary MG (range 4). Bruno's salvo of 3 missiles is fired in one tick, each shot scattered separately. Each weapon has its own cooldown.
+- **Firing on the move:** machine guns yes; bombs yes at half rate (interval doubled); missiles and artillery no. Artillery must stand still for its plant time (10 ticks) first; any step resets it.
+- **Evade:** a unit reacts to a landing marker 4 ticks after it is fired, and steps toward the cheapest block outside every marked blast it can reach before the earliest landing (searching up to 4 tiles away). A unit with no such block carries on. It will also not step into a marked blast. Units that are planting or planted, inside a live shield bubble, or immobile do not evade. "Mid-attack" was dropped: no attack has a wind-up.
+- **Stances:** Aggressive evades only below 50% HP or when one shell alone would kill it. Balanced and Defensive evade the same way. Defensive stays within 4 tiles of its start (it can leave only to evade, then walks back) and steps away from an enemy inside its minimum range. "Prefer cover and low ground" is not implemented yet.
+- **Targeting:** Bruno's taunt (6 tiles, Bruno must be visible) overrides everything; then Zippy's preference for Boomer, Sparky and Stompy; then artillery (Boomer, Stompy) picks the attackable enemy with the most enemy cost within its splash radius; otherwise the nearest visible enemy. Targets are re-chosen every tick.
+- **Shelly's bubble:** covers allies (and Shelly) within 4 tiles. Shell, bomb and missile hits on a covered unit are halved, then the bubble absorbs damage until its 60-point pool is used up; it does not regenerate. The lowest-id Shelly in range covers a unit when bubbles overlap.
+- **Patch** heals the most damaged ally (lowest HP share, never itself) within 6 tiles by 2 HP every 10 ticks (4 HP/s), and walks toward the most damaged ally anywhere (or the nearest ally).
+- **Kills and XP:** the kill counts even if the killer dies in the same tick, but pending XP is only given to a killer that is still alive. Survivors bank all pending XP when the battle ends.
+
 ## Synergy ideas (post-MVP)
 Squad bonuses for fielding 3+ of a class, mixed "combo" pairs (Patch next to Bruno boosts heal), terrain tiles (mud slows, hills extend range).
