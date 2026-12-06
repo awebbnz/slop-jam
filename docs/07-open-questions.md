@@ -16,14 +16,19 @@
 - **1v1 only, multiplayer only, no bot.**
 - **Camera** is locked to the 180 degree arc behind your own side; sprites use 4 directions (3 unique frames, mirrored) for MVP.
 
+- **Stances** (Aggressive / Balanced / Defensive) are set per unit during setup and revealed with the placement.
+- **Leading shots** are an upgrade only, bought in ranks (25% / 50% / 75%), never perfect.
+- **Skirmishers** cannot kill a 3-5 cost unit alone: flat armour makes their guns useless against heavies, and big units have weak backup MGs for when skirmishers get inside their minimum range.
+- **Friendly fire:** off.
+- **Landing markers:** on, visible to both players.
+
 ## To settle on the combat model
-1. **Dodging automation:** units auto-evade landing markers (my draft). Is that right, or should dodging be partly player-controlled (e.g. pre-set aggressive/defensive stance during setup)?
-2. **Delayed landing aim:** shells land on the tile the target occupied when fired. Should fast, moving targets be led (predictive aim) by some units or upgrades, or only via Homing?
-3. **Roster review:** I reworked the 8 units (Zippy, Pip, Patch, Shelly, Bruno, Sparky as bomber, Boomer, Stompy). Are those roles right, and do you want more skirmishers or more artillery in the MVP?
-4. **Skirmisher cost:** are 1-cost Zippy and Pip cheap enough to be the answer to 3-5 cost artillery?
-5. **Friendly fire** from splash weapons: on or off?
+1. **Stance details:** are three stances enough, and should stance also let you set a priority target (e.g. "go for artillery") for aggressive units?
+2. **Lead ranks:** are 25% / 50% / 75% right, and what should each rank cost?
+3. **Armour values:** flat reduction of 0 / 1 / 2 per hit. Do heavy units become too immune to MGs, or is that the point?
+4. **Roster review:** are the 8 units and their roles right, and do you want more skirmisher or more artillery units in the MVP?
+5. **Min range:** is 3 tiles right for artillery, and should bombs and missiles also have one (currently 1)?
 6. **High-ground bonus:** range only, or also damage and visibility?
-7. **Landing markers visible to both players?** Draft: yes, they help players read the battle.
 
 ## To settle on the economy numbers
 8. **Income amounts:** draft is winner +8, loser +5.

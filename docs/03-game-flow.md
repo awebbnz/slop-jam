@@ -15,6 +15,7 @@ Title -> Pairing (host/join) -> Match start
 
 ## 2. Setup phase (about 60-90 s, timer)
 - Player chooses which units from their garage to deploy (paying each unit's deployment cost, up to the per-round deployment cap) and drags them onto their half; units can be moved, undeployed (refund within the same setup phase), and upgraded.
+- Each deployed unit is given a **stance** (Aggressive, Balanced, Defensive) which is committed and revealed with the placement.
 - Terrain is the same every round and always visible; players plan positions around height and line of sight.
 - Level-ups from the previous round are resolved first (pick 1 of 3 upgrades per levelled unit).
 - Camera is freely rotatable; a toggle shows the last battle's replay heat-map (stretch).

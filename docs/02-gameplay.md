@@ -51,11 +51,28 @@ Flight time is in ticks (20 ticks = 1 second). All numbers are placeholders.
 | Short-range missiles | Burst damage, close/medium | 3-4 | 10 (0.5 s) | radius 0 (small blast) | Salvo of 3, needs line of sight. Short delay, hard to dodge unless the target is fast or close to cover. |
 | Machine gun | Light chip damage | 2-3 | 0-2 (near instant) | none | Direct fire, needs line of sight, rapid and weak. Can fire while moving. Cannot be dodged but deals low damage. |
 
+### Landing markers (on)
+Every inbound artillery, bomb or missile shows a **landing marker** on the ground for its flight time. Markers are **visible to both players**, so battles are readable and dodges feel fair.
+
 ### Dodging (evade rule)
-- Every inbound artillery, bomb or missile shows a **landing marker** on the ground (visible to both players) for its flight time.
-- A unit that is not planting or mid-attack will step out of a blast area it is standing in if it can reach a safe tile before the shell lands (movement needed = distance to the nearest safe tile; reaction delay of 4 ticks).
+- A unit that is not planting or mid-attack will step out of a blast area it is standing in if it can reach a safe tile before the shell lands (movement needed = distance to the nearest safe tile; reaction delay of 4 ticks). How eagerly it does this depends on its **stance** (below).
 - This makes **speed the defence**: Zippy can dodge nearly everything, Stompy can dodge nothing.
 - Units that are planted (artillery) or shielded do not evade.
+
+### Leading shots (accuracy in chunks)
+- By default a shell lands on the tile the target occupied **when it was fired**, so a moving target is missed.
+- A **Lead** upgrade makes the shell aim partly ahead of the target's current movement. The accuracy rises in chunks, never to perfect: **Lead I** 25%, **Lead II** 50%, **Lead III** 75% of the full predicted offset (placeholder). Even at Lead III the shell is still scattered by the seeded PRNG and can be dodged by a unit that changes direction.
+- Prediction assumes the target keeps its current heading and speed, so turning or stopping beats it.
+
+### Friendly fire
+**Off.** Splash and projectiles only damage enemy units.
+
+### Stances (set during setup, hidden until reveal)
+Each deployed unit is given a stance before the round starts. Stances are part of the placement you commit to and are revealed with it.
+- **Aggressive:** advance and engage the nearest or preferred target immediately; accepts incoming fire (only evades when the shell would be lethal or the unit is below 50% HP). Skirmishers dive artillery.
+- **Balanced (default):** engage targets in range, otherwise advance steadily; evades landing markers normally.
+- **Defensive:** hold near the starting tile (leash of 2 tiles), prefer cover and low ground, evade markers with top priority, and fall back from enemies that get inside their minimum range.
+- Artillery and support units usually want Defensive; skirmishers and tanks want Aggressive.
 
 ## Terrain
 - Heights range from **-2 to +3 tiles** relative to a flat baseline. Terrain is **asymmetric** and randomly generated from the match seed; it is generated once per match and is identical every round, so players can learn the board.
@@ -70,26 +87,35 @@ Flight time is in ticks (20 ticks = 1 second). All numbers are placeholders.
 ## Unit roster (MVP, reviewed against the combat philosophy)
 Stats: HP, Damage per shot or salvo (DMG), attack interval in ticks (ATK), range in tiles (RNG), move speed in tiles/s (SPD). Costs are base deployment costs (see Economy).
 
-| Unit | Class | Cost | Weapon | HP | DMG | ATK | RNG | SPD | Armour | Role and notes |
-|---|---|---|---|---|---|---|---|---|---|---|
-| **Zippy** | Scout buggy | 1 | Twin MG | 25 | 3 | 4 | 2 | 3.2 | Light | Fastest unit, dodges almost everything. Dives artillery and bombers. Dies to anything that catches it. |
-| **Pip** | Light tank | 1 | MG | 45 | 4 | 5 | 3 | 2.0 | Light | Cheap skirmisher. Bonus damage when grouped with other Pips. |
-| **Patch** | Repair mech | 2 | none | 60 | - | - | 3 | 1.4 | Light | Heals lowest-HP ally 4 HP/s. Good at keeping skirmishers alive. |
-| **Shelly** | Shield tank | 3 | MG | 110 | 3 | 5 | 3 | 0.9 | Heavy | Shield bubble absorbs 60 damage for allies behind it, and shells landing inside are halved. Counters artillery clumps. |
-| **Bruno** | Heavy tank | 3 | Missile salvo | 150 | 3 x 8 | 30 | 4 | 0.8 | Heavy | Frontline tank. Taunts nearby enemies. Strong against skirmishers that get close. |
-| **Sparky** | Bomber mech | 3 | Bombs | 70 | 30 | 40 | 5 | 1.2 | Medium | Lobs bombs from medium range. Can fire while walking. Punishes clumps and stationary targets. |
-| **Boomer** | Mortar tank | 3 | Artillery | 45 | 70 | 60 | 8 (min 3) | 0.7 | Medium | Long-range artillery. Plants to fire. Fragile and slow, needs protection from fast units. |
-| **Stompy** | Walker mech | 5 | Heavy artillery + MG | 260 | 100 | 70 | 9 (min 3), MG 2 | 0.6 | Heavy | Highest damage in the game but slowest and cannot dodge. A big target. The MG deters skirmishers. |
+| Unit | Class | Cost | Primary weapon | Secondary (close defence) | HP | DMG | ATK | RNG | SPD | Armour | Role and notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| **Zippy** | Scout buggy | 1 | Twin MG | none | 25 | 3 | 4 | 2 | 3.2 | Light (0) | Fastest unit, dodges almost everything. Dives artillery and bombers. Dies to anything that catches it. |
+| **Pip** | Light tank | 1 | MG | none | 45 | 4 | 5 | 3 | 2.0 | Light (0) | Cheap skirmisher. Bonus damage when grouped with other Pips. |
+| **Patch** | Repair mech | 2 | none | none | 60 | - | - | 3 | 1.4 | Light (0) | Heals lowest-HP ally 4 HP/s. Good at keeping skirmishers alive. |
+| **Shelly** | Shield tank | 3 | MG | none | 110 | 3 | 5 | 3 | 0.9 | Heavy (2) | Shield bubble absorbs 60 damage for allies behind it, and shells landing inside are halved. Counters artillery clumps. |
+| **Bruno** | Heavy tank | 3 | Missile salvo, min range 1 | MG (weak) | 150 | 3 x 8 | 30 | 4 | 0.8 | Heavy (2) | Frontline tank. Taunts nearby enemies. Strong against skirmishers that get close. |
+| **Sparky** | Bomber mech | 3 | Bombs, min range 1 | MG (weak) | 70 | 30 | 40 | 5 | 1.2 | Medium (1) | Lobs bombs from medium range. Can fire while walking. Punishes clumps and stationary targets. |
+| **Boomer** | Mortar tank | 3 | Artillery, min range 3 | MG (weak) | 45 | 70 | 60 | 8 | 0.7 | Medium (1) | Long-range artillery. Plants to fire. A skirmisher inside min range can only be answered with the weak MG. |
+| **Stompy** | Walker mech | 5 | Heavy artillery, min range 3 | MG (weak) | 260 | 100 | 70 | 9 | 0.6 | Heavy (2) | Highest damage in the game but slowest and cannot dodge. Inside min range it only has the weak MG. |
 
-Armour modifiers (placeholder): machine guns +50% vs Light, -50% vs Heavy; missiles +25% vs Heavy; artillery and bombs are full damage against everything. Splash damage falls off to 50% at the edge of the radius.
+Secondary (close-defence) MGs: 3 damage, ATK 6, range 2, usable only against targets inside the primary weapon's minimum range or when the primary is not usable. Nothing a lone 1-cost skirmisher does should kill a 3-5 cost unit.
+
+### Armour (flat reduction per hit)
+Each hit has its damage reduced by the target's armour value, with a minimum of 1 damage: Light 0, Medium 1, Heavy 2. Big shells barely notice it; machine guns, which hit for 3-4, are nearly useless against heavy armour (Heavy takes 1-2 per bullet). Splash damage falls off to 50% at the edge of the radius.
+
+Worked check (placeholder numbers, 20 ticks per second):
+- Zippy fires 5 shots per second at 3 damage. Against Boomer (armour 1) each shot does 2, so 10 DPS and Boomer (45 HP) dies in about 4.5 s.
+- Boomer's backup MG fires about 3.3 shots per second at 3 damage, 10 DPS against Zippy (armour 0), so Zippy (25 HP) dies in about 2.5 s. **A lone Zippy loses to a lone Boomer.**
+- Against Stompy (armour 2) each Zippy shot does 1, so 5 DPS and Stompy (260 HP) would take about 52 s. A lone skirmisher cannot kill it.
+- Three or four skirmishers together are a real threat to artillery, which is the intended counterplay, and they cost 3-4 supply against the artillery's 3-5.
 
 ## Combat rules
 Combat is a deterministic fixed-timestep simulation (20 ticks/s).
-1. **Targeting:** each unit picks the nearest enemy in range; if none, moves toward the nearest enemy. Zippy prefers artillery and bombers (Boomer, Sparky, Stompy). Bruno's taunt forces nearby enemies to retarget him. Artillery prefers the highest-value clump.
+1. **Stance and targeting:** each unit follows its setup stance (Aggressive, Balanced, Defensive). Each unit picks the nearest enemy in range; if none, moves toward the nearest enemy. Zippy prefers artillery and bombers (Boomer, Sparky, Stompy). Bruno's taunt forces nearby enemies to retarget him. Artillery prefers the highest-value clump.
 2. **Movement:** units move tile-to-tile along a grid pathfinder (A* on the height grid), blocked by other units; ties broken by unit id. Slope cost applies.
 3. **Attacking:** when in range and off cooldown, fire. Projectiles are simulated entities with a flight time. Their landing tile is fixed at the moment of firing, so a target that has moved away is missed. Machine guns are near instant.
 4. **Evading:** see the dodge rules above.
-5. **Damage:** `DMG x armour modifier x (1 + upgrade bonuses)`, rounded down, minimum 1.
+5. **Damage:** `max(1, floor(DMG x (1 + upgrade bonuses)) - armour value)` per hit. No friendly fire. Splash falls off to 50% at the radius edge.
 6. **Kills:** the unit landing the final blow gets the kill and pending XP. Pending XP banks after 10 seconds alive, otherwise it is lost (see `04-progression.md`). Assists are dropped for simplicity.
 7. **End:** battle ends when one side has no units, or after 90 seconds. On timeout the side with more total remaining HP wins.
 8. **Randomness:** only a seeded PRNG (shared seed per round) for shell scatter and spread, so both devices produce identical results.

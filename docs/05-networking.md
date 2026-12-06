@@ -25,8 +25,8 @@ Notes and risks:
 |---|---|---|
 | `hello` | both | protocol version, nickname |
 | `start` | host -> guest | match seed, settings |
-| `commit` | both | hash of placement + upgrades |
-| `reveal` | both | placement, upgrades, nonce |
+| `commit` | both | hash of placement + stances + upgrades |
+| `reveal` | both | placement, stances, upgrades, nonce |
 | `ready` / `unready` | both | setup state |
 | `hash` | both | simulation state hash every 100 ticks |
 | `ping` / `pong` | both | latency and liveness |
