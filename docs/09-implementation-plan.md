@@ -30,7 +30,25 @@ Ranked from hardest. "Why" is what makes it hard for an agent, not just how much
 
 ## Status and handoff
 
-**S1 (M0), S2 (M1a sim core) and S3 (M1b combat rules) are complete.** S1 and S2 are on `main`. S3 was built on 2026-12-06 on branch `claude/affectionate-keller-wiyqgx` (not yet merged). The S3 director ran on Opus, not Fable as planned (the session's model was Opus). Next session: **S4 on Opus** (battle replay renderer).
+**S1 (M0), S2 (M1a sim core), S3 (M1b combat rules) and S4 (M1c battle replay) are complete.** S1-S3 are on `main`. S4 was built on 2026-12-06 on branch `claude/blissful-hopper-e6od5l` (not yet merged). Next session: **S5 on Opus** (hot-seat match loop, first playable). S6 (upgrade mechanics, Fable) can also start, as it only depends on S3.
+
+### What S4 added (battle replay)
+- **Modules:** `src/render/replay/` with `types.ts` (interfaces, time and coordinate rules), `timeline.ts` (`buildTimeline(events)`: keyframes and series from `SimEvent[]` only), `clock.ts` (t, play/pause, 1x/2x, restart, skip, seek), `player.ts` (`createReplayPlayer(parent, map, events, hudRoot)`: wires everything per frame), `effects.ts` (projectiles with arcs and trails, landing markers, bursts, damage/heal numbers, death puffs with spinning cap, XP stars, shield bubbles), `pose.ts`. `src/render/units.ts` gains `setPose` (fractional position, smooth heading, move and recoil animation, white hit-flash overlay, health and shield bars) and now places units at the centre of their 2x2 block (S1 follow-up done). `src/ui/replay-hud.ts` is the DOM HUD (controls, scrub bar, scoreboard, result banner). Details in `06-tech-architecture.md` "Battle replay".
+- **Rule that keeps it correct:** everything drawn is a pure function of the playback time t (effects keep no state between frames), so restart, skip, scrubbing and 2x speed cannot drift from the battle.
+- **Keys:** Space play/pause, S speed, Backspace restart, Enter skip; camera keys unchanged.
+- **Debug page:** Battle!/Stop button, or `?seed=N&battle=1`, plays `scriptedBattle(seed, { maxTicks: 1800 })`. `window.__replay` exposes the player for scripts.
+- **Tests:** `tests/replay-timeline.test.ts` (synthetic steps, re-timing, back-to-back steps, death mid-step, turning, discrete state at event ticks, real battles: arrival positions, hp, outcomes, continuity), `tests/replay-clock.test.ts`, helper tests for effects and HUD. `npm test` has 331 tests.
+- **Checks done by the director:** screenshots at 1366 x 768 and 1920 x 1080 from several replay views; scrubbing eight full battles every 5 ticks with no page errors; keyboard shortcuts (including Space while a HUD button has focus) and scrub-bar seeking.
+
+### Frame rate (S4 finish line)
+`npm run replay:fps [seeds]` plays whole battles at 2x with 24 units at 1366 x 768 and 1920 x 1080 and reports frame times and the CPU cost of the replay update. In the cloud container Chromium renders WebGL in software (SwiftShader), so the numbers are a floor: about 42-49 fps at 1366 x 768 and 27 fps at 1920 x 1080, **the same as an empty board without units** (48 and 26.6 fps), so the limit there is software fill rate, not the replay. The replay update itself costs about 0.2 ms per frame (95th percentile under 1 ms). **Still to do: Aidan to run `npm run dev` with `?seed=3&battle=1` on a real laptop with integrated graphics and confirm 60 fps** (or run `npm run replay:fps` locally).
+
+### Notes for S5 (match loop)
+- Play a battle with `createReplayPlayer(scene, map, simulate(input).events, hudRoot)`; call `update(dt, time, cameraYaw)` each frame and `dispose()` when leaving the phase. `clock.ended` says the result is decided; "watch again" is `clock.restart()`. The result banner text comes from `timeline.winner` and `endReason`; the results screen should read `SimResult.outcomes`.
+- The player creates its own unit layer for the battle; hide the setup layer while it runs (as `main.ts` does).
+- The HUD listens for Space, S, Backspace and Enter while visible; the setup UI should not bind those, or should dispose the replay HUD first.
+- Effects are tuned by eye on placeholder sizes: landing bursts scale with the splash radius, numbers rise 0.6 world units. Recheck with real sprites in S8. Pools drop effects silently when full (160 numbers, 64 shots, 32 markers); fine for 12 v 12, raise them if battles get bigger.
+- 180-degree turns always rotate the same way (no preference in the design).
 
 ### What S3 added (combat rules)
 - **Tick order:** the header of `src/sim/sim.ts` is the specification: EFFECTS, VISION, TARGETING, MOVEMENT (evade, heal, fall back, engaged, advance), FIRING, PROJECTILES (landing damage), DEATHS (kill credit, pending XP), XP banking, END CHECK. Decisions are listed in `02-gameplay.md` "Combat rules as built (S3)".
@@ -88,8 +106,8 @@ Whole numbers only in the sim; board 36 x 24 tiles with small tiles; hills 0..5,
 - `terrain.ts` has a diagnostic `lastGenerationRerolls()` with module state; harmless, but do not copy that pattern into sim state.
 
 ### Follow-ups for later sessions (not blockers)
-- **S4:** `units.ts` places a sprite at the centre of tile (x, y); with 2x2 footprints it should sit at the centre of the block, and moving units need interpolated (non-integer) positions. Extend `UnitSpec` or add a `setPosition`.
-- **S4/S9:** the replay preset distances and setup default distance were tuned by eye at 1366x768 and 1920x1080; recheck with real battles. In setup, the arc-edge side view crops the near units at the default zoom.
+- **S4 (done):** units sit at the centre of their 2x2 block and move with interpolated positions (`setPose`).
+- **S4/S9:** the replay preset distances and setup default distance were tuned by eye at 1366x768 and 1920x1080; rechecked in S4 with real battles: the default side view shows the whole board and every unit at both sizes, with the HUD bars clear of the board centre. In setup, the arc-edge side view crops the near units at the default zoom.
 - **S8:** height tint, team tint and river are first-pass values; the art pass should revisit them.
 
 ## Sessions

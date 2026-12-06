@@ -8,6 +8,10 @@ import { createUnitLayer } from './render/units';
 import type { UnitLayer, UnitSpec } from './render/units';
 import { REPLAY_VIEWS, createCameraController } from './render/camera';
 import { createDebugPanel } from './ui/debug';
+import { scriptedBattle } from './sim/scenario';
+import { simulate } from './sim/sim';
+import { createReplayPlayer } from './render/replay/player';
+import type { ReplayPlayer } from './render/replay/player';
 import type { CameraModeKind } from './ui/debug';
 
 const app = document.getElementById('app');
@@ -25,7 +29,8 @@ scene.background = new THREE.Color('#8fd3ff');
 const camera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerHeight, 0.1, 200);
 const controller = createCameraController(camera, renderer.domElement);
 
-const seedParam = Number(new URLSearchParams(location.search).get('seed') ?? '1');
+const params = new URLSearchParams(location.search);
+const seedParam = Number(params.get('seed') ?? '1');
 let seed = Number.isFinite(seedParam) ? Math.trunc(seedParam) : 1;
 let side: Side = 'A';
 let cameraMode: CameraModeKind = 'setup';
@@ -37,8 +42,33 @@ let units: UnitSpec[] = [];
 let nextId = 1;
 let note = '';
 let shownViewIndex = -1;
+let player: ReplayPlayer | null = null;
+
+/** Battle length for the debug battle: the real 90 s cap. */
+const DEBUG_BATTLE_TICKS = 1800;
+
+function stopBattle(): void {
+  if (!player) return;
+  player.dispose();
+  player = null;
+  layer.object.visible = true;
+}
+
+function startBattle(): void {
+  stopBattle();
+  const t0 = performance.now();
+  const result = simulate(scriptedBattle(seed, { maxTicks: DEBUG_BATTLE_TICKS }));
+  const ms = Math.round(performance.now() - t0);
+  layer.object.visible = false;
+  player = createReplayPlayer(scene, map, result.events, app!);
+  cameraMode = 'replay';
+  applyCamera();
+  note = `battle: ${result.winner === 'draw' ? 'draw' : result.winner + ' wins'} (${result.endReason}) at tick ${result.ticks}, sim ${ms} ms`;
+  (window as unknown as { __replay?: ReplayPlayer }).__replay = player;
+}
 
 function build(): void {
+  stopBattle();
   if (board) {
     scene.remove(board.object);
     board.dispose();
@@ -60,7 +90,7 @@ function build(): void {
 
 function refresh(): void {
   shownViewIndex = controller.getReplayViewIndex();
-  panel.setState({ seed, side, cameraMode, replayViewLabel: REPLAY_VIEWS[shownViewIndex]?.label });
+  panel.setState({ seed, side, cameraMode, replayViewLabel: REPLAY_VIEWS[shownViewIndex]?.label, battle: player !== null });
   panel.setStatus(`seed ${seed} | side ${side} | cam ${cameraMode} | units ${units.length}${note ? '\n' + note : ''}`);
 }
 
@@ -110,7 +140,7 @@ function spawn(kind: UnitKind, s: Side, pref?: { x: number; y: number }): boolea
 
 const panel = createDebugPanel(
   app,
-  { seed, side, cameraMode, replayViewLabel: REPLAY_VIEWS[controller.getReplayViewIndex()]?.label },
+  { seed, side, cameraMode, replayViewLabel: REPLAY_VIEWS[controller.getReplayViewIndex()]?.label, battle: false },
   {
     onSeed(s) {
       seed = s;
@@ -153,6 +183,13 @@ const panel = createDebugPanel(
       note = failed ? `${failed} unit(s) did not fit` : '';
       refresh();
     },
+    onBattle() {
+      if (player) {
+        stopBattle();
+        note = '';
+      } else startBattle();
+      refresh();
+    },
     onClearUnits() {
       layer.clear();
       units = [];
@@ -164,6 +201,7 @@ const panel = createDebugPanel(
 
 build();
 applyCamera();
+if (params.get('battle') === '1') startBattle();
 refresh();
 
 window.addEventListener('resize', () => {
@@ -180,6 +218,7 @@ function frame(now: number): void {
   controller.update(dt);
   if (cameraMode === 'replay' && controller.getReplayViewIndex() !== shownViewIndex) refresh();
   layer.update(now / 1000, controller.getYaw());
+  player?.update(dt, now / 1000, controller.getYaw());
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }

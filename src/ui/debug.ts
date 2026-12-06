@@ -9,6 +9,8 @@ export interface DebugState {
   readonly cameraMode: CameraModeKind;
   /** Label of the current replay camera preset (shown in Replay mode). */
   readonly replayViewLabel?: string;
+  /** A battle replay is playing (the Battle button becomes Stop). */
+  readonly battle: boolean;
 }
 export interface DebugCallbacks {
   onSeed(seed: number): void;
@@ -18,6 +20,8 @@ export interface DebugCallbacks {
   onSpawn(kind: UnitKind): void;
   onSpawnSquad(): void;
   onClearUnits(): void;
+  /** Start a scripted 12 v 12 battle replay on the current seed, or stop the one playing. */
+  onBattle(): void;
 }
 export interface DebugPanel {
   setStatus(text: string): void;
@@ -47,6 +51,7 @@ font:700 12px/1.2 ui-rounded,"Arial Rounded MT Bold","Nunito","Trebuchet MS",sys
 .dbg button.sideA.on{background:${ORANGE}}
 .dbg button.sideB.on{background:${TEAL}}
 .dbg button.mode.on{background:#7a6cff}
+.dbg button.battle{background:#ff5d73;color:#fff;text-shadow:0 1px 0 ${NAVY}}
 .dbg button.off{background:#e8e2cc;color:#6a6f8c}
 .dbg .status{margin:2px 0 0;font-size:11px;font-weight:600;white-space:pre-line;min-height:28px}
 `;
@@ -65,6 +70,7 @@ export function createDebugPanel(root: HTMLElement, initial: DebugState, callbac
     <div class="row" data-id="viewrow"><button data-id="viewprev" style="flex:0 0 34px">\u25C0</button><span data-id="viewlabel" style="text-align:center"></span><button data-id="viewnext" style="flex:0 0 34px">\u25B6</button></div>
     <div class="row"><select data-id="kind"></select><button data-id="spawn" style="flex:0 0 64px">Spawn</button></div>
     <div class="row"><button data-id="squad">Spawn squad</button><button data-id="clear">Clear units</button></div>
+    <div class="row"><button data-id="battle" class="battle">Battle!</button></div>
     <div class="status" data-id="status"></div>`;
   root.appendChild(style);
   root.appendChild(el);
@@ -109,6 +115,7 @@ export function createDebugPanel(root: HTMLElement, initial: DebugState, callbac
   on(q('spawn'), 'click', () => callbacks.onSpawn(kindSel.value as UnitKind));
   on(q('squad'), 'click', () => callbacks.onSpawnSquad());
   on(q('clear'), 'click', () => callbacks.onClearUnits());
+  on(q('battle'), 'click', () => callbacks.onBattle());
   // Keep pointer events on the panel from reaching the camera's canvas handlers.
   on(el, 'pointerdown', ((e: Event) => e.stopPropagation()) as EventListener);
   on(el, 'wheel', ((e: Event) => e.stopPropagation()) as EventListener);
@@ -121,6 +128,8 @@ export function createDebugPanel(root: HTMLElement, initial: DebugState, callbac
     toggle(q('replay'), s.cameraMode === 'replay');
     q('viewrow').style.display = s.cameraMode === 'replay' ? '' : 'none';
     q('viewlabel').textContent = s.replayViewLabel ?? '';
+    q('battle').textContent = s.battle ? 'Stop battle' : 'Battle!';
+    for (const id of ['spawn', 'squad', 'clear']) (q(id) as HTMLButtonElement).disabled = s.battle;
   };
   setState(initial);
   seedInput.value = String(initial.seed);

@@ -36,6 +36,7 @@ Cute, chunky, fully animated tanks and mechs: deliberately **not realistic**. Pr
 - **Unit card:** portrait, name, level pips, cost, three mini stat bars.
 - **Hand-over screen:** a full-screen cover between turns ("Pass to Player B", press a key or click to continue) so the next player cannot see the previous player's setup.
 - **Battle HUD:** health bars over units (team coloured), floating damage numbers, XP stars flying to the killer, play/pause, speed toggle (1x/2x), restart replay, skip button. **No fog of war is drawn in the replay**: both players see the whole board and every unit.
+- **Replay controls (as built in S4):** bottom bar with Restart (Backspace), Play/Pause (Space), Speed 1x/2x (S), Skip to result (Enter) and a scrub bar (click or drag to seek); top scoreboard with living units and an hp bar per side (circle for Orange, diamond for Teal); a result banner once the battle ends. Camera keys stay as above (Q/E, 1-6, R/F, +/-, Home). Landing markers are team-coloured rings of the splash radius whose inner disc fills as the shell nears landing.
 - **Layout:** designed for laptop screens (1366 x 768 up to 1920 x 1080) with mouse hover tooltips and keyboard shortcuts for common actions (Ready, rotate, stance cycle, undo placement).
 - **Results screen:** round summary, MVP unit, supply income, level-up fanfare.
 - Colour-blind support: team marker shapes (circle vs diamond) on unit bases in addition to colour.

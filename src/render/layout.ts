@@ -46,3 +46,31 @@ export function facingToYaw(facing: 0 | 1 | 2 | 3): number {
   // 0 = +y grid = +z world; 1 = +x; 2 = -z; 3 = -x.
   return [0, -Math.PI / 2, Math.PI, Math.PI / 2][facing]!;
 }
+
+/**
+ * Replay positions use "tile-centre coordinates" (floats): tile x's centre is x, so a 2x2 block
+ * with origin (x, y) has its centre at (x + 0.5, y + 0.5), and a sim millitile coordinate m maps
+ * to m / 1000 - 0.5. tileCenterX/Z accept these floats directly.
+ */
+export function milliToTile(milli: number): number {
+  return milli / 1000 - 0.5;
+}
+
+/** World y of the ground a 2x2 block with origin (x, y) stands on: its highest tile. */
+export function blockTopY(map: HeightMap, x: number, y: number): number {
+  let h = 0;
+  for (let dy = 0; dy < 2; dy++)
+    for (let dx = 0; dx < 2; dx++) {
+      const tx = Math.min(map.width - 1, Math.max(0, x + dx));
+      const ty = Math.min(map.height - 1, Math.max(0, y + dy));
+      h = Math.max(h, heightAt(map, tx, ty));
+    }
+  return h * STEP_HEIGHT;
+}
+
+/** World y of the ground at a fractional tile-centre position (nearest tile, clamped to the board). */
+export function groundYAt(map: HeightMap, cx: number, cy: number): number {
+  const tx = Math.min(map.width - 1, Math.max(0, Math.round(cx)));
+  const ty = Math.min(map.height - 1, Math.max(0, Math.round(cy)));
+  return heightAt(map, tx, ty) * STEP_HEIGHT;
+}

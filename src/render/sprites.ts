@@ -527,13 +527,20 @@ const DRAWERS: Record<UnitKind, Drawer> = {
   stompy: drawStompy,
 };
 
-function makeTexture(kind: UnitKind, side: Side, view: FrameView): THREE.Texture {
+function makeTexture(kind: UnitKind, side: Side, view: FrameView, flash = false): THREE.Texture {
   const canvas = document.createElement('canvas');
   canvas.width = SIZE;
   canvas.height = SIZE;
   const ctx = canvas.getContext('2d')!;
   ctx.clearRect(0, 0, SIZE, SIZE);
   DRAWERS[kind](ctx, view, TEAM[side]);
+  if (flash) {
+    // Keep only the silhouette (alpha), painted white.
+    ctx.globalCompositeOperation = 'source-in';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, SIZE, SIZE);
+    ctx.globalCompositeOperation = 'source-over';
+  }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
@@ -555,6 +562,29 @@ export function getUnitFrames(kind: UnitKind, side: Side): UnitFrames {
     cache.set(key, f);
   }
   return f;
+}
+
+const flashCache = new Map<string, UnitFrames>();
+
+/** White-silhouette versions of the same three frames (hit flash overlay); cached per (kind, side). */
+export function getFlashFrames(kind: UnitKind, side: Side): UnitFrames {
+  const key = `${kind}:${side}`;
+  let f = flashCache.get(key);
+  if (!f) {
+    f = {
+      front: makeTexture(kind, side, 'front', true),
+      back: makeTexture(kind, side, 'back', true),
+      side: makeTexture(kind, side, 'side', true),
+    };
+    flashCache.set(key, f);
+  }
+  return f;
+}
+
+/** Pure: width of a bar's fill for a 0..1 fraction (clamped, NaN counts as 0). */
+export function barFillWidth(frac: number, fullWidth: number): number {
+  if (!(frac > 0)) return 0;
+  return Math.min(1, frac) * fullWidth;
 }
 
 /** Canvas row of the feet, as a fraction up from the bottom of the texture (for anchoring). */

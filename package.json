@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "golden:update": "node scripts/update-golden.mjs",
     "test:browser": "node scripts/determinism-browser.mjs",
-    "battle:stats": "node scripts/battle-stats.mjs"
+    "battle:stats": "node scripts/battle-stats.mjs",
+    "replay:fps": "node scripts/replay-fps.mjs"
   },
   "dependencies": {
     "three": "^0.187.0"
