@@ -100,7 +100,30 @@ export interface WeaponKindDef {
   /** Ticks the unit must stand still before firing (artillery plants). */
   readonly plantTicks: number;
   readonly fireWhileMoving: FireWhileMoving;
+  /**
+   * Scatter of a lobbed or missile shot in millitiles: each shot's landing point is moved by
+   * a seeded offset in [-scatter, +scatter] on each axis. 0 for machine guns (never scattered).
+   */
+  readonly scatter: number;
 }
+
+/** Healing ability (Patch). The healer heals one ally every `interval` ticks. */
+export interface HealSpec {
+  /** HP restored per heal pulse. */
+  readonly amount: number;
+  /** Ticks between pulses. */
+  readonly interval: number;
+  /** Range in tiles (no line of sight needed). */
+  readonly range: number;
+}
+
+/**
+ * How a unit picks among visible enemies when no taunt applies:
+ *  - 'nearest': nearest (after `prefers`).
+ *  - 'clump':   the attackable enemy with the most enemy value (cost) inside the primary
+ *               weapon's splash radius around it (artillery).
+ */
+export type TargetingMode = 'nearest' | 'clump';
 
 /** One weapon mounted on a unit type. */
 export interface WeaponMount {
@@ -129,6 +152,16 @@ export interface UnitDef {
   readonly range: number;
   readonly primary: WeaponMount | null;
   readonly secondary: WeaponMount | null;
+  /** Kinds this unit prefers to target when any of them is visible (Zippy: artillery and bombers). */
+  readonly prefers: readonly UnitKind[];
+  readonly targeting: TargetingMode;
+  /** Enemies within this many tiles must target this unit (Bruno). 0 = no taunt. */
+  readonly tauntRange: number;
+  /** Shield pool at battle start (Shelly). 0 = no shield. */
+  readonly shield: number;
+  /** Allies within this many tiles of the shield carrier are covered by its bubble. */
+  readonly shieldRadius: number;
+  readonly heal: HealSpec | null;
 }
 
 /** Shared combat tuning (src/data/combat.ts). All whole numbers. */
@@ -143,16 +176,43 @@ export interface CombatTuning {
   readonly losBlockSteps: number;
   readonly repathWaitTicks: number;
   readonly maxHookDepth: number;
+  /** Ticks after a shell is fired before a unit reacts to its landing marker (Quick Reflexes halves it). */
+  readonly evadeDelayTicks: number;
+  /** An evading unit looks for a safe block at most this many tiles (Chebyshev) from where it stands. */
+  readonly evadeSearchRadius: number;
+  /** Aggressive units only evade below this share of max HP (or when the shell alone would kill them). */
+  readonly aggressiveEvadeHpBp: number;
+  /** Splash damage at the edge of the radius, in basis points of full damage (5000 = 50%). */
+  readonly splashEdgeBp: number;
+  /** Attack interval multiplier for 'slow' fire-while-moving weapons when fired mid-step. */
+  readonly slowFireBp: number;
+  /** Damage taken multiplier for shell, bomb and missile hits on a unit inside a live shield bubble. */
+  readonly shieldShellBp: number;
+  /** Defensive stance: stays within this many tiles (Euclidean, block origins) of its starting block. */
+  readonly leashTiles: number;
+  /** Kill XP = victim cost * xpPerCost. */
+  readonly xpPerCost: number;
+  /** Pending kill XP banks after the killer survives this many ticks. */
+  readonly xpBankTicks: number;
 }
 
 // ---- Stats and modifiers ---------------------------------------------------------------------
 
 /**
- * Stats that effects can modify. To add a stat (S3, S6): add the key here and to STAT_KEYS, and
+ * Stats that effects can modify. To add a stat (S6): add the key here and to STAT_KEYS, and
  * give it a base value in baseStats() (src/sim/effects.ts). Nothing else changes.
- *  - maxHp, armour, speed (millitiles/tick), range (tiles), sight (tiles, before height bonus)
+ *  - maxHp, armour, speed (millitiles/tick), range (tiles, primary weapon or heal),
+ *    sight (tiles, before height bonus)
  *  - damageBp: outgoing damage multiplier. damageTakenBp: incoming, all damage.
  *    splashTakenBp: incoming, splash hits only (multiplies with damageTakenBp).
+ * Primary weapon only (the secondary MG uses its mount and weapon-kind values as they are):
+ *  - salvo: projectiles per attack. flightBp: flight time multiplier. splash: splash radius in
+ *    millitiles. scatter: scatter in millitiles. plantTicks: ticks standing still before firing.
+ *    leadBp: share of the target's predicted movement the aim leads by (0 = none).
+ *    moveFireBp: attack interval multiplier when fired mid-step; 0 = cannot fire mid-step.
+ * Abilities:
+ *  - evadeDelay: ticks before reacting to a landing marker. tauntRange: tiles (0 = none).
+ *    shield: shield pool at battle start. heal: HP per heal pulse (0 = not a healer).
  */
 export type StatKey =
   | 'maxHp'
@@ -162,7 +222,18 @@ export type StatKey =
   | 'sight'
   | 'damageBp'
   | 'damageTakenBp'
-  | 'splashTakenBp';
+  | 'splashTakenBp'
+  | 'salvo'
+  | 'flightBp'
+  | 'splash'
+  | 'scatter'
+  | 'plantTicks'
+  | 'leadBp'
+  | 'moveFireBp'
+  | 'evadeDelay'
+  | 'tauntRange'
+  | 'shield'
+  | 'heal';
 
 export const STAT_KEYS: readonly StatKey[] = [
   'maxHp',
@@ -173,6 +244,17 @@ export const STAT_KEYS: readonly StatKey[] = [
   'damageBp',
   'damageTakenBp',
   'splashTakenBp',
+  'salvo',
+  'flightBp',
+  'splash',
+  'scatter',
+  'plantTicks',
+  'leadBp',
+  'moveFireBp',
+  'evadeDelay',
+  'tauntRange',
+  'shield',
+  'heal',
 ];
 
 export type UnitStats = Record<StatKey, number>;
@@ -284,11 +366,13 @@ export interface Projectile {
   source: string;
 }
 
-/** An attack about to be fired (S3 builds it). onFire hooks may edit, add or remove shots. */
+export type WeaponSlot = 'primary' | 'secondary';
+
+/** An attack about to be fired (built by planAttack, combat.ts). onFire hooks may edit, add or remove shots. */
 export interface ShotPlan {
   readonly shooterId: number;
   readonly targetId: number;
-  readonly slot: 'primary' | 'secondary';
+  readonly slot: WeaponSlot;
   shots: ProjectileSpec[];
 }
 
@@ -427,9 +511,30 @@ export interface UnitState {
   targetId: number;
   /** The unit does not plan a move before this tick. */
   repathAt: number;
+  /** Ticks stood still, counted in FIRING, capped at stats.plantTicks; 0 while mid-step. */
+  plant: number;
+  /** First tick the primary / secondary weapon (or the heal) may be used again. */
+  primaryReadyAt: number;
+  secondaryReadyAt: number;
+  /** Shield pool left (Shelly); the bubble is up while > 0. */
+  shield: number;
+  /** Allied unit this healer is healing or following; 0 if none (healers only). */
+  healTargetId: number;
+  /** Kills credited this battle. */
+  kills: number;
+  /** XP banked this battle. */
+  xp: number;
+  /** Kill XP not yet banked, oldest first. */
+  pendingXp: PendingXp[];
   /** Current stats: base values with all effect modifiers applied. */
   stats: UnitStats;
   effects: EffectInstance[];
+}
+
+export interface PendingXp {
+  xp: number;
+  /** Tick in whose XP phase it banks if the unit is still alive. */
+  bankAt: number;
 }
 
 export type EndReason = 'eliminated' | 'timeout';
@@ -527,6 +632,10 @@ export type SimEvent =
   | { type: 'heal'; tick: number; targetId: number; sourceId: number; amount: number; hp: number }
   | { type: 'effect'; tick: number; id: number; effectId: string; stacks: number; change: 'applied' | 'removed' }
   | { type: 'die'; tick: number; id: number; killerId: number }
+  /** A shield bubble absorbed part of a hit on targetId; `shield` is the pool left on carrier `id`. */
+  | { type: 'shield'; tick: number; id: number; targetId: number; absorbed: number; shield: number }
+  /** Kill XP became pending, banked, or was lost because the unit died first. */
+  | { type: 'xp'; tick: number; id: number; amount: number; change: 'pending' | 'banked' | 'lost' }
   | { type: 'end'; tick: number; winner: Winner; reason: EndReason };
 
 export interface SimResult {
@@ -538,4 +647,16 @@ export interface SimResult {
   readonly winner: Winner;
   readonly endReason: EndReason;
   readonly ticks: number;
+  /** Per unit, ascending id: what the match loop needs after the battle. */
+  readonly outcomes: UnitOutcome[];
+}
+
+export interface UnitOutcome {
+  readonly id: number;
+  readonly side: Side;
+  readonly alive: boolean;
+  readonly hp: number;
+  readonly kills: number;
+  /** XP banked this battle (pending XP of survivors banks when the battle ends). */
+  readonly xp: number;
 }

@@ -1,6 +1,6 @@
 // Stat computation and validation for the effect (hook) layer. Types: src/sim/types.ts.
 // The hooks themselves are called from src/sim/sim.ts.
-import { BP } from './fixed';
+import { BP, SUB } from './fixed';
 import {
   STAT_KEYS,
   type CombatTuning,
@@ -13,7 +13,10 @@ import {
 } from './types';
 
 /** Stats of a unit type with no effects. New StatKeys get their base value here. */
-export function baseStats(def: UnitDef, tuning: CombatTuning): UnitStats {
+export function baseStats(def: UnitDef, tuning: CombatTuning, weapons: SimRules['weapons']): UnitStats {
+  const primary = def.primary;
+  const wk = primary !== null ? weapons[primary.weapon] : null;
+  const fwm = wk !== null ? wk.fireWhileMoving : 'no';
   return {
     maxHp: def.maxHp,
     armour: def.armour,
@@ -23,7 +26,24 @@ export function baseStats(def: UnitDef, tuning: CombatTuning): UnitStats {
     damageBp: BP,
     damageTakenBp: BP,
     splashTakenBp: BP,
+    salvo: primary !== null ? primary.salvo : 0,
+    flightBp: BP,
+    splash: wk !== null ? wk.splashRadius * SUB : 0,
+    scatter: wk !== null ? wk.scatter : 0,
+    plantTicks: wk !== null ? wk.plantTicks : 0,
+    leadBp: 0,
+    moveFireBp: fwm === 'yes' ? BP : fwm === 'slow' ? tuning.slowFireBp : 0,
+    evadeDelay: tuning.evadeDelayTicks,
+    tauntRange: def.tauntRange,
+    shield: def.shield,
+    heal: def.heal !== null ? def.heal.amount : 0,
   };
+}
+
+function zeroStats(): UnitStats {
+  const z = {} as UnitStats;
+  for (const key of STAT_KEYS) z[key] = 0;
+  return z;
 }
 
 export function effectDef(rules: SimRules, id: string): EffectDef {
@@ -38,9 +58,9 @@ export function effectDef(rules: SimRules, id: string): EffectDef {
  *   (maxHp to >= 1). Percentages add up; they are never multiplied together.
  */
 export function computeStats(def: UnitDef, effects: readonly EffectInstance[], rules: SimRules): UnitStats {
-  const stats = baseStats(def, rules.tuning);
-  const bp: UnitStats = { maxHp: 0, armour: 0, speed: 0, range: 0, sight: 0, damageBp: 0, damageTakenBp: 0, splashTakenBp: 0 };
-  const flat: UnitStats = { maxHp: 0, armour: 0, speed: 0, range: 0, sight: 0, damageBp: 0, damageTakenBp: 0, splashTakenBp: 0 };
+  const stats = baseStats(def, rules.tuning, rules.weapons);
+  const bp = zeroStats();
+  const flat = zeroStats();
   for (const fx of effects) {
     const mods = effectDef(rules, fx.id).mods;
     if (mods === undefined) continue;

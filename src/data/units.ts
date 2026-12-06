@@ -2,6 +2,9 @@
 // Whole numbers only. Speed is in millitiles per tick: tiles per second * 50.
 import type { UnitDef, UnitKind, WeaponKind, WeaponKindDef, WeaponMount } from '../sim/types';
 
+/** No special abilities: the defaults most units use. */
+const PLAIN = { prefers: [], targeting: 'nearest', tauntRange: 0, shield: 0, shieldRadius: 0, heal: null } as const;
+
 export const WEAPONS: Readonly<Record<WeaponKind, WeaponKindDef>> = {
   mg: {
     kind: 'mg',
@@ -12,6 +15,7 @@ export const WEAPONS: Readonly<Record<WeaponKind, WeaponKindDef>> = {
     needsLos: true,
     plantTicks: 0,
     fireWhileMoving: 'yes',
+    scatter: 0,
   },
   missile: {
     kind: 'missile',
@@ -22,6 +26,7 @@ export const WEAPONS: Readonly<Record<WeaponKind, WeaponKindDef>> = {
     needsLos: true,
     plantTicks: 0,
     fireWhileMoving: 'no',
+    scatter: 300,
   },
   bomb: {
     kind: 'bomb',
@@ -32,6 +37,7 @@ export const WEAPONS: Readonly<Record<WeaponKind, WeaponKindDef>> = {
     needsLos: false,
     plantTicks: 0,
     fireWhileMoving: 'slow',
+    scatter: 400,
   },
   artillery: {
     kind: 'artillery',
@@ -42,6 +48,7 @@ export const WEAPONS: Readonly<Record<WeaponKind, WeaponKindDef>> = {
     needsLos: false,
     plantTicks: 10,
     fireWhileMoving: 'no',
+    scatter: 500,
   },
 };
 
@@ -50,6 +57,8 @@ export const SECONDARY_MG: WeaponMount = { weapon: 'mg', damage: 3, salvo: 1, in
 
 export const UNITS: Readonly<Record<UnitKind, UnitDef>> = {
   zippy: {
+    ...PLAIN,
+    prefers: ['boomer', 'sparky', 'stompy'],
     kind: 'zippy',
     cost: 1,
     maxHp: 25,
@@ -60,6 +69,7 @@ export const UNITS: Readonly<Record<UnitKind, UnitDef>> = {
     secondary: null,
   },
   pip: {
+    ...PLAIN,
     kind: 'pip',
     cost: 1,
     maxHp: 45,
@@ -70,6 +80,9 @@ export const UNITS: Readonly<Record<UnitKind, UnitDef>> = {
     secondary: null,
   },
   patch: {
+    ...PLAIN,
+    /** 4 HP/s. */
+    heal: { amount: 2, interval: 10, range: 6 },
     kind: 'patch',
     cost: 2,
     maxHp: 60,
@@ -80,6 +93,9 @@ export const UNITS: Readonly<Record<UnitKind, UnitDef>> = {
     secondary: null,
   },
   shelly: {
+    ...PLAIN,
+    shield: 60,
+    shieldRadius: 4,
     kind: 'shelly',
     cost: 3,
     maxHp: 110,
@@ -90,6 +106,8 @@ export const UNITS: Readonly<Record<UnitKind, UnitDef>> = {
     secondary: null,
   },
   bruno: {
+    ...PLAIN,
+    tauntRange: 6,
     kind: 'bruno',
     cost: 3,
     maxHp: 150,
@@ -100,6 +118,7 @@ export const UNITS: Readonly<Record<UnitKind, UnitDef>> = {
     secondary: SECONDARY_MG,
   },
   sparky: {
+    ...PLAIN,
     kind: 'sparky',
     cost: 3,
     maxHp: 70,
@@ -110,6 +129,8 @@ export const UNITS: Readonly<Record<UnitKind, UnitDef>> = {
     secondary: SECONDARY_MG,
   },
   boomer: {
+    ...PLAIN,
+    targeting: 'clump',
     kind: 'boomer',
     cost: 3,
     maxHp: 45,
@@ -120,6 +141,8 @@ export const UNITS: Readonly<Record<UnitKind, UnitDef>> = {
     secondary: SECONDARY_MG,
   },
   stompy: {
+    ...PLAIN,
+    targeting: 'clump',
     kind: 'stompy',
     cost: 5,
     maxHp: 260,

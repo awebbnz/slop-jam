@@ -233,3 +233,138 @@ export function findPath(req: PathRequest): PathResult {
   }
   return { found: false, steps: best === startIdx ? [] : buildSteps(best) };
 }
+
+// ---- Escape search (evade rule) ----------------------------------------------------------------
+
+export interface EscapeRequest {
+  readonly map: HeightMap;
+  readonly occ: Int16Array;
+  readonly selfId: number;
+  readonly fromX: number;
+  readonly fromY: number;
+  /** Only nodes with chebyshev(node, from) <= maxRadius are explored. */
+  readonly maxRadius: number;
+  /** Only nodes whose path cost g <= maxCost (millitiles) are explored or returned. */
+  readonly maxCost: number;
+  readonly slopeCostBp: number;
+  /** A node the unit would be safe at. The start node is never a goal. */
+  isSafe(x: number, y: number): boolean;
+}
+
+/**
+ * Cheapest way out of a blast (Dijkstra). Moves, step costs and blocking exactly as findPath
+ * (canStep, stepCost). ORDER: the open set is a binary heap ordered by (g, then node index
+ * y * width + x), ascending; neighbours expanded in the order N, NE, E, SE, S, SW, W, NW; a node
+ * is closed when popped; a neighbour is updated only when the new g is strictly lower; a
+ * neighbour with chebyshev distance to the start > maxRadius, or with new g > maxCost, is
+ * skipped. The first popped node (other than the start) for which isSafe is true is the
+ * answer: returns its steps (as PathStep[], like findPath), or null if no such node is found.
+ */
+export function findEscape(req: EscapeRequest): PathStep[] | null {
+  const { map, occ, selfId, fromX, fromY, maxRadius, maxCost, slopeCostBp } = req;
+  const w = map.width;
+  const n = w * map.height;
+  const INF = 0x7fffffff;
+  const startIdx = fromY * w + fromX;
+
+  const g = new Int32Array(n).fill(INF);
+  const parent = new Int32Array(n).fill(-1);
+  const closed = new Uint8Array(n);
+
+  // Binary min-heap of (g, node).
+  let cap = 64;
+  let heapG = new Int32Array(cap);
+  let heapN = new Int32Array(cap);
+  let size = 0;
+  const less = (g1: number, n1: number, g2: number, n2: number): boolean => (g1 !== g2 ? g1 < g2 : n1 < n2);
+  const push = (gv: number, node: number): void => {
+    if (size === cap) {
+      cap *= 2;
+      const ng = new Int32Array(cap);
+      const nn = new Int32Array(cap);
+      ng.set(heapG);
+      nn.set(heapN);
+      heapG = ng;
+      heapN = nn;
+    }
+    let i = size++;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (!less(gv, node, heapG[p]!, heapN[p]!)) break;
+      heapG[i] = heapG[p]!;
+      heapN[i] = heapN[p]!;
+      i = p;
+    }
+    heapG[i] = gv;
+    heapN[i] = node;
+  };
+  const popNode = (): number => {
+    const top = heapN[0]!;
+    size--;
+    if (size > 0) {
+      const gv = heapG[size]!;
+      const node = heapN[size]!;
+      let i = 0;
+      for (;;) {
+        let c = 2 * i + 1;
+        if (c >= size) break;
+        if (c + 1 < size && less(heapG[c + 1]!, heapN[c + 1]!, heapG[c]!, heapN[c]!)) c++;
+        if (!less(heapG[c]!, heapN[c]!, gv, node)) break;
+        heapG[i] = heapG[c]!;
+        heapN[i] = heapN[c]!;
+        i = c;
+      }
+      heapG[i] = gv;
+      heapN[i] = node;
+    }
+    return top;
+  };
+
+  const buildSteps = (endIdx: number): PathStep[] => {
+    const rev: number[] = [];
+    for (let c = endIdx; c !== startIdx; c = parent[c]!) rev.push(c);
+    const steps: PathStep[] = [];
+    let px = fromX;
+    let py = fromY;
+    for (let k = rev.length - 1; k >= 0; k--) {
+      const idx = rev[k]!;
+      const x = idx % w;
+      const y = (idx - x) / w;
+      steps.push({ x, y, cost: stepCost(map, px, py, x, y, slopeCostBp) });
+      px = x;
+      py = y;
+    }
+    return steps;
+  };
+
+  g[startIdx] = 0;
+  push(0, startIdx);
+
+  while (size > 0) {
+    const cur = popNode();
+    if (closed[cur]) continue;
+    closed[cur] = 1;
+    const cx = cur % w;
+    const cy = (cur - cx) / w;
+    if (cur !== startIdx && req.isSafe(cx, cy)) return buildSteps(cur);
+    const gc = g[cur]!;
+    for (let d = 0; d < 8; d++) {
+      const nx = cx + DIR_X[d]!;
+      const ny = cy + DIR_Y[d]!;
+      const adx = nx > fromX ? nx - fromX : fromX - nx;
+      const ady = ny > fromY ? ny - fromY : fromY - ny;
+      if ((adx > ady ? adx : ady) > maxRadius) continue;
+      if (!canStep(map, occ, selfId, cx, cy, nx, ny)) continue;
+      const ni = ny * w + nx;
+      if (closed[ni]) continue;
+      const ng = gc + stepCost(map, cx, cy, nx, ny, slopeCostBp);
+      if (ng > maxCost) continue;
+      if (ng < g[ni]!) {
+        g[ni] = ng;
+        parent[ni] = cur;
+        push(ng, ni);
+      }
+    }
+  }
+  return null;
+}

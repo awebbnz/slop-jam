@@ -30,7 +30,25 @@ Ranked from hardest. "Why" is what makes it hard for an agent, not just how much
 
 ## Status and handoff
 
-**S1 (M0) and S2 (M1a sim core) are complete.** S1 is on `main`. S2 was built on 2026-12-06 on branch `claude/stoic-goldberg-7tetc3` (not yet merged). Next session: **S3 on Fable** (combat rules).
+**S1 (M0), S2 (M1a sim core) and S3 (M1b combat rules) are complete.** S1 and S2 are on `main`. S3 was built on 2026-12-06 on branch `claude/affectionate-keller-wiyqgx` (not yet merged). The S3 director ran on Opus, not Fable as planned (the session's model was Opus). Next session: **S4 on Opus** (battle replay renderer).
+
+### What S3 added (combat rules)
+- **Tick order:** the header of `src/sim/sim.ts` is the specification: EFFECTS, VISION, TARGETING, MOVEMENT (evade, heal, fall back, engaged, advance), FIRING, PROJECTILES (landing damage), DEATHS (kill credit, pending XP), XP banking, END CHECK. Decisions are listed in `02-gameplay.md` "Combat rules as built (S3)".
+- **New modules:** `src/sim/combat.ts` (unit centres, weapon slot, `canAttackFrom`, flight time, Lead offset, `planAttack` with seeded scatter, splash falloff, known landing markers, shield cover), `src/sim/targeting.ts` (taunt, preferences, artillery clump scoring, heal target), `findEscape` in `pathfind.ts` (bounded Dijkstra for evading).
+- **Types and data:** 11 new stat keys for S6 upgrades (salvo, flightBp, splash, scatter, plantTicks, leadBp, moveFireBp, evadeDelay, tauntRange, shield, heal); `UnitDef` gains prefers, targeting, tauntRange, shield, shieldRadius, heal; weapon kinds gain scatter; new tuning in `src/data/combat.ts`. `UnitState` gains plant, cooldowns, shield pool, heal target, kills, xp, pendingXp. New events `shield` and `xp`; `SimResult.outcomes` (alive, hp, kills, banked XP per unit) for the match loop.
+- **Tests:** unit tests for each helper module plus `tests/combat-rules.test.ts` (damage and armour, cooldowns, minimum range, plant, landing and splash, evade by stance, shield, heal, taunt, Defensive leash, XP, the worked checks, 20-seed full-length determinism). `npm test` has 304 tests (about 12 s). Golden hashes regenerated; `npm run test:browser` matches in Chromium (Firefox and WebKit still not installed).
+- **`npm run battle:stats [n]`** simulates n scripted 12 v 12 battles twice each, fails if any differ, and prints battle length and outcome statistics (100 seeds take about 35 s).
+
+### Results against the S3 finish line
+- Worked checks in `02-gameplay.md` hold: a lone Zippy loses to a lone Boomer and to a lone Stompy; four Zippies or three Pips beat a Boomer; Bruno and Shelly beat four Zippies.
+- Gap: **artillery loses to Bruno 1 v 1** because Bruno dodges every shell (see `07-open-questions.md`, combat model 3). Not tuned; needs a decision.
+- 12 v 12 over 100 seeds (1800 ticks) is deterministic (`npm run battle:stats`). Battle length: median about 30 s, 10% under 19 s, 10% time out at 90 s; about 40% fall in the 30-60 s target (see `07-open-questions.md`, combat model 4).
+
+### Notes for S4 (replay renderer)
+- Render from events only. `move` gives step timing (interpolate by `progressBp` and `arriveTick`); `fire` is also the landing marker (`toMilliX/Y`, `landTick`, `splashRadiusMilli`; draw markers for weapons other than `mg`); `land`, `damage` (with `splash`), `heal`, `shield` (absorbed, pool left), `die`, `xp`, `target`, `face`, `effect`, `end`.
+- Positions in `fire`/`land` are millitiles; a block's centre is `(x + 1) * 1000`.
+- Bruno fires three missiles in one tick; MG shots take 0-2 ticks.
+- A unit evading mid-hold emits ordinary `move` events.
 
 ### What S2 added (sim core)
 - **Conventions:** `src/sim/fixed.ts` (ticks, millitiles, basis points, `isqrt`, `divFloor`, `mulBp`). Speeds are millitiles per tick (tiles/s x 50).
@@ -41,7 +59,7 @@ Ranked from hardest. "Why" is what makes it hard for an agent, not just how much
 - **What units do so far:** target the nearest visible enemy, walk toward the nearest enemy, stop when the target is in range (and in line of sight for direct-fire weapons), face it. Nothing fires yet, so every battle ends as a draw on the tick cap.
 - **Determinism:** `npm test` locks 40 scripted 12 v 12 battles to golden hashes; `npm run test:browser` runs the same battles in Chromium against the Node hashes; `npm run golden:update` regenerates the lock after a deliberate rule change.
 
-### Notes for S3 (combat rules)
+### Notes for S3 (combat rules, done)
 - Add the FIRING phase and the landing damage at the two places marked `[S3]` in `sim.ts`; extend TARGETING and MOVEMENT in place (preferences, taunt, stance, evade, plant, leash). Keep the phase order and update the header comment when rules are added.
 - Build a `ShotPlan` per attack, call `runHooks(shooter, 'onFire', plan)`, then `spawnProjectile` for each shot. Resolve landing damage through `damage()` so the modify and on-damage hooks run. The pipeline, kill credit and end-of-tick deaths already exist.
 - New per-unit state (cooldowns, plant timer, pending XP, shield) goes on `UnitState` as integers; the hash picks it up automatically. New tunable stats (attack interval, flight time, splash radius, plant time, evade delay) are new `StatKey`s with a base value in `baseStats()`.
