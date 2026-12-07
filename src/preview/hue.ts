@@ -1,12 +1,14 @@
 // Team paint hue probe (visual v2, D11). For each theme and side: a lit team-paint box built through the
 // real unit paint path, lit by the theme's environment. Reads the rendered colour of the top face and the
 // sun-facing side face and reports the hue. Result: window.__hue = { valley: { A: { top, side }, B }, golden }.
+// ?quality=low probes the low tier instead (baked unlit paint, no tone mapping pass; see style.ts).
 import * as THREE from 'three';
 import { generateTerrain } from '../sim/terrain';
 import type { Side } from '../sim/types';
 import { THEMES, THEME_IDS } from '../data/themes';
 import { createEnvironment, sunDirection } from '../render/environment';
 import { bakeRig, chamferBox, paletteFor, rigKey } from '../render/models/kit';
+import { qualityParam, setActiveTheme, setQuality } from '../render/style';
 
 interface Sample {
   hue: number;
@@ -19,9 +21,11 @@ const map = generateTerrain(1);
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1);
 renderer.setSize(SIZE, SIZE);
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const low = qualityParam() === 'low';
+setQuality(low ? 'low' : 'high');
+renderer.toneMapping = low ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = !low;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const grid = document.createElement('div');
@@ -63,6 +67,7 @@ for (const id of THEME_IDS) {
   result[id] = {};
   for (const side of ['A', 'B'] as Side[]) {
     const scene = new THREE.Scene();
+    setActiveTheme(theme);
     const env = createEnvironment(map, theme);
     scene.add(env.object);
     scene.fog = env.fog;

@@ -18,7 +18,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Side } from '../../sim/types';
-import { outlineParam } from '../style';
+import { activeTheme, getQuality, outlineParam, outlinesEnabled } from '../style';
+import { bakeTurningGeometry } from '../bake';
 
 export type Slot = 'team' | 'teamDk' | 'metal' | 'dark' | 'light' | 'glow' | 'eye' | 'heal' | 'visor';
 /** Slots drawn unlit in the glow mesh. */
@@ -165,12 +166,24 @@ export interface Baked {
  * `emissive` = the theme's unitEmissive (self-light as a fraction of the paint).
  */
 export function bakeRig(key: string, palette: Palette, describe: (rig: Rig) => void, emissive = 0): Baked {
-  let tpl = templates.get(key);
+  // Low tier: the template's lit colours are pre-lit for the active theme, so the key includes both.
+  const low = getQuality() === 'low';
+  const theme = activeTheme();
+  const fullKey = low ? `${key}|low:${theme.id}:${emissive}` : key;
+  let tpl = templates.get(fullKey);
   if (!tpl) {
     tpl = bakeTemplate(palette, describe);
-    templates.set(key, tpl);
+    if (low) {
+      for (const g of tpl.groups) {
+        if (!g.lit) continue;
+        const baked = bakeTurningGeometry(g.lit, theme, emissive);
+        g.lit.dispose();
+        g.lit = baked;
+      }
+    }
+    templates.set(fullKey, tpl);
   }
-  return instantiate(tpl, emissive);
+  return instantiate(tpl, emissive, low);
 }
 
 /** Cache key helper: `${kind}:${side}:${wrecked ? 1 : 0}:${teamHex hex}`. */
@@ -266,6 +279,23 @@ function makeLitMaterial(emissive: number): { mat: THREE.MeshStandardMaterial } 
   };
   mat.customProgramCacheKey = (): string => 'kit-lit-selflight';
   return { mat };
+}
+
+/**
+ * Low tier (style.ts): unlit, colours pre-lit and tone mapped by bakeTurningGeometry, with a white
+ * hit flash uniform (0..1) mixed in. One shared program; per-instance clone for the flash.
+ */
+function makeBakedMaterial(): { mat: THREE.MeshBasicMaterial; flash: { value: number } } {
+  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+  const flash = { value: 0 };
+  mat.onBeforeCompile = (shader): void => {
+    shader.uniforms['uFlash'] = flash;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uFlash;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), uFlash);');
+  };
+  mat.customProgramCacheKey = (): string => 'kit-baked-flash';
+  return { mat, flash };
 }
 
 // ---- recording ----
@@ -480,8 +510,9 @@ function bakeTemplate(palette: Palette, describe: (rig: Rig) => void): Template 
   return { groups: rec.groups, muzzles: rec.muzzles, treadSpacing: TREAD_SPACING };
 }
 
-function instantiate(tpl: Template, emissive: number): Baked {
-  const { mat: litMat } = makeLitMaterial(emissive);
+function instantiate(tpl: Template, emissive: number, low: boolean): Baked {
+  const baked = low ? makeBakedMaterial() : null;
+  const litMat: THREE.MeshStandardMaterial | THREE.MeshBasicMaterial = baked ? baked.mat : makeLitMaterial(emissive).mat;
   const groups = new Map<string, THREE.Group>();
   const rest = new Map<string, { readonly position: THREE.Vector3; readonly rotation: THREE.Euler }>();
   for (const g of tpl.groups) {
@@ -494,12 +525,12 @@ function instantiate(tpl: Template, emissive: number): Baked {
     groups.set(g.name, obj);
     if (g.lit) {
       const m = new THREE.Mesh(g.lit, litMat);
-      m.castShadow = true;
-      m.receiveShadow = true;
+      m.castShadow = !low;
+      m.receiveShadow = !low;
       obj.add(m);
     }
     if (g.glow) obj.add(new THREE.Mesh(g.glow, glowMaterial()));
-    if (g.outline) {
+    if (g.outline && outlinesEnabled()) {
       const m = new THREE.Mesh(g.outline, outlineMaterial());
       m.castShadow = false;
       obj.add(m);
@@ -525,7 +556,8 @@ function instantiate(tpl: Template, emissive: number): Baked {
     rest,
     muzzles,
     setFlash(f: number): void {
-      litMat.emissive.setScalar(f * 0.9);
+      if (baked) baked.flash.value = Math.min(1, f * 0.9);
+      else (litMat as THREE.MeshStandardMaterial).emissive.setScalar(f * 0.9);
     },
     setMuzzles(r: number): void {
       const on = r > 0.05;

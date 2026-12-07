@@ -7,6 +7,8 @@ import { BOARD_FLOOR_Y, STEP_HEIGHT, TILE_SIZE, tileCenterX, tileCenterZ, tileTo
 import type { ThemeDef } from '../data/themes';
 import type { RenderStyle } from './style';
 import { ENV_GROUND_Y } from './environment';
+import { acesFilmic, bakeGeometryLighting, bakedColor, toneMapGeometryColors } from './bake';
+import { getQuality } from './style';
 
 export interface BoardView {
   /** Add this to the scene. Board centred on the origin, per layout.ts. */
@@ -240,9 +242,16 @@ function createBoardV2(map: HeightMap, theme: ThemeDef): BoardView {
     }
   }
 
-  const geometry = mesh.build();
+  const low = getQuality() === 'low'; // low tier: light baked into the vertex colours, unlit (bake.ts)
+  let geometry = mesh.build();
   geometry.computeVertexNormals(); // non-indexed: face normals, used by the shadow normal bias
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 });
+  if (low) {
+    geometry = bakeGeometryLighting(geometry, theme);
+    toneMapGeometryColors(geometry);
+  }
+  const material = low
+    ? new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })
+    : new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 });
   const boardMesh = new THREE.Mesh(geometry, material);
   boardMesh.castShadow = true;
   boardMesh.receiveShadow = true;
@@ -274,9 +283,13 @@ function createBoardV2(map: HeightMap, theme: ThemeDef): BoardView {
   const waterAttr = new THREE.Float32BufferAttribute(wpos, 3);
   waterGeometry.setAttribute('position', waterAttr);
   waterGeometry.computeVertexNormals();
-  const waterMaterial = new THREE.MeshStandardMaterial({
-    color: theme.water, transparent: true, opacity: 0.85, roughness: 0.15, flatShading: true,
-  });
+  const water = new THREE.Color(theme.water);
+  const waterMaterial = low
+    ? new THREE.MeshBasicMaterial({
+        color: new THREE.Color(...acesFilmic(...bakedColor(theme, water.r, water.g, water.b, 0, 1, 0))),
+        transparent: true, opacity: 0.85, toneMapped: false,
+      })
+    : new THREE.MeshStandardMaterial({ color: water, transparent: true, opacity: 0.85, roughness: 0.15, flatShading: true });
   const waterMesh = new THREE.Mesh(waterGeometry, waterMaterial);
   waterMesh.receiveShadow = true;
   waterMesh.renderOrder = 1;

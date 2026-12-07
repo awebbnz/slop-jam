@@ -93,15 +93,15 @@ async function enterSetup(page) {
 }
 
 // ---- a. hue probe -------------------------------------------------------------------------------
-async function hueCheck(browser, origin) {
-  console.log('\n== Team paint hue probe ==');
-  const { ctx, page } = await newPage(browser, 'hue', 1100, 1100);
-  await page.goto(`${origin}preview/hue.html`);
+async function hueCheck(browser, origin, quality) {
+  console.log(`\n== Team paint hue probe (quality ${quality}) ==`);
+  const { ctx, page } = await newPage(browser, `hue ${quality}`, 1100, 1100);
+  await page.goto(`${origin}preview/hue.html?quality=${quality}`);
   const ok = await until(page, () => !!window.__hue, null, 30000);
   if (!ok) {
     failed = true;
     console.log('FAIL: window.__hue never appeared (page error, see below)');
-    await shot(page, 'hue-probe.png').catch(() => {});
+    await shot(page, `hue-probe-${quality}.png`).catch(() => {});
     await ctx.close();
     return;
   }
@@ -124,7 +124,7 @@ async function hueCheck(browser, origin) {
       }
     }
   }
-  await shot(page, 'hue-probe.png');
+  await shot(page, `hue-probe-${quality}.png`);
   await ctx.close();
 }
 
@@ -135,7 +135,7 @@ async function appRun(browser, origin, theme, w, h) {
   console.log(`\n== ${tag} ==`);
   const { ctx, page } = await newPage(browser, tag, w, h);
   try {
-    await page.goto(`${origin}?style=v2&theme=${theme}`);
+    await page.goto(`${origin}?style=v2&quality=high&theme=${theme}`);
     await page.waitForSelector('form input');
     await until(page, () => !!window.__game, null);
     await page.evaluate(() => localStorage.removeItem('tiny-tanks-tactics.match'));
@@ -171,14 +171,14 @@ async function appRun(browser, origin, theme, w, h) {
 }
 
 // ---- c. debug battle ----------------------------------------------------------------------------
-async function debugBattle(browser, origin, theme, w, h) {
-  const tag = `battle ${theme} ${w}x${h}`;
+async function debugBattle(browser, origin, theme, w, h, quality = 'high') {
+  const tag = `battle ${theme} ${quality} ${w}x${h}`;
   const { ctx, page } = await newPage(browser, tag, w, h);
   try {
-    await page.goto(`${origin}?seed=3&battle=1&style=v2&theme=${theme}`);
+    await page.goto(`${origin}?seed=3&battle=1&style=v2&quality=${quality}&theme=${theme}`);
     await page.waitForFunction(() => !!window.__replay, null, { timeout: 30000 });
     await page.waitForTimeout(6000);
-    await shot(page, `battle-${theme}-${w}x${h}.png`);
+    await shot(page, `battle-${theme}-${quality}-${w}x${h}.png`);
     const calls = await page.evaluate(() => (window.__renderer ? window.__renderer.info.render.calls : null));
     console.log(`  ${tag}: renderer.info.render.calls = ${calls ?? 'n/a'}`);
   } catch (e) {
@@ -193,7 +193,7 @@ async function gallery(browser, origin, theme, outline, w, h) {
   const tag = `gallery ${theme}${outline ? ' ' + outline : ''} ${w}x${h}`;
   const { ctx, page } = await newPage(browser, tag, w, h);
   try {
-    const q = `style=v2&gallery=1&theme=${theme}${outline ? '&outline=' + outline : ''}`;
+    const q = `style=v2&quality=high&gallery=1&theme=${theme}${outline ? '&outline=' + outline : ''}`;
     await page.goto(`${origin}preview/units.html?${q}`);
     await page.waitForTimeout(3000);
     await shot(page, `gallery-${theme}${outline ? '-' + outline : ''}-${w}x${h}.png`);
@@ -213,10 +213,13 @@ try {
   const origin = server.resolvedUrls.local[0];
   browser = await chromium.launch();
 
-  await hueCheck(browser, origin);
+  await hueCheck(browser, origin, 'high');
+  await hueCheck(browser, origin, 'low');
   for (const theme of THEMES) for (const [w, h] of SIZES) await appRun(browser, origin, theme, w, h);
   console.log('\n== Debug battle (seed 3) ==');
   for (const theme of THEMES) for (const [w, h] of SIZES) await debugBattle(browser, origin, theme, w, h);
+  console.log('\n== Debug battle, low quality tier (seed 3) ==');
+  for (const theme of THEMES) for (const [w, h] of SIZES) await debugBattle(browser, origin, theme, w, h, 'low');
 
   console.log('\n== Model gallery ==');
   const galleryAvailable = await (async () => {

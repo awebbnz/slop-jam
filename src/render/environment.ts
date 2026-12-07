@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { HeightMap } from '../sim/types';
 import type { ThemeDef } from '../data/themes';
 import { TILE_SIZE } from './layout';
+import { getQuality } from './style';
 
 /** World y of the ground plane around the board (the board's tiles sit at y >= 0; its columns reach BOARD_FLOOR_Y). */
 export const ENV_GROUND_Y = -0.3;
@@ -334,7 +335,12 @@ export function createEnvironment(map: HeightMap, theme: ThemeDef): EnvironmentV
   const scenery = makeScenery(map, theme, rnd);
   const clouds = makeClouds(theme, rnd);
 
-  object.add(sky, hemi, sun, sun.target, ground, hills, ...scenery, clouds);
+  // Low tier (see style.ts): lights only. Sky dome, ground, hills, clouds and scenery are left out
+  // (measured on SwiftShader: even a quarter of the scenery costs about 5 fps); the caller sets a
+  // plain background colour. They stay built so update() needs no special case.
+  if (getQuality() === 'low') {
+    object.add(hemi, sun, sun.target);
+  } else object.add(sky, hemi, sun, sun.target, ground, hills, ...scenery, clouds);
 
   return {
     object,
@@ -350,6 +356,7 @@ export function createEnvironment(map: HeightMap, theme: ThemeDef): EnvironmentV
       sun.castShadow = on;
     },
     dispose(): void {
+      if (!sky.parent) object.add(sky, ground, hills, ...scenery, clouds); // low tier: free them too
       object.traverse((o) => {
         const mesh = o as THREE.Mesh;
         if (mesh.isMesh) {

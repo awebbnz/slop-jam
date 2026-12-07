@@ -58,6 +58,37 @@ export function qualityParam(): Quality | null {
 
 let theme: ThemeDef = THEMES.valley;
 let shadows = true;
+let quality: Quality = 'high';
+let outlines = true;
+
+/**
+ * Visual v2 quality tier, chosen once by stage.ts (setupRenderer) before anything is built:
+ * ?quality= override, else 'low' on a software WebGL renderer (SwiftShader, llvmpipe), else 'high'.
+ * high: lit materials, real shadows, sky dome, ground plane, hills, clouds.
+ * low:  static scenery (board, scenery) drawn unlit with lighting baked into vertex colours
+ *       (src/render/bake.ts), no shadow map (units keep blob shadows), plain background colour
+ *       instead of sky, ground plane, hills and clouds. Units stay lit.
+ */
+export function setQuality(q: Quality): void {
+  quality = q;
+}
+export function getQuality(): Quality {
+  return quality;
+}
+
+/** Unit model outlines on or off (kit.ts reads this when it instantiates a model). */
+export function setOutlinesEnabled(on: boolean): void {
+  outlines = on;
+}
+export function outlinesEnabled(): boolean {
+  return outlines;
+}
+
+/** Pure: the tier for a WebGL renderer string (UNMASKED_RENDERER_WEBGL) and an optional override. */
+export function chooseQuality(rendererName: string, override: Quality | null): Quality {
+  if (override) return override;
+  return /swiftshader|llvmpipe|softpipe|software/i.test(rendererName) ? 'low' : 'high';
+}
 
 /** The theme of the board currently shown (set when a board is built). */
 export function setActiveTheme(t: ThemeDef): void {

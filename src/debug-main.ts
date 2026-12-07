@@ -222,5 +222,6 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
 }
 // Script hooks (npm run replay:fps reads renderer.info.render.calls).
-(window as unknown as { __renderer?: THREE.WebGLRenderer }).__renderer = renderer;
+(window as unknown as { __renderer?: THREE.WebGLRenderer; __scene?: THREE.Scene }).__renderer = renderer;
+(window as unknown as { __scene?: THREE.Scene }).__scene = scene;
 requestAnimationFrame(frame);
