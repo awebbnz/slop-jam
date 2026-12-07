@@ -10,6 +10,7 @@ const { chromium, firefox, webkit } = createRequire(import.meta.url)('playwright
 const root = fileURLToPath(new URL('..', import.meta.url));
 const golden = JSON.parse(readFileSync(new URL('../tests/golden/sim-hashes.json', import.meta.url), 'utf8'));
 const seeds = Object.keys(golden.seeds).map(Number);
+const upgradeSeeds = Object.keys(golden.upgradeSeeds ?? {}).map(Number);
 
 let failed = false;
 let server;
@@ -29,7 +30,7 @@ try {
     try {
       const page = await browser.newPage();
       await page.goto(origin);
-      const got = await page.evaluate(async (list) => {
+      const got = await page.evaluate(async ([list, upList]) => {
         const sim = await import('/src/sim/sim.ts');
         const sc = await import('/src/sim/scenario.ts');
         const out = {};
@@ -37,14 +38,20 @@ try {
           const r = sim.simulate(sc.scriptedBattle(s));
           out[s] = { finalHash: r.finalHash, checkpoints: r.checkpoints.map((c) => c.hash) };
         }
-        return out;
-      }, seeds);
-      const bad = seeds.filter((s) => JSON.stringify(got[s]) !== JSON.stringify(golden.seeds[s]));
-      if (bad.length) {
+        const up = {};
+        for (const s of upList) {
+          const r = sim.simulate(sc.scriptedBattle(s, { upgrades: true }));
+          up[s] = { finalHash: r.finalHash, checkpoints: r.checkpoints.map((c) => c.hash) };
+        }
+        return { out, up };
+      }, [seeds, upgradeSeeds]);
+      const bad = seeds.filter((s) => JSON.stringify(got.out[s]) !== JSON.stringify(golden.seeds[s]));
+      const badUp = upgradeSeeds.filter((s) => JSON.stringify(got.up[s]) !== JSON.stringify(golden.upgradeSeeds[s]));
+      if (bad.length || badUp.length) {
         failed = true;
-        console.log(`${name}: MISMATCH seeds ${bad.join(',')}`);
+        console.log(`${name}: MISMATCH seeds ${bad.join(',')} upgrade seeds ${badUp.join(',')}`);
       } else {
-        console.log(`${name}: MATCH (${seeds.length} seeds)`);
+        console.log(`${name}: MATCH (${seeds.length} seeds, ${upgradeSeeds.length} with upgrades)`);
       }
     } catch (e) {
       failed = true;
