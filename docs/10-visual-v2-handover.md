@@ -46,7 +46,7 @@ Mock-up source (reference implementation of every model, the sky, lights and pro
 - Preview pages `src/preview/units.ts` and `src/preview/board.ts` are the place for visual checks.
 
 ## Sequencing with S8b
-S8b (72 x 48 board, camera, terrain mesh performance) is the next game session and edits `board.ts`, `layout.ts`, the camera and performance. To avoid collisions:
+S8b (72 x 48 board, camera, terrain mesh performance) **is merged to `main`**, so V1 and V2 can both start. The notes below are kept for context. S9 (two-device mode) runs next and touches the match state and save format: V4's optional `propsDestroyed` field must be coordinated with it (both devices derive it, it is never sent or hashed). Original sequencing:
 - **V2 (unit models) can run in parallel with S8b**: it only adds `src/render/models/`, changes the inside of `units.ts`, and adds a portrait renderer.
 - **V1 (environment) starts after S8b is merged**: it restyles `board.ts` and must use the 72 x 48 board and S8b's terrain mesh.
 - Never hard-code 36 or 24: read the map's width and height.

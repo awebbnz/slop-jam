@@ -234,7 +234,7 @@ Each session starts from `main` (cloud sessions clone the default branch), works
 | S8b | M5b Bigger board (72 x 48) and battle pacing (~90 s) | Opus | Sonnet, Haiku | S8 |
 | S9 (later) | M3 Two-device networked mode | **Fable** | Sonnet | S8b |
 
-Visual v2 (3D unit meshes, Valley and Golden Hour themes) runs as its own sessions V1-V4, render only: see `10-visual-v2-handover.md`. V2 (unit models) can run alongside S8b; V1 (environment) starts after S8b is merged; V4 (destructible landscape props) follows V1.
+Visual v2 (3D unit meshes, Valley and Golden Hour themes) runs as its own sessions V1-V4, render only: see `10-visual-v2-handover.md`. S8b is merged, so V1 (environment) and V2 (unit models) can start now; V4 (destructible landscape props) follows V1.
 
 S2 and S3 can be one Fable session if it stays manageable; they are split so each has a clear finish line and the session does not run out of context mid-design.
 
