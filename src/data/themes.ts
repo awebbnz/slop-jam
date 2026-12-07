@@ -84,7 +84,7 @@ export const THEMES: Readonly<Record<ThemeId, ThemeDef>> = {
     sky: { top: 0x40598f, horizon: 0xffbf7a, below: 0x9a6a48 },
     fog: { color: 0xf0b98c, near: 95, far: 185 },
     sun: { color: 0xffb066, intensity: 3.0, elevation: 18, azimuth: -40 },
-    hemi: { sky: 0xffe2c0, ground: 0x6a5040, intensity: 1.0 },
+    hemi: { sky: 0xffe2c0, ground: 0x6a5040, intensity: 1.3 },
     grass: 0x9cb35e,
     high: 0xc4bb66,
     sand: 0xe0bd85,
