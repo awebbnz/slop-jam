@@ -30,7 +30,7 @@ Ranked from hardest. "Why" is what makes it hard for an agent, not just how much
 
 ## Status and handoff
 
-**S1 to S6 are complete and on `main`. S7 (M4b progression loop and UI) is built on branch `claude/brave-babbage-sptgru`, awaiting Aidan's review.** Next after the merge: **S8 (polish and deploy, Opus)**.
+**S1 to S7 are complete and on `main`.** S7 (M4b progression loop and UI) was built and merged on 2026-12-07 (awebbnz/slop-jam#9). Next: **S8 (polish and deploy, Opus)**; everything it depends on is on `main`. The S7 design choices in `07-open-questions.md` ("Decided during S7") are still for Aidan to review.
 
 ### What S7 added (progression loop)
 - **Offers and buying:** a unit that levels up gets an offer of up to 3 upgrades (`drawOffer`, seeded by round, unit and level). The owner buys one in their own setup from an upgrade panel (select the unit); the purchase sits in `SetupDraft.purchases`, is paid when the battle starts (so the opponent cannot read it off the supply meter), can be undone until Ready, and does not count against the deployment cap. The offer stays until used or replaced by the next level-up. `buildBattleInput` gives the sim `wrecked` first, then the canonical upgrades. Decisions the design left open are in `07-open-questions.md` "Decided during S7" for Aidan to review.
