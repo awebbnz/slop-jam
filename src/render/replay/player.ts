@@ -1,6 +1,6 @@
 // Battle replay player: plays a SimResult's events with the unit layer, the effects layer and
 // the HUD. Render side only. Everything drawn is a function of the clock's time t, so restart,
-// skip, scrubbing and 2x speed never desynchronise the picture from the battle.
+// skip, scrubbing and 2x and 4x speed never desynchronise the picture from the battle.
 import type * as THREE from 'three';
 import type { HeightMap, SimEvent } from '../../sim/types';
 import { createUnitLayer } from '../units';
@@ -62,6 +62,8 @@ export function createReplayPlayer(
     layer.add({ id: u.id, kind: u.kind, side: u.side, x: u.x, y: u.y, facing: 0, wrecked: opts.wrecked?.has(u.id) ?? false });
   }
   let lastCueTick = -1;
+  const releaseEvent = events.find((e) => e.type === 'release');
+  const releaseTick = releaseEvent ? releaseEvent.tick : -1;
 
   const resultText =
     timeline.winner === 'draw'
@@ -124,6 +126,7 @@ export function createReplayPlayer(
       endTick: timeline.endTick,
       playing: clock.playing,
       speed: clock.speed,
+      releaseTick,
       aliveA,
       aliveB,
       hpA,
