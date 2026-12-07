@@ -174,11 +174,20 @@ export function bakeRig(key: string, palette: Palette, describe: (rig: Rig) => v
   if (!tpl) {
     tpl = bakeTemplate(palette, describe);
     if (low) {
+      // Lit and glow are both unlit vertex colours in the low tier: one mesh per group (fewer draw calls).
       for (const g of tpl.groups) {
-        if (!g.lit) continue;
-        const baked = bakeTurningGeometry(g.lit, theme, emissive);
-        g.lit.dispose();
-        g.lit = baked;
+        const parts: THREE.BufferGeometry[] = [];
+        if (g.lit) {
+          parts.push(positionAndColor(bakeTurningGeometry(g.lit, theme, emissive)));
+          g.lit.dispose();
+        }
+        if (g.glow) {
+          parts.push(positionAndColor(g.glow));
+          g.glow.dispose();
+        }
+        g.lit = parts.length === 0 ? null : parts.length === 1 ? parts[0]! : mergeGeometries(parts, false);
+        if (parts.length > 1) for (const q of parts) q.dispose();
+        g.glow = null;
       }
     }
     templates.set(fullKey, tpl);
@@ -479,6 +488,13 @@ function prepare(part: PartRec, matrix: THREE.Matrix4, color: THREE.Color | null
     }
     g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
   }
+  return g;
+}
+
+/** A non-indexed copy with only position and color (for merging the low tier's lit and glow meshes). */
+function positionAndColor(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = geo.index ? geo.toNonIndexed() : geo.clone();
+  for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'color') g.deleteAttribute(name);
   return g;
 }
 

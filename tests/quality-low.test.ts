@@ -84,7 +84,23 @@ describe('low tier paths', () => {
     expect(body).toBeDefined();
     expect((body!.material as THREE.Material).toneMapped).toBe(false);
     model.update(0.016, 1, { moving: false, recoil: 0, flash: 1, shieldFrac: 0 });
+    // Lit and glow merged into one mesh per group: no MeshBasic glow mesh with tone-mapping defaults left over,
+    // and fewer meshes than the high tier.
+    expect(meshes.every((m) => (m.material as THREE.Material).toneMapped === false)).toBe(true);
+    const vc = meshes.filter((m) => (m.material as THREE.MeshBasicMaterial).vertexColors);
+    expect(vc.length).toBeGreaterThan(0);
+    expect(vc.every((m) => (m.material as THREE.Material).customProgramCacheKey() === 'kit-baked-flash')).toBe(true);
+    const lowCount = meshes.length;
     model.dispose();
+    setQuality('high');
+    setOutlinesEnabled(true);
+    const high = buildPip('B', false, { teamHex: THEMES.golden.teamPaint.B, emissive: THEMES.golden.unitEmissive });
+    let highCount = 0;
+    high.object.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) highCount++;
+    });
+    expect(lowCount).toBeLessThan(highCount);
+    high.dispose();
   });
 
   it('high-tier models keep the lit material and outlines', () => {
