@@ -140,7 +140,7 @@ font:700 14px/1.25 ui-rounded,"Arial Rounded MT Bold","Nunito","Trebuchet MS",sy
 .nscr .card .btns{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:6px}
 .nscr .spin{width:36px;height:36px;border-radius:50%;border:5px solid rgba(29,35,66,.2);border-top-color:${NAVY};animation:nscrspin .9s linear infinite}
 @keyframes nscrspin{to{transform:rotate(360deg)}}
-.nscr-chip{position:absolute;top:48px;left:50%;transform:translateX(-50%);z-index:61;pointer-events:none;display:flex;align-items:center;gap:8px;
+.nscr-chip{position:absolute;top:78px;left:50%;transform:translateX(-50%);z-index:61;pointer-events:none;display:flex;align-items:center;gap:8px;
 background:${CREAM};border:3px solid ${NAVY};border-radius:999px;padding:3px 14px 3px 10px;color:${NAVY};white-space:nowrap;
 font:700 13px/1.25 ui-rounded,"Arial Rounded MT Bold","Nunito","Trebuchet MS",system-ui,sans-serif;box-shadow:0 2px 0 ${NAVY}}
 .nscr-chip .dot{width:12px;height:12px;border-radius:50%;border:2px solid ${NAVY};background:#3ecf6a}
@@ -260,8 +260,18 @@ export function createNetScreens(root: HTMLElement): NetScreens {
           b.textContent = label;
         }, 1500);
       };
+      // The clipboard API needs a secure page; fall back to the old copy command (the field is selected).
+      const legacy = (): void => {
+        try {
+          if (document.execCommand('copy')) done();
+        } catch {
+          /* the text stays selected for Ctrl+C */
+        }
+      };
       if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        navigator.clipboard.writeText(text).then(done, () => undefined);
+        navigator.clipboard.writeText(text).then(done, legacy);
+      } else {
+        legacy();
       }
     });
     return b;
@@ -306,6 +316,8 @@ export function createNetScreens(root: HTMLElement): NetScreens {
     let camBox: HTMLElement | null = null;
     let busy = false;
     let accepted = false;
+    /** Host: false until its offer exists (an answer cannot be used before that). */
+    let ready = !host;
 
     /** Try one pasted or scanned text. Resolves true when it was accepted. */
     let accept: (code: string) => Promise<boolean> = () => Promise.resolve(false);
@@ -330,7 +342,7 @@ export function createNetScreens(root: HTMLElement): NetScreens {
     };
 
     const tryText = async (text: string, fromScan: boolean): Promise<void> => {
-      if (busy || accepted || !alive()) return;
+      if (busy || accepted || !ready || !alive()) return;
       const code = normalizeCode(text);
       if (code === '') {
         if (!fromScan) setStatus('Paste the code first', true);
@@ -349,7 +361,7 @@ export function createNetScreens(root: HTMLElement): NetScreens {
         }
       } finally {
         busy = false;
-        if (goBtn && alive()) goBtn.disabled = false;
+        if (goBtn && alive()) goBtn.disabled = !ready;
       }
     };
 
@@ -462,6 +474,9 @@ export function createNetScreens(root: HTMLElement): NetScreens {
       cb.createOffer().then(
         (code) => {
           if (!alive()) return;
+          ready = true;
+          if (goBtn) goBtn.disabled = false;
+          if (scanBtn) scanBtn.disabled = false;
           setStatus('Ready: let the other device scan or paste this code');
           void fillCode(code);
         },
@@ -504,6 +519,10 @@ export function createNetScreens(root: HTMLElement): NetScreens {
       }
     }
     wireInputs();
+    if (!ready) {
+      if (goBtn) (goBtn as HTMLButtonElement).disabled = true;
+      if (scanBtn) (scanBtn as HTMLButtonElement).disabled = true;
+    }
 
     wiz.append(steps, status);
     const foot = el('div', 'foot');

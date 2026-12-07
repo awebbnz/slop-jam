@@ -171,7 +171,7 @@ try {
       const cs = getComputedStyle(c);
       return { top: c.getBoundingClientRect().top, pe: cs.pointerEvents, z: cs.zIndex };
     });
-    check(Math.round(chip.top) === 48 && chip.pe === 'none' && Number(chip.z) > 60, `${tag}: chip placement`, JSON.stringify(chip));
+    check(Math.round(chip.top) === 78 && chip.pe === 'none' && Number(chip.z) > 60, `${tag}: chip placement`, JSON.stringify(chip));
     await host.evaluate(() => { window.__net.screens.hide(); });
     check(await host.evaluate(() => !window.__net.screens.visible && document.querySelector('.nscr:not(.nscr-chip)') === null), `${tag}: hide removes the screen`);
     await host.evaluate(() => window.__net.screens.dispose());

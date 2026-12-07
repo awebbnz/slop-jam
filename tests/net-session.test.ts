@@ -8,7 +8,7 @@ import type { MatchAction } from '../src/game/match';
 import { draftUnits, emptyDraft, pickName, recruitAndPlace, repeatLastPlacements } from '../src/game/rules';
 import type { SetupContext } from '../src/game/rules';
 import type { MatchState, SetupDraft, UnitRecord } from '../src/game/types';
-import { commitHash, rulesFingerprint, sideOf, stateHash, PROTOCOL_VERSION } from '../src/net/protocol';
+import { commitHash, rulesFingerprint, sharedState, sideOf, stateHash, PROTOCOL_VERSION } from '../src/net/protocol';
 import type { NetErrorCode, NetMessage, Role } from '../src/net/protocol';
 import {
   advanceNetRound,
@@ -981,5 +981,44 @@ describe('message size', () => {
     console.log(`sync message at match end: ${size} bytes after ${rounds.length} rounds`);
     expect(size).toBeLessThan(200000);
     expect(sideOf('host')).toBe('A');
+  });
+});
+
+describe('render-only match fields (visual v2 propsDestroyed)', () => {
+  const withProps = (s: MatchState, ids: number[]): MatchState => ({ ...s, propsDestroyed: ids }) as unknown as MatchState;
+  const propsOf = (s: MatchState): unknown => (s as unknown as Record<string, unknown>).propsDestroyed;
+
+  it('stateHash ignores them and sharedState drops them', () => {
+    const base = connected().host.match!.base;
+    expect(stateHash(withProps(base, [3, 7]))).toBe(stateHash(base));
+    expect('propsDestroyed' in sharedState(withProps(base, [3, 7]))).toBe(false);
+    expect(sharedState(base)).toBe(base);
+  });
+
+  it('are never sent in a sync, and the guest keeps its own on reconnect', () => {
+    const p = connected();
+    p.host = { ...p.host, match: { ...p.host.match!, base: withProps(p.host.match!.base, [1, 2]) } };
+    p.guest = { ...p.guest, match: { ...p.guest.match!, base: withProps(p.guest.match!.base, [5]) } };
+    drop(p);
+    reconnect(p);
+    const syncs = p.log.filter((l) => l.msg.t === 'sync');
+    expect(syncs.length).toBeGreaterThan(0);
+    for (const l of syncs) expect(JSON.stringify(l.msg)).not.toContain('propsDestroyed');
+    expect(propsOf(p.guest.match!.base)).toEqual([5]);
+    expect(propsOf(p.host.match!.base)).toEqual([1, 2]);
+    expect(stateHash(p.guest.match!.base)).toBe(stateHash(p.host.match!.base));
+    expect(p.guest.error).toBeNull();
+  });
+
+  it('a received sync carrying the field is still accepted (unknown optional fields pass through)', () => {
+    const p = connected();
+    const m = p.host.match!;
+    drop(p);
+    p.guest = step(p, 'guest', { type: 'open' }).state;
+    const res = deliver(p, 'guest', { t: 'hello', v: PROTOCOL_VERSION, rules: rulesFingerprint(), name: 'Ann' });
+    expect(res.state.error).toBeNull();
+    const r = deliver(p, 'guest', wire({ t: 'sync', matchId: m.matchId, stage: m.stage, base: withProps(m.base, [9]) }));
+    expect(r.state.error).toBeNull();
+    expect(r.state.link).toBe('up');
   });
 });

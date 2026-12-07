@@ -107,7 +107,13 @@ export async function startQrScanner(parent: HTMLElement, onText: (text: string)
     // autoplay quirks: frames still arrive once the stream is attached
   }
 
-  const detector = typeof BarcodeDetector !== 'undefined' ? new BarcodeDetector({ formats: ['qr_code'] }) : null;
+  // Some browsers have BarcodeDetector without QR support (it throws or rejects): fall back to jsqr then.
+  let detector: BarcodeDetectorLike | null = null;
+  try {
+    detector = typeof BarcodeDetector !== 'undefined' ? new BarcodeDetector({ formats: ['qr_code'] }) : null;
+  } catch {
+    detector = null;
+  }
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
 
@@ -117,8 +123,12 @@ export async function startQrScanner(parent: HTMLElement, onText: (text: string)
     try {
       let text: string | null = null;
       if (detector) {
-        const found = await detector.detect(video);
-        text = found[0]?.rawValue ?? null;
+        try {
+          const found = await detector.detect(video);
+          text = found[0]?.rawValue ?? null;
+        } catch {
+          detector = null; // not supported here: use jsqr from the next frame on
+        }
       } else if (ctx) {
         const w = Math.min(640, video.videoWidth);
         const h = Math.max(1, Math.round((video.videoHeight * w) / video.videoWidth));

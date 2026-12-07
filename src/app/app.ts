@@ -842,6 +842,13 @@ export function startApp(root: HTMLElement): void {
         restored: restored?.session ?? null,
         onChange: netSync,
       });
+    } else {
+      // Pairing again on a page that kept its session: keep the setup being edited, and make
+      // netSync rebuild the local match from the session once the link is up again.
+      netRestoredDraft = match?.phase === 'setup' ? (match.drafts[net.side] ?? null) : null;
+      netKey = '';
+      netBase = null;
+      netLocked = false;
     }
     const session = net;
     match = null;
@@ -913,7 +920,18 @@ export function startApp(root: HTMLElement): void {
     const session = net;
     if (!session) return;
     const s = session.state();
-    const peerName = s.peerName && s.peerName.trim() !== '' ? s.peerName : 'the other player';
+    // The match holds both names cleaned (a blank nickname becomes the team name).
+    const peerName = s.match ? s.match.base.players[session.side === 'A' ? 'B' : 'A'].name : s.peerName && s.peerName.trim() !== '' ? s.peerName : 'the other player';
+    if (s.error || s.peerLeft) {
+      // The match is over: close the link now (after a moment, so an error message we just sent
+      // still goes out) and drop the snapshot; the notice stays until "Back to title".
+      if (netOverlay !== 'error' && netOverlay !== 'left') {
+        clearNetSnapshot();
+        window.setTimeout(() => {
+          if (net === session) session.dispose();
+        }, 1000);
+      }
+    }
     if (s.error) {
       netScreens.setChip(null);
       netCard('error', () =>

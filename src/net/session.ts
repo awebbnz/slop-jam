@@ -8,7 +8,7 @@ import { otherSide } from '../game/rules';
 import { HASH_INTERVAL } from '../sim/sim';
 import { generateTerrain } from '../sim/terrain';
 import type { HeightMap, Side } from '../sim/types';
-import { NONCE_LENGTH, PROTOCOL_VERSION, commitHash, rulesFingerprint, sideOf, stateHash } from './protocol';
+import { NONCE_LENGTH, PROTOCOL_VERSION, RENDER_ONLY_MATCH_FIELDS, commitHash, rulesFingerprint, sharedState, sideOf, stateHash } from './protocol';
 import type { NetErrorCode, NetMessage, ResultInfo, Role, Stage } from './protocol';
 import { parseDraft, parseMessage, validateDraft } from './validate';
 
@@ -220,6 +220,16 @@ function firstDesyncTick(a: ResultInfo, b: ResultInfo): number | null {
   return null;
 }
 
+/** An adopted state keeps this device's own render-only fields (they are never sent). */
+function keepRenderOnly(adopted: MatchState, mine: MatchState): MatchState {
+  const own = mine as unknown as Record<string, unknown>;
+  const keep = RENDER_ONLY_MATCH_FIELDS.filter((k) => k in own);
+  if (keep.length === 0) return adopted;
+  const out: Record<string, unknown> = { ...sharedState(adopted) };
+  for (const k of keep) out[k] = own[k];
+  return out as unknown as MatchState;
+}
+
 export function sessionStep(state: SessionState, input: SessionInput): StepResult {
   if (state.error !== null || state.left) return { state, send: [], refused: 'the session is over' };
   const me = sideOf(state.role);
@@ -309,7 +319,7 @@ export function sessionStep(state: SessionState, input: SessionInput): StepResul
           if (msg.rules !== rulesFingerprint()) return fail('rules', 'the two devices run different versions of the game');
           const seen: SessionState = { ...state, helloSeen: true, peerName: msg.name };
           if (state.role === 'guest') return done(seen);
-          if (m) return done({ ...seen, link: 'up' }, [{ t: 'sync', matchId: m.matchId, stage: m.stage, base: m.base }]);
+          if (m) return done({ ...seen, link: 'up' }, [{ t: 'sync', matchId: m.matchId, stage: m.stage, base: sharedState(m.base) }]);
           const start = state.pendingStart;
           if (!start) return fail('unexpected', 'the host has no match to start');
           const names = { A: state.name, B: msg.name };
@@ -336,7 +346,8 @@ export function sessionStep(state: SessionState, input: SessionInput): StepResul
             if (m && m.matchId === msg.matchId && m.stage === 'battle' && msg.stage === 'battle' && m.base.round === msg.base.round) {
               desync = stateHash(m.base) !== stateHash(msg.base) ? { round: m.base.round, tick: null, adopted: true } : m.desync;
             }
-            return done({ ...state, link: 'up', match: cleared(msg.matchId, msg.stage, msg.base, desync) });
+            const base = m && m.matchId === msg.matchId ? keepRenderOnly(msg.base, m.base) : msg.base;
+            return done({ ...state, link: 'up', match: cleared(msg.matchId, msg.stage, base, desync) });
           }
           const fallback =
             state.link === 'up' &&
@@ -348,7 +359,7 @@ export function sessionStep(state: SessionState, input: SessionInput): StepResul
             m.desync !== null &&
             !m.desync.adopted;
           if (!fallback || !m || !m.desync) return fail('bad-sync', 'a sync that was not asked for');
-          return done(withMatch(maybeAdvanceAdopted(m, msg.base)));
+          return done(withMatch(maybeAdvanceAdopted(m, keepRenderOnly(msg.base, m.base))));
         }
 
         case 'commit': {
@@ -388,7 +399,7 @@ export function sessionStep(state: SessionState, input: SessionInput): StepResul
           };
           if (theirs.stateHash === m.myResult.stateHash) return done(withMatch({ ...m, peerResult: theirs }));
           const desync: DesyncInfo = { round: m.base.round, tick: firstDesyncTick(m.myResult, theirs), adopted: false };
-          const send: NetMessage[] = state.role === 'host' ? [{ t: 'sync', matchId: m.matchId, stage: 'battle', base: m.base }] : [];
+          const send: NetMessage[] = state.role === 'host' ? [{ t: 'sync', matchId: m.matchId, stage: 'battle', base: sharedState(m.base) }] : [];
           return done(withMatch({ ...m, peerResult: theirs, desync }), send);
         }
         case 'next': {

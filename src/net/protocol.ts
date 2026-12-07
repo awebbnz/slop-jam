@@ -132,9 +132,23 @@ export function commitHash(draft: SetupDraft, nonce: string): string {
   return sha256Hex(canonicalJson({ draft, nonce }));
 }
 
-/** Hash of a whole MatchState (sha256Hex of its canonical JSON). */
+/**
+ * Optional MatchState fields that are render only (visual v2: `propsDestroyed`, the landscape
+ * props each device derives from its own battle events). They are never hashed and never sent.
+ */
+export const RENDER_ONLY_MATCH_FIELDS: readonly string[] = ['propsDestroyed'];
+
+/** The state both devices must agree on: the MatchState without its render-only fields. */
+export function sharedState(state: MatchState): MatchState {
+  if (!RENDER_ONLY_MATCH_FIELDS.some((k) => k in state)) return state;
+  const copy: Record<string, unknown> = { ...state };
+  for (const k of RENDER_ONLY_MATCH_FIELDS) delete copy[k];
+  return copy as unknown as MatchState;
+}
+
+/** Hash of the shared part of a MatchState (sha256Hex of the canonical JSON of sharedState). */
 export function stateHash(state: MatchState): string {
-  return sha256Hex(canonicalJson(state));
+  return sha256Hex(canonicalJson(sharedState(state)));
 }
 
 let fingerprint: string | null = null;

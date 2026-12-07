@@ -305,6 +305,7 @@ async function measureChip(page, sel, what, tag) {
   const o = overlaps(chip, other);
   info(`${tag}: chip vs ${what}`, `chip ${JSON.stringify(chip)}, ${what} ${JSON.stringify(other)}, overlap: ${o}`);
   check(chip !== null && other !== null, `${tag}: chip and ${what} both measurable`);
+  check(!o, `${tag}: chip clear of the ${what}`);
   return o;
 }
 
@@ -421,6 +422,8 @@ try {
   {
     const placedG = await placeUnits(guest, 1);
     check(placedG === 1, `4 reload mid-setup: guest placed a unit`, String(placedG));
+    const placedH = await placeUnits(host, 1);
+    check(placedH === 1, `4 reload mid-setup: host placed a unit`, String(placedH));
     await guest.waitForTimeout(300); // let the snapshot save
     await guest.reload();
     await repair(host, guest, tag, { shotsOn: true });
@@ -429,6 +432,15 @@ try {
     const [hs, gs] = await Promise.all([snap(host), snap(guest)]);
     check(ok && hh.same && hs.matchId === gs.matchId, `4 reload mid-setup: re-paired, setup round 1, equal hashes`, JSON.stringify([hs, gs]));
     check(gs.placed === 1, `4 reload mid-setup: the guest's placed unit survived the reload`, `placed ${gs.placed}`);
+    check(hs.placed === 1, `4 reload mid-setup: the host's placed unit survived "Pair again"`, `placed ${hs.placed}`);
+    if (!ok) {
+      // Diagnose, then recover by reloading the host too so that the remaining checks can run.
+      const hostNull = await host.evaluate(() => window.__game.getState() === null);
+      info('4 diagnosis', `host getState() is ${hostNull ? 'null (the host never rebuilt its local match after re-pairing: app.ts netSync skips the derive because netKey and netBase are unchanged while startNet set match = null)' : 'not null'}`);
+      await host.reload();
+      await repair(host, guest, tag);
+      info('4 recovered by reloading the host', String(await waitStage([host, guest], 'setup', 1)));
+    }
     const stage = await playRound(host, guest, '4 reload mid-setup: finish round 1', { first: 'guest', want: 3 });
     check(stage === 'setup', `4 reload mid-setup: round finished, round 2 setup`, String(stage));
   }

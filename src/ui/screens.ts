@@ -351,7 +351,7 @@ export function createScreens(root: HTMLElement, opts?: { portrait?: PortraitFn 
     const form = el('form', 'title-form');
     form.noValidate = true;
     const head = el('div');
-    head.append(el('h1', undefined, 'Tiny Tanks Tactics'), el('div', 'sub', 'Hot-seat tank tactics for two'));
+    head.append(el('h1', undefined, 'Tiny Tanks Tactics'), el('div', 'sub', 'Tank tactics for two: one laptop or two devices'));
     form.appendChild(head);
 
     const panel = el('div', 'panel');
