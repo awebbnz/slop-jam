@@ -7,8 +7,8 @@ import { UNITS } from '../data/units';
 import { generateTerrain } from '../sim/terrain';
 import { UNIT_KINDS } from '../sim/types';
 import type { HeightMap, Side, Stance, UnitKind } from '../sim/types';
-import { createBoard } from '../render/board';
-import type { BoardView } from '../render/board';
+import { createStage, setupRenderer } from '../render/stage';
+import type { Stage } from '../render/stage';
 import { SETUP_VIEW_SHIFT, SETUP_VIEW_SHIFT_X, createCameraController } from '../render/camera';
 import { createUnitLayer } from '../render/units';
 import type { UnitLayer } from '../render/units';
@@ -149,6 +149,7 @@ export function startApp(root: HTMLElement): void {
   root.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#8fd3ff');
+  setupRenderer(renderer, scene); // visual v2 (?style=v2): tone mapping, shadows, sky instead of the flat background
   const camera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerHeight, 0.1, 200);
   const controller = createCameraController(camera, renderer.domElement);
 
@@ -168,7 +169,7 @@ export function startApp(root: HTMLElement): void {
   let match: MatchState | null = null;
   let map: HeightMap | null = null;
   let mapSeed = -1;
-  let board: BoardView | null = null;
+  let stage: Stage | null = null;
   let setupLayer: UnitLayer | null = null;
   let placement: PlacementController | null = null;
   let replay: ReplayPlayer | null = null;
@@ -358,9 +359,9 @@ export function startApp(root: HTMLElement): void {
   function ensureBoard(seed: number): void {
     if (mapSeed === seed && map) return;
     disposeReplay();
-    if (board) {
-      scene.remove(board.object);
-      board.dispose();
+    if (stage) {
+      stage.dispose();
+      stage = null;
     }
     if (setupLayer) {
       scene.remove(setupLayer.object);
@@ -372,7 +373,7 @@ export function startApp(root: HTMLElement): void {
     }
     map = generateTerrain(seed);
     mapSeed = seed;
-    board = createBoard(map);
+    stage = createStage(scene, map, seed);
     setupLayer = createUnitLayer(map);
     placement = createPlacementController(map, camera, renderer.domElement, {
       onClick: onBoardClick,
@@ -386,7 +387,7 @@ export function startApp(root: HTMLElement): void {
         refreshSetup();
       },
     });
-    scene.add(board.object, setupLayer.object, placement.object);
+    scene.add(setupLayer.object, placement.object);
   }
 
   function disposeReplay(): void {
@@ -1058,6 +1059,7 @@ export function startApp(root: HTMLElement): void {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     controller.update(dt);
+    stage?.update(now / 1000, camera);
     setupLayer?.update(now / 1000, controller.getYaw());
     placement?.update(now / 1000);
     if (replay) {
