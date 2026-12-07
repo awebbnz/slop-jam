@@ -13,12 +13,12 @@ All numbers are **placeholders** for tuning.
 ## Economy: one pool of supply (resupply) points
 There is a single supply pool per player. It is the only currency and it is also your life: the match ends when you run out.
 
-- **Starting supply:** 30 (placeholder).
+- **Starting supply:** 36 (placeholder; 30 before the S8 tuning pass).
 - **Deployment cost (upkeep):** every unit you field in a round costs supply to deploy, every round. Cost = base tier cost (1-5) + level surcharge + XP surcharge (+1 more if the unit is Wrecked, the repair fee). Placeholder: +1 per level above 1, +1 per 100 banked XP. Veterans are powerful but expensive, which is the main brake on snowballing.
 - **Deployment cap:** there is a limit on how much supply can be spent on deployment each round (placeholder: 10 + 2 per round, same for both players). You cannot dump your whole pool into one round.
 - **Income, not zero-sum:** both players gain supply after every battle. The winner gains more than the loser (placeholder: winner +8, loser +5). Losing still pays, so a comeback is possible.
 - **Garage:** your roster persists between rounds and holds a **maximum of 20 units**. Unfielded units wait in the garage and cost nothing. **At most 12 units can be deployed at any time** (in a single round), subject also to the deployment cap. New units are recruited from the tray at their base cost the first time you field them. **The garage starts empty**: the first squad is all recruits. When the garage is full, discard a unit to make room (no refund).
-- **Battle damage:** the round loser also loses supply equal to the summed base cost of the winner's surviving units (draw: nobody). Supply never goes below 0. Without this, income would always cover a 1-cost recruit and nobody could run out.
+- **Battle damage:** the round loser also loses supply equal to 75% (rounded down; 100% before S8) of the summed base cost of the winner's surviving units (draw: nobody). Supply never goes below 0. Without this, income would always cover a 1-cost recruit and nobody could run out.
 - Deployment spending is paid when the battle starts (so the second player cannot read the first player's spend from the supply meter), and a manual Ready needs at least one unit on the board.
 - **Upgrades come from the same supply pool** (see `04-progression.md`). Placeholder: upgrades are paid for from supply but do not count against the per-round deployment cap. Like deployment, they are paid when the battle starts (S7).
 
@@ -59,7 +59,7 @@ Flight time is in ticks (20 ticks = 1 second). All numbers are placeholders.
 Every inbound artillery, bomb or missile shows a **landing marker** on the ground for its flight time. Markers are **visible to both players**, so battles are readable and dodges feel fair. **The replay draws no fog of war**: both players see the whole board, every unit and every marker. Vision still exists inside the simulation, where it decides what units can target. Vision is live, so if the unit providing it dies, the team loses that sight (and any targets it was providing), but already-fired shells and their markers are unaffected.
 
 ### Dodging (evade rule)
-- A unit that is not planting or mid-attack will step out of a blast area it is standing in if it can reach a safe tile before the shell lands (movement needed = distance to the nearest safe tile; reaction delay of 4 ticks). How eagerly it does this depends on its **stance** (below).
+- A unit that is not planting or mid-attack will step out of a blast area it is standing in if it can reach a safe tile before the shell lands (movement needed = distance to the nearest safe tile; reaction delay of 8 ticks; 4 before the S8 tuning pass). How eagerly it does this depends on its **stance** (below).
 - This makes **speed the defence**: Zippy can dodge nearly everything, Stompy can dodge nothing.
 - Units that are planted (artillery) or shielded do not evade.
 
@@ -98,18 +98,18 @@ Each deployed unit is given a stance before the round starts. Stances are part o
 - Terrain is part of the deterministic simulation inputs (the match seed only), so the same seed always builds the same height map.
 
 ## Unit roster (MVP, reviewed against the combat philosophy)
-Stats: HP, Damage per shot or salvo (DMG), attack interval in ticks (ATK), range in tiles (RNG), move speed in tiles/s (SPD). Ranges and speeds are on the fine 36 x 24 grid. Costs are base deployment costs (see Economy).
+Stats (HP raised 25% in the S8 tuning pass): HP, Damage per shot or salvo (DMG), attack interval in ticks (ATK), range in tiles (RNG), move speed in tiles/s (SPD). Ranges and speeds are on the fine 36 x 24 grid. Costs are base deployment costs (see Economy).
 
 | Unit | Class | Cost | Primary weapon | Secondary (close defence) | HP | DMG | ATK | RNG | SPD | Armour | Role and notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **Zippy** | Scout buggy | 1 | Twin MG | none | 25 | 3 | 4 | 4 | 6.4 | Light (0) | Fastest unit, dodges almost everything. Dives artillery and bombers. Dies to anything that catches it. |
-| **Pip** | Light tank | 1 | MG | none | 45 | 4 | 5 | 6 | 4.0 | Light (0) | Cheap skirmisher. Bonus damage when grouped with other Pips. |
-| **Patch** | Repair mech | 2 | none | none | 60 | - | - | 6 | 2.8 | Light (0) | Heals lowest-HP ally 4 HP/s. Good at keeping skirmishers alive. |
-| **Shelly** | Shield tank | 3 | MG | none | 110 | 3 | 5 | 6 | 1.8 | Heavy (2) | Shield bubble absorbs 60 damage for allies behind it, and shells landing inside are halved. Counters artillery clumps. |
-| **Bruno** | Heavy tank | 3 | Missile salvo, min range 2 | MG (weak) | 150 | 3 x 8 | 30 | 8 | 1.6 | Heavy (2) | Frontline tank. Taunts nearby enemies. Strong against skirmishers that get close. |
-| **Sparky** | Bomber mech | 3 | Bombs, min range 4 | MG (weak) | 70 | 30 | 40 | 10 | 2.4 | Medium (1) | Lobs bombs from medium range. Can fire while walking. Punishes clumps and stationary targets. |
-| **Boomer** | Mortar tank | 3 | Artillery, min range 6 | MG (weak) | 45 | 70 | 60 | 16 | 1.4 | Medium (1) | Long-range artillery. Plants to fire. A skirmisher inside min range can only be answered with the weak MG. |
-| **Stompy** | Walker mech | 5 | Heavy artillery, min range 6 | MG (weak) | 260 | 100 | 70 | 18 | 1.2 | Super-heavy (3) | Highest damage in the game but slowest and cannot dodge. Inside min range it only has the weak MG. |
+| **Zippy** | Scout buggy | 1 | Twin MG | none | 31 | 3 | 4 | 4 | 6.4 | Light (0) | Fastest unit, dodges almost everything. Dives artillery and bombers. Dies to anything that catches it. |
+| **Pip** | Light tank | 1 | MG | none | 56 | 4 | 5 | 6 | 4.0 | Light (0) | Cheap skirmisher. Bonus damage when grouped with other Pips. |
+| **Patch** | Repair mech | 2 | none | none | 75 | - | - | 6 | 2.8 | Light (0) | Heals lowest-HP ally 4 HP/s. Good at keeping skirmishers alive. |
+| **Shelly** | Shield tank | 3 | MG | none | 138 | 3 | 5 | 6 | 1.8 | Heavy (2) | Shield bubble absorbs 60 damage for allies behind it, and shells landing inside are halved. Counters artillery clumps. |
+| **Bruno** | Heavy tank | 3 | Missile salvo, min range 2 | MG (weak) | 188 | 3 x 8 | 30 | 8 | 1.6 | Heavy (2) | Frontline tank. Taunts nearby enemies. Strong against skirmishers that get close. |
+| **Sparky** | Bomber mech | 3 | Bombs, min range 4 | MG (weak) | 88 | 30 | 40 | 10 | 2.4 | Medium (1) | Lobs bombs from medium range. Can fire while walking. Punishes clumps and stationary targets. |
+| **Boomer** | Mortar tank | 3 | Artillery, min range 6 | MG (weak) | 56 | 70 | 60 | 16 | 1.4 | Medium (1) | Long-range artillery. Plants to fire. A skirmisher inside min range can only be answered with the weak MG. |
+| **Stompy** | Walker mech | 5 | Heavy artillery, min range 6 | MG (weak) | 325 | 100 | 70 | 18 | 1.2 | Super-heavy (3) | Highest damage in the game but slowest and cannot dodge. Inside min range it only has the weak MG. |
 
 Secondary (close-defence) MGs: 3 damage, ATK 6, range 4, usable only against targets inside the primary weapon's minimum range or when the primary is not usable. Nothing a lone 1-cost skirmisher does should kill a 3-5 cost unit.
 
@@ -117,9 +117,9 @@ Secondary (close-defence) MGs: 3 damage, ATK 6, range 4, usable only against tar
 Each hit has its damage reduced by the target's armour value, with a minimum of 1 damage, so **machine guns always do some damage**. Four armour values: **0** Light, **1** Medium, **2** Heavy, **3** Super-heavy (Stompy). Big shells barely notice it; machine guns, which hit for 3-4, do 1-2 per bullet against Heavy and 1 against Super-heavy. Splash damage falls off to 50% at the edge of the radius.
 
 Worked check (placeholder numbers, 20 ticks per second):
-- Zippy fires 5 shots per second at 3 damage. Against Boomer (armour 1) each shot does 2, so 10 DPS and Boomer (45 HP) dies in about 4.5 s.
-- Boomer's backup MG fires about 3.3 shots per second at 3 damage, 10 DPS against Zippy (armour 0), so Zippy (25 HP) dies in about 2.5 s. **A lone Zippy loses to a lone Boomer.**
-- Against Stompy (armour 3) each Zippy shot still does the minimum 1, so 5 DPS and Stompy (260 HP) would take about 52 s. A lone skirmisher cannot kill it.
+- Zippy fires 5 shots per second at 3 damage. Against Boomer (armour 1) each shot does 2, so 10 DPS and Boomer (56 HP) dies in about 5.6 s.
+- Boomer's backup MG fires about 3.3 shots per second at 3 damage, 10 DPS against Zippy (armour 0), so Zippy (31 HP) dies in about 3.1 s. **A lone Zippy loses to a lone Boomer.**
+- Against Stompy (armour 3) each Zippy shot still does the minimum 1, so 5 DPS and Stompy (325 HP) would take about 65 s. A lone skirmisher cannot kill it.
 - Three or four skirmishers together are a real threat to artillery, which is the intended counterplay, and they cost 3-4 supply against the artillery's 3-5.
 
 ## Combat rules
@@ -139,7 +139,7 @@ The exact order of resolution is the TICK ORDER comment at the top of `src/sim/s
 - **Aim:** a shell is aimed at the target's centre at the moment of firing, moved by the Lead offset (0 without the upgrade) and a seeded scatter of up to 0.5 tiles (artillery), 0.4 (bombs) or 0.3 (missiles) on each axis. Flight time grows linearly with distance from the minimum to the maximum in the weapons table.
 - **Weapon choice:** the primary weapon, unless the target is inside its minimum range; then the secondary MG (range 4). Bruno's salvo of 3 missiles is fired in one tick, each shot scattered separately. Each weapon has its own cooldown.
 - **Firing on the move:** machine guns yes; bombs yes at half rate (interval doubled); missiles and artillery no. Artillery must stand still for its plant time (10 ticks) first; any step resets it.
-- **Evade:** a unit reacts to a landing marker 4 ticks after it is fired, and steps toward the cheapest block outside every marked blast it can reach before the earliest landing (searching up to 4 tiles away). A unit with no such block carries on. It will also not step into a marked blast. Units that are planting or planted, inside a live shield bubble, or immobile do not evade. "Mid-attack" was dropped: no attack has a wind-up.
+- **Evade:** a unit reacts to a landing marker 8 ticks after it is fired (4 before S8, when a Balanced Bruno dodged every artillery shell), and steps toward the cheapest block outside every marked blast it can reach before the earliest landing (searching up to 4 tiles away). A unit with no such block carries on. It will also not step into a marked blast. Units that are planting or planted, inside a live shield bubble, or immobile do not evade. "Mid-attack" was dropped: no attack has a wind-up.
 - **Stances:** Aggressive evades only below 50% HP or when one shell alone would kill it. Balanced and Defensive evade the same way. Defensive stays within 4 tiles of its start (it can leave only to evade, then walks back) and steps away from an enemy inside its minimum range. "Prefer cover and low ground" is not implemented yet.
 - **Targeting:** Bruno's taunt (6 tiles, Bruno must be visible) overrides everything; then Zippy's preference for Boomer, Sparky and Stompy; then artillery (Boomer, Stompy) picks the attackable enemy with the most enemy cost within its splash radius; otherwise the nearest visible enemy. Targets are re-chosen every tick.
 - **Shelly's bubble:** covers allies (and Shelly) within 4 tiles. Shell, bomb and missile hits on a covered unit are halved, then the bubble absorbs damage until its 60-point pool is used up; it does not regenerate. The lowest-id Shelly in range covers a unit when bubbles overlap.
@@ -149,7 +149,7 @@ The exact order of resolution is the TICK ORDER comment at the top of `src/sim/s
 ### Upgrade rules as built (S6)
 Upgrades are effects on a unit in the battle input: stat changes, plus hooks for the ones that add a mechanic. The table with every number is `src/data/upgrades.ts`; the hook code is `src/sim/upgrades/`. Decisions taken while building them (all placeholders):
 - **Percentages add up.** +15% damage, Hot Rounds +25% and Wrecked +10% make +50%, never multiplied.
-- **Common:** +20% HP, +15% damage (not offered to Patch), +0.6 tiles/s, +2 range (and +2 sight, so the unit can see what it can reach; heal range for Patch), 10% less damage taken, Quick Reflexes (reaction delay 4 to 2 ticks), Tough Plating (15% less splash damage).
+- **Common:** +20% HP, +15% damage, machine-gun bullets +1 damage instead (Bigger Guns, S8; not offered to Patch), +0.6 tiles/s, +2 range (and +2 sight, so the unit can see what it can reach; heal range for Patch), 10% less damage taken, Quick Reflexes (reaction delay halved, 8 to 4 ticks), Tough Plating (15% less splash damage).
 - **Lead** is one upgrade with three ranks (25 / 50 / 75%).
 - **Spotter:** +2 range whenever the shooter stands above its target, on top of the normal high-ground bonus and its cap.
 - **Wide Blast / Big Bang:** +1 tile of splash radius (2 to 3).
