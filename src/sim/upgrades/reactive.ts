@@ -10,7 +10,11 @@
 //  - Units are visited in ctx.state.units order (ascending id).
 //  - An ability that triggers emits { type: 'proc', tick: ctx.state.tick, id: self.id,
 //    effectId: params.id, radiusMilli } BEFORE its effects on other units.
-import type { EffectHooks, WeaponKind } from '../types';
+import { inBlast, unitCenter } from '../combat';
+import { BP, chebyshev, divFloor } from '../fixed';
+import type { EffectHooks, UnitState, WeaponKind } from '../types';
+
+const isActive = (u: UnitState): boolean => u.alive && u.hp > 0;
 
 export interface WeaponDamageParams {
   readonly weapon: WeaponKind;
@@ -23,8 +27,11 @@ export interface WeaponDamageParams {
  * modifyDamageDealt(ctx, self, fx, hit): if hit.weapon === weapon, hit.dealtBp += addBp * fx.stacks.
  */
 export function weaponDamage(params: WeaponDamageParams): EffectHooks {
-  void params;
-  return {};
+  return {
+    modifyDamageDealt(_ctx, _self, fx, hit) {
+      if (hit.weapon === params.weapon) hit.dealtBp += params.addBp * fx.stacks;
+    },
+  };
 }
 
 export interface ArmourPiercingParams {
@@ -37,8 +44,11 @@ export interface ArmourPiercingParams {
  * (armour 3 -> 2, 2 -> 1, 1 -> 1, 0 -> 0).
  */
 export function armourPiercing(params: ArmourPiercingParams): EffectHooks {
-  void params;
-  return {};
+  return {
+    modifyDamageDealt(_ctx, _self, _fx, hit) {
+      if (hit.weapon === params.weapon) hit.armour -= divFloor(hit.armour, 2);
+    },
+  };
 }
 
 export interface SquadSpiritParams {
@@ -56,8 +66,17 @@ export interface SquadSpiritParams {
  * capped at maxAllies; hit.dealtBp += perAllyBp * n. The allies do not need the upgrade.
  */
 export function squadSpirit(params: SquadSpiritParams): EffectHooks {
-  void params;
-  return {};
+  return {
+    modifyDamageDealt(ctx, self, _fx, hit) {
+      let n = 0;
+      for (const a of ctx.state.units) {
+        if (!isActive(a) || a.side !== self.side || a.kind !== self.kind || a.id === self.id) continue;
+        if (chebyshev(self.x, self.y, a.x, a.y) <= params.radius) n++;
+      }
+      if (n > params.maxAllies) n = params.maxAllies;
+      hit.dealtBp += params.perAllyBp * n;
+    },
+  };
 }
 
 export interface StickyBombParams {
@@ -74,8 +93,13 @@ export interface StickyBombParams {
  * re-explosion slows too.)
  */
 export function stickyBomb(params: StickyBombParams): EffectHooks {
-  void params;
-  return {};
+  return {
+    onDamageDealt(ctx, _self, _fx, hit) {
+      if (hit.weapon === params.weapon && hit.final > 0) {
+        ctx.applyEffect(hit.targetId, params.statusId, 1, params.durationTicks);
+      }
+    },
+  };
 }
 
 export interface ReactiveArmourParams {
@@ -96,8 +120,20 @@ export interface ReactiveArmourParams {
  * A hit that kills the carrier outright does not trigger it.
  */
 export function reactiveArmour(params: ReactiveArmourParams): EffectHooks {
-  void params;
-  return {};
+  return {
+    onDamageTaken(ctx, self, fx) {
+      if (fx.counter !== 0 || self.hp <= 0 || self.hp * BP >= self.stats.maxHp * params.hpBp) return;
+      fx.counter = 1;
+      ctx.emit({ type: 'proc', tick: ctx.state.tick, id: self.id, effectId: params.id, radiusMilli: params.radiusMilli });
+      const c = unitCenter(self);
+      for (const e of ctx.state.units) {
+        if (!isActive(e) || e.side === self.side) continue;
+        const ec = unitCenter(e);
+        if (!inBlast(c.x, c.y, params.radiusMilli, ec.x, ec.y)) continue;
+        ctx.damage({ sourceId: self.id, targetId: e.id, amount: params.damage, weapon: 'effect', splash: true });
+      }
+    },
+  };
 }
 
 export interface EarthquakeParams {
@@ -115,8 +151,18 @@ export interface EarthquakeParams {
  *   ctx.applyEffect(e.id, statusId, 1, durationTicks)
  */
 export function earthquake(params: EarthquakeParams): EffectHooks {
-  void params;
-  return {};
+  return {
+    onPeriodic(ctx, self) {
+      ctx.emit({ type: 'proc', tick: ctx.state.tick, id: self.id, effectId: params.id, radiusMilli: params.radiusMilli });
+      const c = unitCenter(self);
+      for (const e of ctx.state.units) {
+        if (!isActive(e) || e.side === self.side) continue;
+        const ec = unitCenter(e);
+        if (!inBlast(c.x, c.y, params.radiusMilli, ec.x, ec.y)) continue;
+        ctx.applyEffect(e.id, params.statusId, 1, params.durationTicks);
+      }
+    },
+  };
 }
 
 export interface AfterimageParams {
@@ -133,6 +179,15 @@ export interface AfterimageParams {
  * One hit per battle: the other missiles of a salvo, or the other parts of a cluster, still hit.
  */
 export function afterimage(params: AfterimageParams): EffectHooks {
-  void params;
-  return {};
+  return {
+    modifyDamageTaken(ctx, self, fx, hit) {
+      if (fx.counter !== 0 || hit.cancelled || hit.projectileId === 0) return;
+      if (hit.weapon === 'mg' || hit.weapon === 'effect') return;
+      const p = ctx.state.projectiles.find((q) => q.id === hit.projectileId);
+      if (p === undefined || p.targetId !== self.id) return;
+      fx.counter = 1;
+      hit.cancelled = true;
+      ctx.emit({ type: 'proc', tick: ctx.state.tick, id: self.id, effectId: params.id, radiusMilli: 0 });
+    },
+  };
 }
