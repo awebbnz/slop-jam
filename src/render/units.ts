@@ -13,6 +13,8 @@ export interface UnitSpec {
   readonly x: number;
   readonly y: number;
   readonly facing: Facing;
+  /** Fallen last battle and back as Wrecked: dented, smoking sprite and an angry-face icon (S8). */
+  readonly wrecked?: boolean;
 }
 
 export interface UnitPose {
@@ -60,6 +62,105 @@ const BAR_H = 0.09;
 const BAR_PAD = 0.04;
 const SHIELD_H = 0.045;
 const BAR_ORDER = 100;
+const PIP_SIZE = 0.15;
+const ICON_SIZE = 0.24;
+const SMOKE_COUNT = 3;
+const SMOKE_PERIOD = 2.6; // seconds per puff cycle
+
+/**
+ * Pure: state of smoke puff `index` (0..2) at `timeSeconds` for a unit with the given phase.
+ * rise: world units above the top of the sprite; scale: puff size in world units;
+ * opacity 0..1 (fades in fast, out slowly); drift: sideways screen-space offset in world units.
+ */
+export function smokePuff(
+  timeSeconds: number,
+  index: number,
+  phase: number,
+): { rise: number; scale: number; opacity: number; drift: number } {
+  const raw = (timeSeconds + phase) / SMOKE_PERIOD + index / SMOKE_COUNT;
+  const t = raw - Math.floor(raw); // 0..1 loop
+  return {
+    rise: t * 0.5,
+    scale: 0.12 + 0.24 * t,
+    opacity: 0.55 * Math.min(1, t * 6) * (1 - t),
+    drift: Math.sin(t * 3 + index * 2.1 + phase) * 0.05 + (index - 1) * 0.05 * t,
+  };
+}
+
+function iconTexture(size: number, draw: (ctx: CanvasRenderingContext2D, s: number) => void): THREE.Texture | null {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  draw(c.getContext('2d')!, size);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const NAVY_CSS = '#1d2342';
+
+/** Team shape pip: circle for A, diamond for B, team colour with a navy outline. */
+function drawPip(ctx: CanvasRenderingContext2D, s: number, side: Side): void {
+  const c = s / 2;
+  ctx.beginPath();
+  if (side === 'A') ctx.arc(c, c, s * 0.36, 0, Math.PI * 2);
+  else {
+    const r = s * 0.46;
+    ctx.moveTo(c, c - r);
+    ctx.lineTo(c + r, c);
+    ctx.lineTo(c, c + r);
+    ctx.lineTo(c - r, c);
+    ctx.closePath();
+  }
+  ctx.fillStyle = side === 'A' ? '#ff8a3d' : '#2fc4c4';
+  ctx.fill();
+  ctx.lineWidth = s * 0.1;
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = NAVY_CSS;
+  ctx.stroke();
+}
+
+/** Angry face: round yellow-orange face, navy outline, V brows, eyes and a frown (no emoji glyphs). */
+function drawAngry(ctx: CanvasRenderingContext2D, s: number): void {
+  const c = s / 2;
+  const g = ctx.createRadialGradient(c * 0.85, c * 0.75, s * 0.05, c, c, s * 0.46);
+  g.addColorStop(0, '#ffd34d');
+  g.addColorStop(1, '#ff9a2e');
+  ctx.beginPath();
+  ctx.arc(c, c, s * 0.42, 0, Math.PI * 2);
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.lineWidth = s * 0.07;
+  ctx.strokeStyle = NAVY_CSS;
+  ctx.stroke();
+  ctx.lineCap = 'round';
+  ctx.lineWidth = s * 0.075;
+  ctx.beginPath();
+  ctx.moveTo(s * 0.22, s * 0.3); ctx.lineTo(s * 0.44, s * 0.42);
+  ctx.moveTo(s * 0.78, s * 0.3); ctx.lineTo(s * 0.56, s * 0.42);
+  ctx.stroke();
+  ctx.fillStyle = NAVY_CSS;
+  for (const x of [0.34, 0.66]) {
+    ctx.beginPath();
+    ctx.arc(s * x, s * 0.5, s * 0.06, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.lineWidth = s * 0.06;
+  ctx.beginPath();
+  ctx.arc(c, s * 0.8, s * 0.17, Math.PI * 1.15, Math.PI * 1.85);
+  ctx.stroke();
+}
+
+function drawPuff(ctx: CanvasRenderingContext2D, s: number): void {
+  const c = s / 2;
+  const g = ctx.createRadialGradient(c, c, 0, c, c, c);
+  g.addColorStop(0, 'rgba(150,155,170,0.95)');
+  g.addColorStop(0.6, 'rgba(150,155,170,0.6)');
+  g.addColorStop(1, 'rgba(150,155,170,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, s, s);
+}
 
 interface Entry {
   readonly spec: UnitSpec;
@@ -75,6 +176,7 @@ interface Entry {
   readonly shieldBar: THREE.Group;
   readonly shieldFill: THREE.Sprite;
   readonly shadow: THREE.Mesh;
+  readonly smoke: ReadonlyArray<{ readonly sprite: THREE.Sprite; readonly material: THREE.SpriteMaterial }>;
   heading: number;
   pose: UnitPose | null;
   readonly scale: number;
@@ -89,22 +191,51 @@ export function createUnitLayer(map: HeightMap): UnitLayer {
   const circleGeo = new THREE.CircleGeometry(0.5, 24);
   circleGeo.rotateX(-Math.PI / 2);
   const shadowMat = new THREE.MeshBasicMaterial({ color: 0x0a0e24, transparent: true, opacity: 0.32, depthWrite: false });
-  // Marker geometry: circle ring for A, diamond (4-segment ring) for B.
-  const ringCircle = new THREE.RingGeometry(0.3, 0.38, 32);
-  ringCircle.rotateX(-Math.PI / 2);
-  const ringCircleOutline = new THREE.RingGeometry(0.27, 0.41, 32);
-  ringCircleOutline.rotateX(-Math.PI / 2);
-  const ringDiamond = new THREE.RingGeometry(0.32, 0.4, 4);
-  ringDiamond.rotateX(-Math.PI / 2);
-  ringDiamond.rotateY(Math.PI / 4);
-  const ringDiamondOutline = new THREE.RingGeometry(0.28, 0.45, 4);
-  ringDiamondOutline.rotateX(-Math.PI / 2);
-  ringDiamondOutline.rotateY(Math.PI / 4);
+  // Marker geometry: circle for A, diamond (4-segment disc) for B. Flat decals: a translucent team-colour
+  // disc, a bold team ring and a navy outline ring around it, bigger than the sprite foot so the shape reads.
+  const markerGeos: THREE.BufferGeometry[] = [];
+  const flat = <T extends THREE.BufferGeometry>(g: T): T => {
+    g.rotateX(-Math.PI / 2);
+    markerGeos.push(g);
+    return g;
+  };
+  const markerDisc = {
+    A: flat(new THREE.CircleGeometry(0.46, 32)),
+    B: flat(new THREE.CircleGeometry(0.56, 4)),
+  };
+  const markerRing = {
+    A: flat(new THREE.RingGeometry(0.46, 0.54, 32)),
+    B: flat(new THREE.RingGeometry(0.56, 0.66, 4)),
+  };
+  const markerOutline = {
+    A: flat(new THREE.RingGeometry(0.54, 0.62, 32)),
+    B: flat(new THREE.RingGeometry(0.66, 0.76, 4)),
+  };
+  const markerInner = {
+    A: flat(new THREE.RingGeometry(0.4, 0.46, 32)),
+    B: flat(new THREE.RingGeometry(0.49, 0.56, 4)),
+  };
   const outlineMat = new THREE.MeshBasicMaterial({ color: NAVY, depthWrite: false });
   const markerMats: Record<Side, THREE.MeshBasicMaterial> = {
     A: new THREE.MeshBasicMaterial({ color: TEAM_COLOR.A, depthWrite: false }),
     B: new THREE.MeshBasicMaterial({ color: TEAM_COLOR.B, depthWrite: false }),
   };
+  const discMats: Record<Side, THREE.MeshBasicMaterial> = {
+    A: new THREE.MeshBasicMaterial({ color: TEAM_COLOR.A, transparent: true, opacity: 0.4, depthWrite: false }),
+    B: new THREE.MeshBasicMaterial({ color: TEAM_COLOR.B, transparent: true, opacity: 0.4, depthWrite: false }),
+  };
+
+  // Screen-space icons (shared textures/materials): team pips, angry face, smoke puff.
+  const pipTex: Record<Side, THREE.Texture | null> = {
+    A: iconTexture(64, (c, sz) => drawPip(c, sz, 'A')),
+    B: iconTexture(64, (c, sz) => drawPip(c, sz, 'B')),
+  };
+  const angryTex = iconTexture(64, drawAngry);
+  const puffTex = iconTexture(64, drawPuff);
+  const iconMat = (map: THREE.Texture | null): THREE.SpriteMaterial | null =>
+    map ? new THREE.SpriteMaterial({ map, depthTest: false, depthWrite: false, transparent: true }) : null;
+  const pipMats: Record<Side, THREE.SpriteMaterial | null> = { A: iconMat(pipTex.A), B: iconMat(pipTex.B) };
+  const angryMat = iconMat(angryTex);
 
   // Shared bar materials (flat colour sprites drawn on top of everything).
   const barMat = (color: number): THREE.SpriteMaterial =>
@@ -152,26 +283,34 @@ export function createUnitLayer(map: HeightMap): UnitLayer {
     object.remove(e.group);
     e.material.dispose();
     e.flashMaterial.dispose();
+    for (const p of e.smoke) p.material.dispose();
   }
 
   function add(spec: UnitSpec): void {
     remove(spec.id);
-    const frames = getUnitFrames(spec.kind, spec.side);
+    const wrecked = spec.wrecked === true;
+    const frames = getUnitFrames(spec.kind, spec.side, wrecked);
     const scale = unitScale(spec.kind);
     const group = new THREE.Group();
     const baseY = blockTopY(map, spec.x, spec.y);
     group.position.set(tileCenterX(map, spec.x + 0.5), baseY, tileCenterZ(map, spec.y + 0.5));
 
-    const outline = new THREE.Mesh(spec.side === 'A' ? ringCircleOutline : ringDiamondOutline, outlineMat);
-    outline.position.y = MARKER_LIFT;
-    outline.renderOrder = 1;
-    const marker = new THREE.Mesh(spec.side === 'A' ? ringCircle : ringDiamond, markerMats[spec.side]);
+    const disc = new THREE.Mesh(markerDisc[spec.side], discMats[spec.side]);
+    disc.position.y = MARKER_LIFT;
+    disc.renderOrder = 1;
+    const outline = new THREE.Mesh(markerOutline[spec.side], outlineMat);
+    outline.position.y = MARKER_LIFT + 0.001;
+    outline.renderOrder = 2;
+    const inner = new THREE.Mesh(markerInner[spec.side], outlineMat);
+    inner.position.y = MARKER_LIFT + 0.001;
+    inner.renderOrder = 2;
+    const marker = new THREE.Mesh(markerRing[spec.side], markerMats[spec.side]);
     marker.position.y = MARKER_LIFT + 0.002;
-    marker.renderOrder = 2;
+    marker.renderOrder = 3;
     const shadow = new THREE.Mesh(circleGeo, shadowMat);
     shadow.position.y = SHADOW_LIFT;
     shadow.renderOrder = 0;
-    group.add(shadow, outline, marker);
+    group.add(shadow, disc, inner, outline, marker);
 
     const material = new THREE.SpriteMaterial({
       map: frames.back,
@@ -187,7 +326,7 @@ export function createUnitLayer(map: HeightMap): UnitLayer {
     group.add(sprite);
 
     // Hit flash overlay: white silhouette, same placement; nudged toward the camera to avoid z-fighting.
-    const flashFrames = getFlashFrames(spec.kind, spec.side);
+    const flashFrames = getFlashFrames(spec.kind, spec.side, wrecked);
     const flashMaterial = new THREE.SpriteMaterial({
       map: flashFrames.back,
       transparent: true,
@@ -212,6 +351,35 @@ export function createUnitLayer(map: HeightMap): UnitLayer {
     const sh = makeBar(BAR_W, SHIELD_H, shieldMat, hpLift - BAR_H / 2 - SHIELD_H / 2 - BAR_PAD);
     sh.group.visible = false;
     group.add(hp.group, sh.group);
+    // Team shape pip at the left end of the health bar (colour-blind aid), hidden with the bar.
+    const pm = pipMats[spec.side];
+    if (pm) {
+      const pip = new THREE.Sprite(pm);
+      pip.center.set(0.5 + (BAR_W / 2 + BAR_PAD / 2 + 0.03 + PIP_SIZE / 2) / PIP_SIZE, 0.5 - hpLift / PIP_SIZE);
+      pip.scale.set(PIP_SIZE, PIP_SIZE, 1);
+      pip.renderOrder = BAR_ORDER + 3;
+      hp.group.add(pip);
+    }
+    // Wrecked: angry-face icon right of the bar position, and smoke puffs over the head.
+    const smoke: Array<{ sprite: THREE.Sprite; material: THREE.SpriteMaterial }> = [];
+    if (wrecked) {
+      if (angryMat) {
+        const icon = new THREE.Sprite(angryMat);
+        icon.center.set(0.5 - (BAR_W / 2 + BAR_PAD + 0.05 + ICON_SIZE / 2) / ICON_SIZE, 0.5 - (hpLift + 0.02) / ICON_SIZE);
+        icon.scale.set(ICON_SIZE, ICON_SIZE, 1);
+        icon.renderOrder = BAR_ORDER + 4;
+        group.add(icon);
+      }
+      if (puffTex) {
+        for (let i = 0; i < SMOKE_COUNT; i++) {
+          const material = new THREE.SpriteMaterial({ map: puffTex, transparent: true, opacity: 0, depthWrite: false });
+          const sp = new THREE.Sprite(material);
+          sp.renderOrder = 4;
+          group.add(sp);
+          smoke.push({ sprite: sp, material });
+        }
+      }
+    }
 
     object.add(group);
     const e: Entry = {
@@ -229,6 +397,7 @@ export function createUnitLayer(map: HeightMap): UnitLayer {
       shieldFill: sh.fill,
       pose: null,
       shadow,
+      smoke,
       heading: facingToYaw(spec.facing),
       scale,
       phase: spec.id * 1.7,
@@ -292,6 +461,15 @@ export function createUnitLayer(map: HeightMap): UnitLayer {
       const shr = moving ? 1 - 0.1 * Math.abs(s) : 1 - 0.06 * (0.5 + 0.5 * s);
       e.shadow.scale.set(e.scale * 0.8 * shr, 1, e.scale * 0.5 * shr);
 
+      for (let i = 0; i < e.smoke.length; i++) {
+        const p = smokePuff(timeSeconds, i, e.phase);
+        const sp = e.smoke[i]!;
+        sp.material.opacity = p.opacity;
+        sp.sprite.scale.set(p.scale, p.scale, 1);
+        sp.sprite.center.set(0.5 - p.drift / p.scale, 0.5);
+        sp.sprite.position.y = e.sprite.position.y + e.scale * 0.8 + p.rise;
+      }
+
       if (pose) {
         const f = pose.flash;
         e.flashSprite.visible = f > 0;
@@ -317,10 +495,13 @@ export function createUnitLayer(map: HeightMap): UnitLayer {
   function dispose(): void {
     clear();
     circleGeo.dispose();
-    ringCircle.dispose();
-    ringCircleOutline.dispose();
-    ringDiamond.dispose();
-    ringDiamondOutline.dispose();
+    for (const g of markerGeos) g.dispose();
+    for (const m of Object.values(discMats)) m.dispose();
+    for (const m of Object.values(pipMats)) m?.dispose();
+    for (const t of Object.values(pipTex)) t?.dispose();
+    angryMat?.dispose();
+    angryTex?.dispose();
+    puffTex?.dispose();
     shadowMat.dispose();
     outlineMat.dispose();
     markerMats.A.dispose();

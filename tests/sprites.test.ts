@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { facingToYaw } from '../src/render/layout';
-import { barFillWidth, chooseFrame, unitScale } from '../src/render/sprites';
+import { barFillWidth, chooseFrame, getFlashFrames, getUnitFrames, unitPortrait, unitScale } from '../src/render/sprites';
 import { UNIT_KINDS } from '../src/sim/types';
 import type { Facing } from '../src/sim/types';
 
@@ -88,5 +88,20 @@ describe('barFillWidth', () => {
     expect(barFillWidth(2, 0.6)).toBeCloseTo(0.6);
     expect(barFillWidth(-1, 0.6)).toBe(0);
     expect(barFillWidth(NaN, 0.6)).toBe(0);
+  });
+});
+
+describe('wrecked / portrait without a DOM', () => {
+  it('unitPortrait returns an empty string and does not throw when document is undefined', () => {
+    expect(typeof document).toBe('undefined');
+    for (const k of UNIT_KINDS) {
+      expect(unitPortrait(k, 'A')).toBe('');
+      expect(unitPortrait(k, 'B', true)).toBe('');
+    }
+  });
+
+  it('frame getters keep their optional wrecked argument', () => {
+    expect(getUnitFrames.length).toBeLessThanOrEqual(3);
+    expect(getFlashFrames.length).toBeLessThanOrEqual(3);
   });
 });
