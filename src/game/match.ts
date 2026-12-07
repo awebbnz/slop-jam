@@ -257,7 +257,7 @@ export function migrateSave(o: unknown): unknown {
   }
 }
 
-/** Parse a save (version 1 saves are migrated to SAVE_VERSION). Returns null for anything invalid (never throws). */
+/** Parse a save. Returns null for anything invalid or older than SAVE_VERSION 3 (pre-S8b board), never throws. */
 export function deserializeMatch(json: string): MatchState | null {
   let o: unknown;
   try {

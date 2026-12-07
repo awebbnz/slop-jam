@@ -65,8 +65,10 @@ export function createReplayPlayer(
 
   const resultText =
     timeline.winner === 'draw'
-      ? 'Draw!'
-      : `${timeline.winner === 'A' ? 'Orange' : 'Teal'} wins!${timeline.endReason === 'timeout' ? ' (time up)' : ''}`;
+      ? timeline.endReason === 'timeout'
+        ? 'Draw! (time up)'
+        : 'Draw!'
+      : `${timeline.winner === 'A' ? 'Orange' : 'Teal'} wins!`;
 
   const hud: ReplayHud = createReplayHud(hudRoot, {
     onTogglePlay: () => clock.togglePlay(),

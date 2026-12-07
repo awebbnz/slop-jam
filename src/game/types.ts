@@ -7,8 +7,11 @@ import type { EffectRef, EndReason, Side, Stance, UnitKind, UnitSetup, Winner } 
  * Save format version. 2 (S7) adds UnitRecord.upgrades / offer, SetupDraft.purchases,
  * SideRoundLine.upgrades and UnitRoundLine.title / newTitle; deserializeMatch migrates a
  * version 1 save by filling in the defaults ([], null, 0, null, false).
+ * 3 (S8b): the board grew to 72 x 48, so the same seed builds a different board and saved
+ * positions no longer fit; older saves are refused (deserializeMatch returns null) and the app
+ * starts at the title screen.
  */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 /**
  * A level-up offer (docs/04-progression.md): up to 3 upgrade ids drawn for the unit when it
