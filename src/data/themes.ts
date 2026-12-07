@@ -11,7 +11,11 @@ export interface ThemeDef {
   readonly name: string;
   /** Sky dome gradient: zenith, horizon, below the horizon. */
   readonly sky: { readonly top: number; readonly horizon: number; readonly below: number };
-  /** Linear fog. The horizon colour of the sky should sit close to this. */
+  /**
+   * Linear fog. The horizon colour of the sky should sit close to this. The replay presets look
+   * from about 80 world units (up to MAX_DISTANCE 95) and the camera's far plane is 200, so fog
+   * starts beyond the board and is complete before the far plane.
+   */
   readonly fog: { readonly color: number; readonly near: number; readonly far: number };
   /** Directional sun: colour, intensity, elevation above the horizon and azimuth (0 = from +z, 90 = from +x). */
   readonly sun: { readonly color: number; readonly intensity: number; readonly elevation: number; readonly azimuth: number };
@@ -53,7 +57,7 @@ export const THEMES: Readonly<Record<ThemeId, ThemeDef>> = {
     id: 'valley',
     name: 'Temperate Valley',
     sky: { top: 0x3f8fd8, horizon: 0xdceef7, below: 0x9fc6a0 },
-    fog: { color: 0xcfe3ec, near: 45, far: 150 },
+    fog: { color: 0xcfe3ec, near: 105, far: 190 },
     sun: { color: 0xfff2dc, intensity: 2.8, elevation: 50, azimuth: 30 },
     hemi: { sky: 0xcfe9ff, ground: 0x50703a, intensity: 1.0 },
     grass: 0x76b552,
@@ -78,7 +82,7 @@ export const THEMES: Readonly<Record<ThemeId, ThemeDef>> = {
     id: 'golden',
     name: 'Golden Hour',
     sky: { top: 0x40598f, horizon: 0xffbf7a, below: 0x9a6a48 },
-    fog: { color: 0xf0b98c, near: 40, far: 140 },
+    fog: { color: 0xf0b98c, near: 95, far: 185 },
     sun: { color: 0xffb066, intensity: 3.0, elevation: 18, azimuth: -40 },
     hemi: { sky: 0xffe2c0, ground: 0x6a5040, intensity: 1.0 },
     grass: 0x9cb35e,

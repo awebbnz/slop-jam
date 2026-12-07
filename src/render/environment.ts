@@ -6,6 +6,9 @@ import * as THREE from 'three';
 import type { HeightMap } from '../sim/types';
 import type { ThemeDef } from '../data/themes';
 
+/** World y of the ground plane around the board (the board's tiles sit at y >= 0; its columns reach BOARD_FLOOR_Y). */
+export const ENV_GROUND_Y = -0.3;
+
 export interface EnvironmentView {
   /** Add to the scene: sky dome, lights (and the sun's target), ground, hills, scenery, clouds. */
   readonly object: THREE.Group;
