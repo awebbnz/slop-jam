@@ -33,6 +33,8 @@ export interface EconomyTuning {
   readonly levelXp: readonly number[];
   /** Setup timer choices in seconds; 0 = off. The first entry is the default. */
   readonly setupTimerChoices: readonly number[];
+  /** Upgrade cards in a level-up offer (fewer if the unit's pool has fewer it may buy). */
+  readonly offerSize: number;
 }
 
 export const ECONOMY: EconomyTuning = {
@@ -52,4 +54,5 @@ export const ECONOMY: EconomyTuning = {
   maxRounds: 10,
   levelXp: [0, 40, 120],
   setupTimerChoices: [0, 60, 90],
+  offerSize: 3,
 };

@@ -43,10 +43,16 @@ docs/         design documents
 
 ## Match loop (built in S5)
 - **Pure core:** `src/game/types.ts` (MatchState, PlayerState, UnitRecord, SetupDraft, BattleInput, RoundSummary), `src/game/rules.ts` (costs, cap, placement legality, recruit, discard, `buildBattleInput`, `resolveRound`, `matchEndCheck`), `src/game/match.ts` (`newMatch`, `reduce(state, action)`, `battleResult`, save/load). Economy numbers in `src/data/economy.ts`, names in `src/data/names.ts`.
-- **Phases:** handover -> setup (first) -> handover -> setup (second) -> battleReady -> battle -> results -> handover (next round) or matchEnd. The Title screen sits outside the match. Upgrades (S7) will slot in between results and the next setup.
+- **Phases:** handover -> setup (first) -> handover -> setup (second) -> battleReady -> battle -> results -> handover (next round) or matchEnd. The Title screen sits outside the match. There is no Upgrade phase: level-up offers are bought inside each player's setup (S7, see "Progression" below).
 - **Battle once:** the second Ready simulates the battle and resolves the round immediately (garage, supply, XP, Wrecked); the replay re-runs the same input (`battleResult`, memoised), so a reload during the replay or results never applies a round twice.
 - **Sim ids:** each side's placements are sorted by unit id and interleaved, A first in odd rounds and B first in even rounds, so neither side always wins contested tiles.
 - **App:** `src/app/app.ts` owns the renderer, camera, board, placement controller (`src/render/placement.ts`), setup HUD (`src/ui/setup-hud.ts`), screens (`src/ui/screens.ts`) and replay player. It saves to `localStorage` after every state change; a reload during a setup resumes at that player's hand-over cover. `window.__game` exposes `getState`, `dispatch`, `selectCard` and `clickTile` for scripted tests. The debug page is `?debug=1` (or `?seed=N&battle=1`).
+
+## Progression (built in S7)
+- **Records:** `UnitRecord.upgrades` (`EffectRef[]` in canonical order, stacks = rank) and `UnitRecord.offer` (`UpgradeOffer`: the level that unlocked it and up to 3 upgrade ids, or null). `SetupDraft.purchases` holds this setup's buys (one per unit); `draftUnits` returns the records with them applied, so the budget, `buildBattleInput` and `resolveRound` all see the same units.
+- **Rules:** `src/game/progression.ts` (`drawOffer`, `offerSeed`, `unitTitle`, `displayName`, `nextLevelXp`); `src/game/rules.ts` (`buyUpgrade`, `cancelPurchase`, `purchasePrice`, `upgradeSpent`; `draftBudget` gains `upgradeSpent` and `supplyLeft`). `resolveRound` charges the purchases (`SideRoundLine.upgrades`), draws a new offer for every fielded unit that levelled up (seeded from `BattleInput.roundSeed`), and sets `UnitRoundLine.title` / `newTitle`. `buildBattleInput` puts `wrecked` first, then `canonicalUpgrades(record.upgrades)`.
+- **Save format 2:** `deserializeMatch` migrates a version 1 save (no upgrades, offers, purchases or titles) by filling in empty defaults.
+- **UI:** the setup HUD shows offer badges on garage cards and an upgrade panel (`UnitPanelModel`) for the selected unit; the app builds the panel model from the rules above.
 
 ## Rendering notes
 - Orthographic-feeling perspective camera with `OrbitControls`-style limits (custom: arc-clamped mode for setup, six preset views for the replay, mouse and keyboard input).

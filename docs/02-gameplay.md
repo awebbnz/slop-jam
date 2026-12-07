@@ -20,7 +20,7 @@ There is a single supply pool per player. It is the only currency and it is also
 - **Garage:** your roster persists between rounds and holds a **maximum of 20 units**. Unfielded units wait in the garage and cost nothing. **At most 12 units can be deployed at any time** (in a single round), subject also to the deployment cap. New units are recruited from the tray at their base cost the first time you field them. **The garage starts empty**: the first squad is all recruits. When the garage is full, discard a unit to make room (no refund).
 - **Battle damage:** the round loser also loses supply equal to the summed base cost of the winner's surviving units (draw: nobody). Supply never goes below 0. Without this, income would always cover a 1-cost recruit and nobody could run out.
 - Deployment spending is paid when the battle starts (so the second player cannot read the first player's spend from the supply meter), and a manual Ready needs at least one unit on the board.
-- **Upgrades come from the same supply pool** (see `04-progression.md`). Placeholder: upgrades are paid for from supply but do not count against the per-round deployment cap.
+- **Upgrades come from the same supply pool** (see `04-progression.md`). Placeholder: upgrades are paid for from supply but do not count against the per-round deployment cap. Like deployment, they are paid when the battle starts (S7).
 
 ## Match structure
 - **A round ends when one side has no units left** (or the 90 s cap, see combat rules).
