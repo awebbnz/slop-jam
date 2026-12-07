@@ -30,7 +30,7 @@ Ranked from hardest. "Why" is what makes it hard for an agent, not just how much
 
 ## Status and handoff
 
-**S1 to S7 are complete and on `main`. S8 (M5 polish and deploy, the first release) is built on branch `claude/dreamy-gauss-es7mt7`**, waiting for Aidan's review and merge (2026-12-07). Merging to `main` publishes the game to GitHub Pages once Pages is set to "GitHub Actions" in the repository settings. Next: **S8b (bigger board and battle pacing, Opus)**, decided by Aidan after S8 (see the S8b section below), then **S9 (two-device mode, Fable)**. Aidan confirmed the S7 decisions and chose the S8 tuning changes (`07-open-questions.md`, "Decided at the start of S8").
+**S1 to S8 are complete and on `main`.** S8 (M5 polish and deploy, the first release) was merged on 2026-12-07 from branch `claude/dreamy-gauss-es7mt7`. Pushes to `main` publish the game to GitHub Pages once Pages is set to "GitHub Actions" in the repository settings. Next: **S8b (bigger board and battle pacing, Opus)**, decided by Aidan after S8 (see the S8b section below), then **S9 (two-device mode, Fable)**. Aidan confirmed the S7 decisions and chose the S8 tuning changes (`07-open-questions.md`, "Decided at the start of S8").
 
 ### What S8 added (polish, deploy, tuning)
 - **Art pass:** procedural sprites get a stamped outer outline, cheeks and smiles; **Wrecked** units are dented, cracked, sooty and taped, with angry brows, smoke puffs and an angry-face icon (in setup and in the replay). **Portraits** of every unit on the setup cards, the upgrade panel, the results rows, the MVP block and the match end.
@@ -198,7 +198,7 @@ Each session starts from `main` (cloud sessions clone the default branch), works
 | S6 | M4a Upgrade mechanics in the sim | **Fable** | Sonnet | S3 (can run before or after S5) |
 | S7 | M4b Progression loop and UI | Opus | Sonnet, Haiku for data | S5, S6 |
 | S8 | M5 Polish and deploy (**first release**) | Opus | Sonnet, Haiku | all |
-| S8b | M5b Bigger board (72 x 48) and battle pacing (~90 s) | Opus | Sonnet, Haiku | S8 merged |
+| S8b | M5b Bigger board (72 x 48) and battle pacing (~90 s) | Opus | Sonnet, Haiku | S8 |
 | S9 (later) | M3 Two-device networked mode | **Fable** | Sonnet | S8b |
 
 S2 and S3 can be one Fable session if it stays manageable; they are split so each has a clear finish line and the session does not run out of context mid-design.
@@ -238,7 +238,7 @@ Implement every upgrade from `04-progression.md` through the hook layer, with a 
 ### S7 - M4b Progression loop (Opus)
 XP thresholds and level-ups at round end, offer of 3 cards per level-up chosen during each player's own setup turn, buying and saving offers, upkeep scaling, card UI, unit names and titles.
 
-### S8 - M5 Polish (Opus) - built, awaiting merge
+### S8 - M5 Polish (Opus) - done
 Sprite art pass, Wrecked visuals, audio with click-to-enable, results and match-end screens, colour-blind base markers, GitHub Pages workflow, tuning pass.
 
 ### S8b - M5b Bigger board and battle pacing (Opus)

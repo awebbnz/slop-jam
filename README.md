@@ -17,6 +17,6 @@ A cute, turn-based tank/mech autobattler for the browser played hot-seat by two 
 
 Working instructions for Claude sessions are in [CLAUDE.md](CLAUDE.md).
 
-Status: S1 to S8 built: a full hot-seat match with upgrades, procedural art and synthesised sound (S8, the first release, awaits merge). Merging to `main` publishes the game to GitHub Pages (set Settings, Pages, Source to "GitHub Actions" once). Next: S9, two-device play. See [09 - Implementation plan](docs/09-implementation-plan.md#status-and-handoff).
+Status: S1 to S8 built: a full hot-seat match with upgrades, procedural art and synthesised sound (S8, the first release). Pushes to `main` publish the game to GitHub Pages (set Settings, Pages, Source to "GitHub Actions" once). Next: S8b, a bigger board and longer battles, then S9, two-device play. See [09 - Implementation plan](docs/09-implementation-plan.md#status-and-handoff).
 
 Run it: `npm install`, then `npm run dev` and open the printed URL. `npm test` runs the tests.
