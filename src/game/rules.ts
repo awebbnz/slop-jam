@@ -7,6 +7,8 @@ import type { EconomyTuning } from '../data/economy';
 import { UNIT_NAMES } from '../data/names';
 import { UNITS } from '../data/units';
 import { createPrng } from '../sim/prng';
+import { drawOffer, unitTitle } from './progression';
+import { addUpgrade, buyBlock, canonicalUpgrades, nextPrice, upgradeById } from './upgrades';
 import type { HeightMap, Side, SimEvent, SimResult, Stance, UnitKind, UnitSetup, Winner } from '../sim/types';
 import type {
   BattleInput,
@@ -122,13 +124,40 @@ export function pickName(matchSeed: number, unitId: number, used: readonly strin
 // ---- Drafts ----------------------------------------------------------------------------------
 
 export function emptyDraft(side: Side): SetupDraft {
-  return { side, placements: [], recruits: [], discarded: [] };
+  return { side, placements: [], recruits: [], discarded: [], purchases: [] };
 }
 
-/** The player's units as the draft sees them: garage minus discarded, plus recruits, ascending id. */
+/**
+ * The player's units as the draft sees them: garage minus discarded, plus recruits, ascending id.
+ * A unit with a purchase in the draft comes back with the upgrade added and its offer cleared.
+ */
 export function draftUnits(player: PlayerState, draft: SetupDraft): UnitRecord[] {
-  const units = player.garage.filter((u) => !draft.discarded.includes(u.id)).concat(draft.recruits);
+  const units = player.garage
+    .filter((u) => !draft.discarded.includes(u.id))
+    .concat(draft.recruits)
+    .map((rec) => {
+      const p = draft.purchases.find((q) => q.unitId === rec.id);
+      return p ? { ...rec, upgrades: addUpgrade(rec.upgrades, p.upgradeId), offer: null } : rec;
+    });
   return units.sort((a, b) => a.id - b.id);
+}
+
+/** Price of buying upgrade `upgradeId` for garage unit `unitId` now (next rank), or null if unknown unit / upgrade or max rank. */
+export function purchasePrice(player: PlayerState, unitId: number, upgradeId: string): number | null {
+  const rec = player.garage.find((u) => u.id === unitId);
+  const def = upgradeById(upgradeId);
+  if (!rec || !def) return null;
+  return nextPrice(def, rec.upgrades);
+}
+
+/** Sum of the prices of the draft's purchases (each priced against the garage record before the purchase). */
+export function upgradeSpent(player: PlayerState, draft: SetupDraft): number {
+  let sum = 0;
+  for (const p of draft.purchases) {
+    const price = purchasePrice(player, p.unitId, p.upgradeId);
+    if (price !== null) sum += price;
+  }
+  return sum;
 }
 
 export function findPlacement(draft: SetupDraft, unitId: number): Placement | undefined {
@@ -153,10 +182,13 @@ function spentOf(player: PlayerState, draft: SetupDraft, econ: EconomyTuning): n
 export function draftBudget(ctx: SetupContext, draft: SetupDraft, econ: EconomyTuning = ECONOMY): DraftBudget {
   const spent = spentOf(ctx.player, draft, econ);
   const cap = deployCap(ctx.round, econ);
+  const upgrades = upgradeSpent(ctx.player, draft);
   return {
     spent,
     cap,
-    left: Math.min(cap, ctx.player.supply) - spent,
+    left: Math.min(cap, ctx.player.supply - upgrades) - spent,
+    upgradeSpent: upgrades,
+    supplyLeft: ctx.player.supply - spent - upgrades,
     deployed: draft.placements.length,
     deployLimit: econ.deployLimit,
     garageCount: draftUnits(ctx.player, draft).length,
@@ -203,7 +235,7 @@ function placeImpl(
   const spent = spentOf(ctx.player, draft, econ);
   const cost = deploymentCost(unit, econ);
   if (spent + cost > deployCap(ctx.round, econ)) return fail('over-cap');
-  if (spent + cost > ctx.player.supply) return fail('over-supply');
+  if (spent + cost > ctx.player.supply - upgradeSpent(ctx.player, draft)) return fail('over-supply');
   const placement: Placement = { unitId, x, y, stance: stance ?? unit.stance };
   return { ok: true, draft: { ...draft, placements: [...draft.placements, placement] } };
 }
@@ -243,6 +275,8 @@ export function recruitAndPlace(
     stance: 'balanced',
     kills: 0,
     battles: 0,
+    upgrades: [],
+    offer: null,
   };
   const withRecruit: SetupDraft = { ...draft, recruits: [...draft.recruits, record] };
   return placeImpl(ctx, withRecruit, unitId, x, y, undefined, econ);
@@ -285,7 +319,38 @@ export function discardUnit(player: PlayerState, draft: SetupDraft, unitId: numb
   const inGarage = player.garage.some((u) => u.id === unitId) && !draft.discarded.includes(unitId);
   if (!inGarage) return fail('unknown-unit');
   if (findPlacement(draft, unitId)) return fail('already-placed');
-  return { ok: true, draft: { ...draft, discarded: [...draft.discarded, unitId] } };
+  return {
+    ok: true,
+    draft: {
+      ...draft,
+      discarded: [...draft.discarded, unitId],
+      purchases: draft.purchases.filter((p) => p.unitId !== unitId),
+    },
+  };
+}
+
+/**
+ * Buy upgrade `upgradeId` for garage unit `unitId` (paid when the battle starts; not counted against
+ * the deployment cap). Errors, in order: unknown-unit (not in the garage or discarded), already-bought,
+ * no-offer, not-offered, upgrade-blocked (buyBlock), over-supply (deployment + upgrades + price > supply).
+ */
+export function buyUpgrade(ctx: SetupContext, draft: SetupDraft, unitId: number, upgradeId: string, econ: EconomyTuning = ECONOMY): SetupResult {
+  const rec = ctx.player.garage.find((u) => u.id === unitId);
+  if (!rec || draft.discarded.includes(unitId)) return fail('unknown-unit');
+  if (draft.purchases.some((p) => p.unitId === unitId)) return fail('already-bought');
+  if (rec.offer === null) return fail('no-offer');
+  if (!rec.offer.ids.includes(upgradeId)) return fail('not-offered');
+  if (buyBlock(rec.kind, rec.level, rec.upgrades, upgradeId) !== null) return fail('upgrade-blocked');
+  const price = purchasePrice(ctx.player, unitId, upgradeId);
+  if (price === null) return fail('upgrade-blocked');
+  if (spentOf(ctx.player, draft, econ) + upgradeSpent(ctx.player, draft) + price > ctx.player.supply) return fail('over-supply');
+  return { ok: true, draft: { ...draft, purchases: [...draft.purchases, { unitId, upgradeId }] } };
+}
+
+/** Undo a purchase of this setup. Error: not-bought. */
+export function cancelPurchase(draft: SetupDraft, unitId: number): SetupResult {
+  if (!draft.purchases.some((p) => p.unitId === unitId)) return fail('not-bought');
+  return { ok: true, draft: { ...draft, purchases: draft.purchases.filter((p) => p.unitId !== unitId) } };
 }
 
 /**
@@ -314,7 +379,8 @@ export function canReady(draft: SetupDraft): SetupError | null {
  * Build the sim input from both committed drafts.
  * Sim ids: each side's placements sorted by unitId, then interleaved one by one starting with A in
  * odd rounds and B in even rounds (leftovers appended in order); sim ids are 1, 2, 3, ... in that
- * order. UnitSetup: { id: simId, side, kind, x, y, stance, effects: wrecked ? [{ id: 'wrecked', stacks: 1 }] : [] }.
+ * order. UnitSetup: { id: simId, side, kind, x, y, stance, effects: 'wrecked' first (if wrecked), then the unit's
+ * upgrades in canonical order (including this setup's purchase) }.
  * Units come from draftUnits(players[side], drafts[side]). roundSeed = roundSeed(matchSeed, round).
  */
 export function buildBattleInput(
@@ -353,7 +419,7 @@ export function buildBattleInput(
       x: p.x,
       y: p.y,
       stance: p.stance,
-      effects: rec && rec.wrecked ? [{ id: 'wrecked', stacks: 1 }] : [],
+      effects: rec ? [...(rec.wrecked ? [{ id: 'wrecked', stacks: 1 }] : []), ...canonicalUpgrades(rec.upgrades)] : [],
     });
     simIds.push(simId);
     recordIds.push(p.unitId);
@@ -397,7 +463,10 @@ export function pickMvp(lines: readonly UnitRoundLine[]): number | null {
  *    level = levelForXp(xp) (never lower than before);
  *  - income: incomeWinner / incomeLoser, or incomeDraw for both on a draw;
  *  - damage (loser only): floor(battleDamageBp * sum of UNITS[kind].cost of the winner's surviving units / 10000);
- *  - supply = max(0, supply - spent + income - damage); roundsWon + 1 for the winner;
+ *  - purchases: the draft's upgrades are applied (offer cleared) and charged (upgradeSpent);
+ *    a fielded unit whose level rises gets a new offer drawOffer(roundSeed, id, kind, level, upgrades);
+ *    title = unitTitle(career kills), newTitle when it changed this round;
+ *  - supply = max(0, supply - spent - upgrades + income - damage); roundsWon + 1 for the winner;
  *  - lastPlacements = the draft's placements.
  * Outcomes are matched to records through battle.simIds / battle.recordIds.
  */
@@ -420,9 +489,9 @@ export function resolveRound(
 
   const lines: UnitRoundLine[] = [];
   const newPlayers = {} as Record<Side, PlayerState>;
-  const sideInfo: Record<Side, { before: number; spent: number; fielded: number; survivors: number; survivorBase: number }> = {
-    A: { before: 0, spent: 0, fielded: 0, survivors: 0, survivorBase: 0 },
-    B: { before: 0, spent: 0, fielded: 0, survivors: 0, survivorBase: 0 },
+  const sideInfo: Record<Side, { before: number; spent: number; upgrades: number; fielded: number; survivors: number; survivorBase: number }> = {
+    A: { before: 0, spent: 0, upgrades: 0, fielded: 0, survivors: 0, survivorBase: 0 },
+    B: { before: 0, spent: 0, upgrades: 0, fielded: 0, survivors: 0, survivorBase: 0 },
   };
   const updatedGarage: Record<Side, UnitRecord[]> = { A: [], B: [] };
 
@@ -431,6 +500,7 @@ export function resolveRound(
     const draft = drafts[side];
     const info = sideInfo[side];
     info.before = player.supply;
+    info.upgrades = upgradeSpent(player, draft);
     for (const rec of draftUnits(player, draft)) {
       const placement = findPlacement(draft, rec.id);
       if (!placement) {
@@ -451,8 +521,11 @@ export function resolveRound(
         info.survivors += 1;
         info.survivorBase += UNITS[rec.kind].cost;
       }
+      const offer = level > rec.level ? drawOffer(battle.roundSeed, rec.id, rec.kind, level, rec.upgrades, econ) : rec.offer;
+      const title = unitTitle(rec.kills + kills);
       updatedGarage[side].push({
         ...rec,
+        offer,
         xp,
         level,
         wrecked: !alive,
@@ -472,6 +545,8 @@ export function resolveRound(
         levelBefore: rec.level,
         levelAfter: level,
         wrecked: !alive,
+        title,
+        newTitle: title !== null && title !== unitTitle(rec.kills),
       });
     }
   }
@@ -490,10 +565,11 @@ export function resolveRound(
       income = econ.incomeLoser;
       damage = Math.floor((econ.battleDamageBp * sideInfo[otherSide(side)].survivorBase) / 10000);
     }
-    const supplyAfter = Math.max(0, info.before - info.spent + income - damage);
+    const supplyAfter = Math.max(0, info.before - info.spent - info.upgrades + income - damage);
     summarySides[side] = {
       supplyBefore: info.before,
       spent: info.spent,
+      upgrades: info.upgrades,
       income,
       damage,
       supplyAfter,

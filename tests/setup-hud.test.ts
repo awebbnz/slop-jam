@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   cardsSignature,
+  panelSignature,
+  romanRank,
+  type UnitPanelModel,
+  type UpgradeCardModel,
   formatCapLeft,
   formatSeconds,
   fraction,
@@ -20,6 +24,9 @@ const card = (key: string, over: Partial<SetupCard> = {}): SetupCard => ({
   deployed: false,
   affordable: true,
   discardable: false,
+  title: null,
+  offer: 'none',
+  upgrades: 0,
   stats: { hp: 0.5, damage: 0.5, range: 0.5, speed: 0.5 },
   ...over,
 });
@@ -49,6 +56,8 @@ const model = (over: Partial<SetupHudModel> = {}): SetupHudModel => ({
   timeLeft: null,
   timeTotal: null,
   message: '',
+  supplyLeft: 21,
+  unitPanel: null,
   ...over,
 });
 
@@ -85,7 +94,57 @@ describe('cardsSignature', () => {
     expect(cardsSignature(model({ selectedKey: 'g:1' }))).not.toBe(base);
     expect(cardsSignature(model({ garage: [card('g:1', { level: 2 })] }))).not.toBe(base);
     expect(cardsSignature(model({ garage: [card('g:1', { affordable: false })] }))).not.toBe(base);
+    expect(cardsSignature(model({ garage: [card('g:1', { title: 'the Brave' })] }))).not.toBe(base);
+    expect(cardsSignature(model({ garage: [card('g:1', { offer: 'available' })] }))).not.toBe(base);
+    expect(cardsSignature(model({ garage: [card('g:1', { upgrades: 2 })] }))).not.toBe(base);
     expect(cardsSignature(model({ side: 'B' }))).not.toBe(base);
     expect(cardsSignature(model({ garage: [] }))).not.toBe(base);
+  });
+});
+
+const panel = (over: Partial<UnitPanelModel> = {}): UnitPanelModel => ({
+  unitId: 1,
+  kind: 'zippy',
+  name: 'Pip the Brave',
+  level: 2,
+  maxLevel: 3,
+  xp: 5,
+  nextLevelXp: 10,
+  levelXp: 3,
+  wrecked: false,
+  kills: 2,
+  owned: [{ name: 'Lead II', text: 'Aim ahead', tier: 'common' }],
+  offer: [
+    { id: 'a', name: 'Armor', text: 'More HP', tier: 'common', rank: 1, maxRank: 1, price: 3, state: 'buy', reason: '' },
+  ],
+  offerLevel: 2,
+  hint: 'Buy one now',
+  ...over,
+});
+
+describe('panelSignature', () => {
+  it('null differs from a panel, equal models match', () => {
+    expect(panelSignature(null)).not.toBe(panelSignature(panel()));
+    expect(panelSignature(panel())).toBe(panelSignature(panel()));
+  });
+  it('changes with anything rendered', () => {
+    const base = panelSignature(panel());
+    const o = panel().offer[0] as UpgradeCardModel;
+    expect(panelSignature(panel({ offer: [{ ...o, state: 'bought' }] }))).not.toBe(base);
+    expect(panelSignature(panel({ offer: [{ ...o, price: 4 }] }))).not.toBe(base);
+    expect(panelSignature(panel({ offer: [{ ...o, reason: 'Not enough supply' }] }))).not.toBe(base);
+    expect(panelSignature(panel({ owned: [] }))).not.toBe(base);
+    expect(panelSignature(panel({ xp: 6 }))).not.toBe(base);
+    expect(panelSignature(panel({ hint: 'x' }))).not.toBe(base);
+    expect(panelSignature(panel({ wrecked: true }))).not.toBe(base);
+  });
+});
+
+describe('romanRank', () => {
+  it('maps 1..3 and falls back', () => {
+    expect(romanRank(1)).toBe('I');
+    expect(romanRank(2)).toBe('II');
+    expect(romanRank(3)).toBe('III');
+    expect(romanRank(4)).toBe('4');
   });
 });

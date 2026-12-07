@@ -200,7 +200,64 @@ function validPlayer(v: unknown): boolean {
   return isObj(v) && Number.isInteger(v.supply) && Array.isArray(v.garage);
 }
 
-/** Parse a save. Returns null for anything that is not a valid save of SAVE_VERSION (never throws). */
+function migrateRecord(r: unknown): unknown {
+  if (!isObj(r)) return r;
+  return { ...r, upgrades: r.upgrades ?? [], offer: r.offer ?? null };
+}
+
+function migrateDraft(d: unknown): unknown {
+  if (!isObj(d)) return d;
+  return {
+    ...d,
+    recruits: Array.isArray(d.recruits) ? d.recruits.map(migrateRecord) : d.recruits,
+    purchases: d.purchases ?? [],
+  };
+}
+
+function migrateSummary(r: unknown): unknown {
+  if (!isObj(r)) return r;
+  let sides = r.sides;
+  if (isObj(sides)) {
+    const out: Record<string, unknown> = { ...sides };
+    for (const k of ['A', 'B']) {
+      const line = sides[k];
+      if (isObj(line)) out[k] = { ...line, upgrades: line.upgrades ?? 0 };
+    }
+    sides = out;
+  }
+  const units = Array.isArray(r.units)
+    ? r.units.map((u) => (isObj(u) ? { ...u, title: u.title ?? null, newTitle: u.newTitle ?? false } : u))
+    : r.units;
+  return { ...r, sides, units };
+}
+
+/** Migrate a version 1 save object to version 2 (fills in the new fields). Anything else is returned unchanged. Never throws. */
+export function migrateSave(o: unknown): unknown {
+  try {
+    if (!isObj(o) || o.version !== 1) return o;
+    const out: Record<string, unknown> = { ...o, version: 2 };
+    if (isObj(o.players)) {
+      const players: Record<string, unknown> = { ...o.players };
+      for (const k of ['A', 'B']) {
+        const p = players[k];
+        if (isObj(p) && Array.isArray(p.garage)) players[k] = { ...p, garage: p.garage.map(migrateRecord) };
+      }
+      out.players = players;
+    }
+    if (isObj(o.drafts)) {
+      const drafts: Record<string, unknown> = { ...o.drafts };
+      for (const k of ['A', 'B']) if (drafts[k] !== null && drafts[k] !== undefined) drafts[k] = migrateDraft(drafts[k]);
+      out.drafts = drafts;
+    }
+    if (o.lastRound !== null && o.lastRound !== undefined) out.lastRound = migrateSummary(o.lastRound);
+    if (Array.isArray(o.history)) out.history = o.history.map(migrateSummary);
+    return out;
+  } catch {
+    return o;
+  }
+}
+
+/** Parse a save (version 1 saves are migrated to SAVE_VERSION). Returns null for anything invalid (never throws). */
 export function deserializeMatch(json: string): MatchState | null {
   let o: unknown;
   try {
@@ -208,6 +265,7 @@ export function deserializeMatch(json: string): MatchState | null {
   } catch {
     return null;
   }
+  o = migrateSave(o);
   if (!isObj(o)) return null;
   if (o.version !== SAVE_VERSION) return null;
   if (!Number.isInteger(o.seed)) return null;

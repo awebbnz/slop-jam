@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ECONOMY } from '../src/data/economy';
 import { allocateUnitId, battleResult, deserializeMatch, newMatch, reduce, resumeMatch, serializeMatch } from '../src/game/match';
 import type { MatchAction } from '../src/game/match';
-import { canReady, emptyDraft, pickName, recruitAndPlace, repeatLastPlacements } from '../src/game/rules';
+import { buyUpgrade, canReady, emptyDraft, pickName, recruitAndPlace, repeatLastPlacements } from '../src/game/rules';
 import type { SetupContext } from '../src/game/rules';
 import { SAVE_VERSION } from '../src/game/types';
 import type { MatchState, Phase, SetupDraft } from '../src/game/types';
@@ -368,4 +368,37 @@ describe('a whole scripted match', () => {
     expect(reduce(s, { type: 'nextRound' }).ok).toBe(false);
     console.log(`scripted match: ${log.join(' | ')} => ${s.matchWinner} by ${s.matchEndReason} in ${s.round} rounds`);
   }, 60000);
+});
+
+describe('upgrade purchase in a match flow', () => {
+  it('a unit with an offer buys during setup and the upgrade reaches the battle', () => {
+    let s = readySetup(playSetup(fresh(), ['bruno'], 2));
+    s = readySetup(playSetup(s, ['bruno'], 2));
+    // Give A's first unit an offer by editing the state (offers normally come from level-ups).
+    const rec0 = s.players.A.garage[0]!;
+    const withOffer = { ...rec0, level: 2, offer: { level: 2, ids: ['lead', 'hp_up'] } };
+    s = { ...s, players: { ...s.players, A: { ...s.players.A, garage: s.players.A.garage.map((u) => (u.id === rec0.id ? withOffer : u)) } } };
+    s = must(s, { type: 'startBattle' });
+    s = must(s, { type: 'battleDone' });
+    s = must(s, { type: 'nextRound' });
+    // round 2: B first
+    s = readySetup(playSetup(s, ['bruno'], 2));
+    s = must(s, { type: 'beginSetup' });
+    const map = generateTerrain(s.seed);
+    const ctx: SetupContext = { map, round: s.round, player: s.players.A };
+    let draft: SetupDraft = repeatLastPlacements(ctx, s.drafts.A ?? emptyDraft('A'));
+    const bought = buyUpgrade(ctx, draft, rec0.id, 'hp_up');
+    expect(bought.ok).toBe(true);
+    if (!bought.ok) return;
+    draft = bought.draft;
+    s = must(s, { type: 'updateDraft', draft });
+    s = readySetup(s);
+    expect(s.phase).toBe('battleReady');
+    const simIdx = s.battle!.recordIds.indexOf(rec0.id);
+    expect(simIdx).toBeGreaterThanOrEqual(0);
+    expect(s.battle!.units[simIdx]!.effects.some((e) => e.id === 'hp_up')).toBe(true);
+    const after = s.players.A.garage.find((u) => u.id === rec0.id)!;
+    expect(after.upgrades.some((u) => u.id === 'hp_up')).toBe(true);
+    expect(s.lastRound!.sides.A.upgrades).toBeGreaterThan(0);
+  });
 });

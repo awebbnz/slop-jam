@@ -15,6 +15,12 @@ export interface SetupCard {
   readonly deployed: boolean; // garage unit already on the board (card dimmed with a "On board" tag)
   readonly affordable: boolean; // false: greyed, still clickable (the app explains why)
   readonly discardable: boolean; // show a small "✕" discard button on the card (garage only)
+  /** Title earned by kills ("the Brave"), shown under the name; null for none (tray: null). */
+  readonly title: string | null;
+  /** Level-up offer: 'available' (unbought: a "⬆" badge that draws the eye), 'bought' (bought this setup: a "✓" badge), 'none'. */
+  readonly offer: 'none' | 'available' | 'bought';
+  /** Upgrades owned (count of ranks), shown as a small number; 0 hides it. */
+  readonly upgrades: number;
   readonly stats: {
     readonly hp: number;
     readonly damage: number;
@@ -53,6 +59,56 @@ export interface SetupHudModel {
   readonly timeTotal: number | null;
   /** One-line hint or error, e.g. "Over the deployment cap". '' for none. */
   readonly message: string;
+  /** Supply left after this setup's deployment and upgrades (shown next to Supply). */
+  readonly supplyLeft: number;
+  /** Upgrade panel for the selected garage unit (card or placed unit), or null to hide it. */
+  readonly unitPanel: UnitPanelModel | null;
+}
+
+/** One upgrade card in the unit panel. */
+export interface UpgradeCardModel {
+  readonly id: string;
+  readonly name: string;
+  /** One line from UpgradeDef.text. */
+  readonly text: string;
+  readonly tier: 'common' | 'class' | 'rare';
+  /** Rank this card gives (1 for most; Lead II = 2). Shown as a roman numeral when maxRank > 1. */
+  readonly rank: number;
+  readonly maxRank: number;
+  readonly price: number;
+  /**
+   * 'buy': can be bought (button "Buy  N"). 'bought': bought this setup (highlighted, button "Undo"
+   * calls onCancelPurchase). 'locked': another card of this offer was bought (dimmed, no button).
+   * 'poor': not enough supply (dimmed, button disabled, reason shown). 'blocked': excluded by an
+   * owned upgrade (dimmed, button disabled, reason shown).
+   */
+  readonly state: 'buy' | 'bought' | 'locked' | 'poor' | 'blocked';
+  /** Short reason for 'poor' / 'blocked', '' otherwise. */
+  readonly reason: string;
+}
+
+export interface UnitPanelModel {
+  readonly unitId: number;
+  readonly kind: UnitKind;
+  /** Display name with title, e.g. "Pip the Brave". */
+  readonly name: string;
+  readonly level: number;
+  readonly maxLevel: number;
+  readonly xp: number;
+  /** XP for the next level, or null at the top level (bar shows full, text "Max level"). */
+  readonly nextLevelXp: number | null;
+  /** XP the current level started at (for the bar). */
+  readonly levelXp: number;
+  readonly wrecked: boolean;
+  readonly kills: number;
+  /** Owned upgrades (after this setup's purchase): name with roman rank when maxRank > 1, e.g. "Lead II". */
+  readonly owned: readonly { readonly name: string; readonly text: string; readonly tier: 'common' | 'class' | 'rare' }[];
+  /** The unit's level-up offer (bought or not), empty when it has none. */
+  readonly offer: readonly UpgradeCardModel[];
+  /** Level that unlocked the offer, or null. */
+  readonly offerLevel: number | null;
+  /** One line under the offer, e.g. "Buy one now or save it for a later round" / "Level up to get upgrade offers". */
+  readonly hint: string;
 }
 
 export interface SetupHudCallbacks {
@@ -65,6 +121,9 @@ export interface SetupHudCallbacks {
   onRepeatLast(): void; // button "Repeat last setup"
   onReady(): void; // big button, key Enter
   onCancel(): void; // key Escape: clear selection
+  onBuyUpgrade(unitId: number, upgradeId: string): void; // "Buy" on an offer card
+  onCancelPurchase(unitId: number): void; // "Undo" on the bought card
+  onClosePanel(): void; // "✕" on the unit panel (the app clears the selection)
 }
 
 export interface SetupHud {
@@ -115,6 +174,9 @@ export function cardsSignature(model: SetupHudModel): string {
       c.deployed ? 1 : 0,
       c.affordable ? 1 : 0,
       c.discardable ? 1 : 0,
+      c.title ?? '',
+      c.offer,
+      c.upgrades,
       c.stats.hp,
       c.stats.damage,
       c.stats.range,
@@ -128,6 +190,32 @@ export function cardsSignature(model: SetupHudModel): string {
     model.garage.map(part).join(';'),
     model.tray.map(part).join(';'),
   ].join('|');
+}
+
+/** Pure: 1 -> 'I', 2 -> 'II', 3 -> 'III', other -> the number. */
+export function romanRank(n: number): string {
+  return n === 1 ? 'I' : n === 2 ? 'II' : n === 3 ? 'III' : String(n);
+}
+
+/** Pure: signature of everything the unit panel shows. Equal signature = no rebuild needed. */
+export function panelSignature(panel: UnitPanelModel | null): string {
+  if (panel === null) return '';
+  return JSON.stringify([
+    panel.unitId,
+    panel.kind,
+    panel.name,
+    panel.level,
+    panel.maxLevel,
+    panel.xp,
+    panel.nextLevelXp,
+    panel.levelXp,
+    panel.wrecked ? 1 : 0,
+    panel.kills,
+    panel.owned.map((o) => [o.name, o.text, o.tier]),
+    panel.offer.map((o) => [o.id, o.name, o.text, o.tier, o.rank, o.maxRank, o.price, o.state, o.reason]),
+    panel.offerLevel,
+    panel.hint,
+  ]);
 }
 
 const CSS = `
@@ -186,6 +274,39 @@ background:${CREAM};border:3px solid ${NAVY};border-radius:12px;font-size:13px}
 .shud .stat b{display:block;height:100%;background:${NAVY}}
 .shud .tag{margin-top:3px;font-size:9px;text-align:center;border-radius:6px;background:#e8e2cc}
 .shud .tag.wr{background:#ffd9d2}
+.shud .ctitle{font-size:10px;font-weight:600;opacity:.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shud .badge{position:absolute;bottom:-9px;right:-9px;width:24px;height:24px;border:3px solid ${NAVY};border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;line-height:1;pointer-events:none}
+.shud .badge.up{background:${ORANGE};color:${NAVY};animation:shudpulse 1.2s ease-in-out infinite}
+.shud .badge.ok{background:#5fd068;color:${NAVY}}
+@keyframes shudpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.2)}}
+@media (prefers-reduced-motion:reduce){.shud .badge.up{animation:none}}
+.shud .tag.up{background:#ffe9a8}
+.shud .upanel{top:84px;left:10px;width:250px;max-height:calc(100% - 84px - 170px);overflow-y:auto;box-shadow:none;padding:8px;display:flex;flex-direction:column;gap:6px}
+.shud .upanel[hidden]{display:none}
+.shud .uhead{display:flex;align-items:center;gap:6px}
+.shud .uhead .portrait{width:34px;flex:0 0 auto;font-size:16px}
+.shud .uhead .uname{flex:1 1 auto;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shud .uhead button{width:26px;height:26px;flex:0 0 auto;padding:0;border-radius:50%;font-size:12px;background:#fff}
+.shud .xpbar{height:12px;border:3px solid ${NAVY};border-radius:8px;background:#e8e2cc;overflow:hidden}
+.shud .xpbar b{display:block;height:100%;background:${TEAL}}
+.shud .usec{font-size:11px;opacity:.8;margin-top:2px}
+.shud .chips{display:flex;flex-wrap:wrap;gap:4px}
+.shud .chip{padding:2px 6px;background:#fff;border:2px solid ${NAVY};border-left-width:6px;border-radius:6px;font-size:11px}
+.shud .chip.class{border-left-color:#3d7be0}
+.shud .chip.rare{border-left-color:#9a4fd0}
+.shud .chip.common{border-left-color:#8a8fa8}
+.shud .ucard{padding:5px;background:#fff;border:3px solid ${NAVY};border-left-width:7px;border-radius:10px;display:flex;flex-direction:column;gap:3px}
+.shud .ucard.class{border-left-color:#3d7be0}
+.shud .ucard.rare{border-left-color:#9a4fd0}
+.shud .ucard.common{border-left-color:#8a8fa8}
+.shud .ucard.bought{outline:3px solid ${YELLOW};outline-offset:0;background:#fffbe6}
+.shud .ucard.locked,.shud .ucard.poor,.shud .ucard.blocked{opacity:.55}
+.shud .ucard .uc-top{display:flex;justify-content:space-between;gap:4px;font-size:12px}
+.shud .ucard .utier{font-size:9px;font-weight:600;opacity:.75;text-transform:uppercase}
+.shud .ucard .utext{font-size:11px;font-weight:600}
+.shud .ucard .ureason{font-size:10px;font-weight:600;color:#b8402f}
+.shud .ucard button{height:26px;font-size:12px}
+.shud .uhint{font-size:10px;font-weight:600;opacity:.75}
 .shud .x{position:absolute;top:-8px;left:-8px;width:20px;height:20px;padding:0;border-width:2px;border-bottom-width:3px;border-radius:50%;font-size:10px;background:#fff}
 `;
 
@@ -211,6 +332,47 @@ const STANCES: ReadonlyArray<readonly [Stance, string]> = [
 const RING_R = 16;
 const RING_C = 2 * Math.PI * RING_R;
 
+function panelHtml(p: UnitPanelModel, side: Side): string {
+  const xpFrac = p.nextLevelXp === null ? 1 : fraction(p.xp - p.levelXp, p.nextLevelXp - p.levelXp);
+  const xpText = p.nextLevelXp === null ? 'Max level' : `${p.xp} / ${p.nextLevelXp} XP`;
+  const owned =
+    p.owned.length === 0
+      ? '<div class="small">None yet</div>'
+      : `<div class="chips">${p.owned
+          .map((o) => `<span class="chip ${o.tier}" title="${esc(o.text)}">${esc(o.name)}</span>`)
+          .join('')}</div>`;
+  const offerCard = (o: UpgradeCardModel): string => {
+    const rank = o.maxRank > 1 ? ` ${romanRank(o.rank)}` : '';
+    const label = `Buy · ${o.price}`;
+    let btn = '';
+    if (o.state === 'buy') btn = `<button data-act="buy" data-id="${esc(o.id)}">${label}</button>`;
+    else if (o.state === 'bought') btn = `<button data-act="undo">Undo</button>`;
+    else if (o.state === 'poor' || o.state === 'blocked')
+      btn =
+        `<button disabled>${label}</button>` + (o.reason !== '' ? `<div class="ureason">${esc(o.reason)}</div>` : '');
+    return (
+      `<div class="ucard ${o.tier} ${o.state}">` +
+      `<div class="uc-top"><span>${esc(o.name)}${rank}</span><span class="utier">${esc(o.tier)}</span></div>` +
+      `<div class="utext">${esc(o.text)}</div>${btn}</div>`
+    );
+  };
+  const offer =
+    p.offer.length > 0
+      ? `<div class="usec">Level ${p.offerLevel ?? p.level} offer</div>` + p.offer.map(offerCard).join('')
+      : '';
+  return (
+    `<div class="uhead"><div class="portrait ${side}">${esc(kindLabel(p.kind).charAt(0))}</div>` +
+    `<div class="uname" title="${esc(p.name)}">${esc(p.name)}</div>` +
+    `<button data-act="close" title="Close">✕</button></div>` +
+    `<div>Level ${p.level} / ${p.maxLevel}${p.wrecked ? ' <span class="tag wr" style="padding:0 5px">😠 Wrecked</span>' : ''}</div>` +
+    `<div class="xpbar"><b style="width:${Math.round(xpFrac * 100)}%"></b></div>` +
+    `<div class="small">${esc(xpText)} · ${p.kills} kill${p.kills === 1 ? '' : 's'}</div>` +
+    `<div class="usec">Upgrades</div>${owned}` +
+    offer +
+    (p.hint !== '' ? `<div class="uhint">${esc(p.hint)}</div>` : '')
+  );
+}
+
 function cardHtml(c: SetupCard, side: Side, selected: boolean): string {
   const cls = ['card'];
   if (selected) cls.push('sel');
@@ -220,14 +382,23 @@ function cardHtml(c: SetupCard, side: Side, selected: boolean): string {
   const bar = (label: string, v: number): string =>
     `<div class="stat"><span>${label}</span><i><b style="width:${Math.round(fraction(v, 1) * 100)}%"></b></i></div>`;
   const tags =
-    (c.wrecked ? '<div class="tag wr">😠 Wrecked</div>' : '') + (c.deployed ? '<div class="tag">On board</div>' : '');
+    (c.wrecked ? '<div class="tag wr">😠 Wrecked</div>' : '') +
+    (c.deployed ? '<div class="tag">On board</div>' : '') +
+    (c.upgrades > 0 ? `<div class="tag up">⬆${c.upgrades}</div>` : '');
+  const badge =
+    c.offer === 'available'
+      ? '<div class="badge up" title="Level-up offer: click to upgrade">⬆</div>'
+      : c.offer === 'bought'
+        ? '<div class="badge ok" title="Upgrade bought">✓</div>'
+        : '';
   const x = c.discardable ? `<button class="x" data-act="discard" title="Discard">✕</button>` : '';
   return (
     `<div class="${cls.join(' ')}" data-key="${esc(c.key)}">` +
     `<div class="portrait ${side}">${esc(kindLabel(c.kind).charAt(0))}</div>` +
     `<div class="cname" title="${esc(c.name)}">${esc(c.name)}</div>` +
+    (c.title !== null ? `<div class="ctitle" title="${esc(c.title)}">${esc(c.title)}</div>` : '') +
     `<div class="pips">${pips}</div>` +
-    `<div class="cost">${c.cost}</div>${x}` +
+    `<div class="cost">${c.cost}</div>${x}${badge}` +
     bar('HP', c.stats.hp) +
     bar('DMG', c.stats.damage) +
     bar('RNG', c.stats.range) +
@@ -265,6 +436,7 @@ export function createSetupHud(root: HTMLElement, callbacks: SetupHudCallbacks):
       <div class="btn"><button data-id="repeat">Repeat last setup</button></div>
       <div class="btn"><button class="ready" data-id="ready">READY</button><span class="key">Enter</span></div>
     </div>
+    <div class="panel upanel" data-id="upanel" style="display:none"></div>
     <div class="msg" data-id="msg" style="display:none"></div>
     <div class="panel tray" data-id="tray"></div>`;
   root.appendChild(style);
@@ -289,6 +461,7 @@ export function createSetupHud(root: HTMLElement, callbacks: SetupHudCallbacks):
   const readyBtn = q<HTMLButtonElement>('ready');
   const msgEl = q('msg');
   const trayEl = q('tray');
+  const panelEl = q('upanel');
   const stanceBtns = Array.from(el.querySelectorAll<HTMLButtonElement>('[data-stance]'));
 
   const listeners: Array<[EventTarget, string, EventListener]> = [];
@@ -342,6 +515,18 @@ export function createSetupHud(root: HTMLElement, callbacks: SetupHudCallbacks):
     callbacks.onSelectCard(key);
   }) as EventListener);
 
+  // Unit panel (event delegation).
+  on(panelEl, 'click', ((e: Event) => {
+    const target = e.target as HTMLElement | null;
+    if (!target || typeof target.closest !== 'function') return;
+    const btn = target.closest('button[data-act]') as HTMLButtonElement | null;
+    if (!btn || btn.disabled || panelUnitId === null) return;
+    const act = btn.dataset.act;
+    if (act === 'close') callbacks.onClosePanel();
+    else if (act === 'undo') callbacks.onCancelPurchase(panelUnitId);
+    else if (act === 'buy' && btn.dataset.id) callbacks.onBuyUpgrade(panelUnitId, btn.dataset.id);
+  }) as EventListener);
+
   // Keep pointer events on the HUD from reaching the board's canvas handlers.
   on(el, 'pointerdown', ((e: Event) => e.stopPropagation()) as EventListener);
   on(el, 'click', ((e: Event) => e.stopPropagation()) as EventListener);
@@ -386,6 +571,8 @@ export function createSetupHud(root: HTMLElement, callbacks: SetupHudCallbacks):
   }) as EventListener);
 
   let lastSig = '';
+  let lastPanelSig = '';
+  let panelUnitId: number | null = null;
 
   return {
     setModel(m) {
@@ -397,7 +584,7 @@ export function createSetupHud(root: HTMLElement, callbacks: SetupHudCallbacks):
         shapeEl.className = `shape ${sc}`;
       }
       setText('player', playerEl, m.playerName);
-      setText('supply', supplyEl, `Supply ${m.supply}`);
+      setText('supply', supplyEl, `Supply ${m.supply} (left ${m.supplyLeft})`);
       setText('oppo', oppoEl, `${m.opponentName}: ${m.opponentSupply}`);
       setText('cap', capEl, `Cap left ${formatCapLeft(m.left, m.cap)}`);
       setStyle('capfill', capFill, 'width', `${(fraction(m.left, m.cap) * 100).toFixed(1)}%`);
@@ -428,6 +615,17 @@ export function createSetupHud(root: HTMLElement, callbacks: SetupHudCallbacks):
       // Message.
       setStyle('msgDisp', msgEl, 'display', m.message === '' ? 'none' : '');
       setText('msg', msgEl, m.message);
+
+      // Unit panel, only when it changed.
+      const psig = panelSignature(m.unitPanel);
+      if (psig !== lastPanelSig) {
+        lastPanelSig = psig;
+        panelUnitId = m.unitPanel ? m.unitPanel.unitId : null;
+        const scroll = panelEl.scrollTop;
+        panelEl.innerHTML = m.unitPanel ? panelHtml(m.unitPanel, m.side) : '';
+        panelEl.style.display = m.unitPanel ? '' : 'none';
+        panelEl.scrollTop = scroll;
+      }
 
       // Card strip, only when it changed.
       const sig = cardsSignature(m);
