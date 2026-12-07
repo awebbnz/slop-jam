@@ -39,7 +39,7 @@ const hurt = (amount: number): EffectDef => ({
   id: `hurt${amount}`,
   hooks: { onBattleStart: (ctx, self) => void ctx.damage({ sourceId: self.id, targetId: self.id, amount, weapon: 'effect' }) },
 });
-/** Test-only: the carrier takes 25 damage once, at tick 60 (a zippy: 31 -> 6, below 30%). */
+/** Test-only: the carrier takes 32 damage once, at tick 60 (a zippy: 40 -> 8, below 30%). */
 const HURT_LATE: EffectDef = {
   id: 'hurt_late',
   periodTicks: 60,
@@ -47,7 +47,7 @@ const HURT_LATE: EffectDef = {
     onPeriodic: (ctx, self, fx) => {
       if (fx.counter !== 0) return;
       fx.counter = 1;
-      ctx.damage({ sourceId: self.id, targetId: self.id, amount: 25, weapon: 'effect' });
+      ctx.damage({ sourceId: self.id, targetId: self.id, amount: 32, weapon: 'effect' });
     },
   },
 };
@@ -400,7 +400,7 @@ describe('hit_and_run', () => {
     expect(u.hp).toBe(UNITS.zippy.maxHp);
     expect(cheb(u)).toBeGreaterThan(1);
     for (let i = 0; i < 100; i++) events.push(...step(world, state));
-    expect(u.hp).toBe(UNITS.zippy.maxHp - 25);
+    expect(u.hp).toBe(UNITS.zippy.maxHp - 32);
     expect(cheb(u)).toBeLessThanOrEqual(1);
     const at = [u.x, u.y];
     expect(u.moveCost).toBe(0);
@@ -412,7 +412,7 @@ describe('hit_and_run', () => {
   it('without the upgrade the same zippy stays where it was engaged', () => {
     const { state, world } = run([unit(1, 'A', 'zippy', 10, 8, ['hurt_late']), unit(2, 'B', 'patch', 10, 16, ['still'])], 160);
     void world;
-    expect(unitById(state, 1).hp).toBe(UNITS.zippy.maxHp - 25);
+    expect(unitById(state, 1).hp).toBe(UNITS.zippy.maxHp - 32);
     expect(cheb(unitById(state, 1))).toBeGreaterThan(1);
   });
 
@@ -433,7 +433,7 @@ describe('hit_and_run', () => {
       const ev = step(world, state);
       if (u.hp * BP < u.stats.maxHp * 3000 && u.moveCost > 0 && fires(ev, 1).length > 0) firedWhileRetreating++;
     }
-    expect(u.hp).toBe(UNITS.zippy.maxHp - 25);
+    expect(u.hp).toBe(UNITS.zippy.maxHp - 32);
     expect(firedWhileRetreating).toBeGreaterThan(0);
   });
 });

@@ -15,8 +15,8 @@ Cute, chunky, fully animated tanks and mechs: deliberately **not realistic**. Pr
 - **Production:** start with procedurally drawn placeholder sprites (canvas shapes) so the game is playable before art exists; swap in a hand-drawn atlas later.
 
 ## Board
-- 36 columns (wide) x 24 rows (deep) of small square tiles, raised as chunky columns from 0 to +5 steps (hills only, no pits). The fine grid and low steps make gentle, smooth hills (stepped terrain like a toy diorama, with visible cliff sides). Height is shown with darker side faces and a subtle tint per level so it reads at a glance.
-- Rows 1-12 belong to Player A, rows 13-24 to Player B (each half is 36 x 12).
+- 72 columns (wide) x 48 rows (deep) of small square tiles (36 x 24 before S8b), raised as chunky columns from 0 to +5 steps (hills only, no pits). The fine grid and low steps make gentle, smooth hills (stepped terrain like a toy diorama, with visible cliff sides). Height is shown with darker side faces and a subtle tint per level so it reads at a glance.
+- Rows 1-24 belong to Player A, rows 25-48 to Player B (each half is 72 x 24).
 - Checker pattern in two soft tones (mint/light-green, sand/cream). Each player's half has a slight tint toward their team colour.
 - **Midline:** a shallow river with stepping-stone bridges (decorative; no gameplay effect in MVP) so the split reads clearly. Placement highlight shows only the legal half.
 - Edges: raised chunky "toy diorama" border with a cartoon sky backdrop; the board floats above a gradient void.

@@ -226,7 +226,7 @@ describe('drafts', () => {
     expect(err(placeUnit(ctx, d, 99, 0, 0))).toBe('unknown-unit');
     const d1 = ok(placeUnit(ctx, d, 1, 0, 0));
     expect(err(placeUnit(ctx, d1, 1, 4, 0))).toBe('already-placed');
-    expect(err(placeUnit(ctx, d1, 2, 0, 11))).toBe('out-of-half');
+    expect(err(placeUnit(ctx, d1, 2, 0, 23))).toBe('out-of-half');
     expect(err(placeUnit(ctx, d1, 2, 1, 1))).toBe('overlap');
     // order: out-of-half before overlap, unknown before already-placed
     expect(err(placeUnit(ctx, d1, 99, 0, 0))).toBe('unknown-unit');
@@ -260,7 +260,7 @@ describe('drafts', () => {
     ]);
     expect(r.placements).toEqual([{ unitId: 10, x: 6, y: 6, stance: 'balanced' }]);
     expect(err(recruitAndPlace(ctxOf(q), r, 'zippy', 11, 'X', 6, 6))).toBe('overlap');
-    expect(err(recruitAndPlace(ctxOf(q), r, 'zippy', 11, 'X', 0, 11))).toBe('out-of-half');
+    expect(err(recruitAndPlace(ctxOf(q), r, 'zippy', 11, 'X', 0, 23))).toBe('out-of-half');
     // failed recruit leaves the input draft without it
     expect(r.recruits.length).toBe(1);
     // over-cap: patch 2 + stompy 5 + stompy 5 = 12 > 10
@@ -287,7 +287,7 @@ describe('drafts', () => {
     // moving onto itself (shift by one) is fine
     expect(err(moveUnit(ctx, d, 1, 1, 0))).toBeUndefined();
     expect(err(moveUnit(ctx, d, 3, 8, 8))).toBe('not-placed');
-    expect(err(moveUnit(ctx, d, 1, 8, 11))).toBe('out-of-half');
+    expect(err(moveUnit(ctx, d, 1, 8, 23))).toBe('out-of-half');
     expect(err(moveUnit(ctx, d, 1, 5, 1))).toBe('overlap');
   });
 
@@ -386,8 +386,8 @@ describe('buildBattleInput', () => {
     da = ok(placeUnit(ctxOf(pa), da, 2, 2, 0, 'aggressive'));
     da = ok(placeUnit(ctxOf(pa), da, 5, 4, 0));
     let db = emptyDraft('B');
-    db = ok(placeUnit(ctxOf(pb), db, 12, 0, 12, 'defensive'));
-    db = ok(placeUnit(ctxOf(pb), db, 11, 2, 12));
+    db = ok(placeUnit(ctxOf(pb), db, 12, 0, 24, 'defensive'));
+    db = ok(placeUnit(ctxOf(pb), db, 11, 2, 24));
     return { A: da, B: db };
   }
 
@@ -419,13 +419,13 @@ describe('buildBattleInput', () => {
       stance: 'aggressive',
       effects: [{ id: 'wrecked', stacks: 1 }],
     });
-    expect(b.units[1]).toMatchObject({ kind: 'shelly', side: 'B', x: 2, y: 12, effects: [] });
+    expect(b.units[1]).toMatchObject({ kind: 'shelly', side: 'B', x: 2, y: 24, effects: [] });
     expect(b.units[3]).toMatchObject({ kind: 'patch', stance: 'defensive' });
   });
 
   it('includes recruits and is accepted by simulate()', () => {
     const d = drafts();
-    const dr = ok(recruitAndPlace(ctxOf(pb), d.B, 'stompy', 40, 'Rex', 6, 12));
+    const dr = ok(recruitAndPlace(ctxOf(pb), d.B, 'stompy', 40, 'Rex', 6, 24));
     const b = buildBattleInput(99, 1, players, { A: d.A, B: dr });
     expect(new Set(b.units.map((u) => u.id)).size).toBe(b.units.length);
     expect(b.units.some((u) => u.kind === 'stompy')).toBe(true);
@@ -491,8 +491,8 @@ describe('resolveRound', () => {
     da = ok(discardUnit(pa, da, 3));
     da = ok(recruitAndPlace(ctxOf(pa), da, 'zippy', 21, 'Newbie', 18, 8));
     let db = emptyDraft('B');
-    db = ok(placeUnit(ctxOf(pb), db, 11, 10, 14, 'aggressive'));
-    db = ok(placeUnit(ctxOf(pb), db, 12, 14, 14, 'aggressive'));
+    db = ok(placeUnit(ctxOf(pb), db, 11, 10, 26, 'aggressive'));
+    db = ok(placeUnit(ctxOf(pb), db, 12, 14, 26, 'aggressive'));
     const frozenA = JSON.stringify(da);
     const frozenPlayers = JSON.stringify(players);
     const battle = buildBattleInput(5, 1, players, { A: da, B: db });
@@ -572,9 +572,9 @@ describe('resolveRound', () => {
     da = ok(placeUnit(ctxOf(pa), da, 1, 0, 0));
     da = ok(placeUnit(ctxOf(pa), da, 2, 2, 0, 'defensive'));
     let db = emptyDraft('B');
-    db = ok(placeUnit(ctxOf(pb), db, 11, 0, 12));
-    db = ok(placeUnit(ctxOf(pb), db, 12, 2, 12));
-    db = ok(placeUnit(ctxOf(pb), db, 13, 4, 12));
+    db = ok(placeUnit(ctxOf(pb), db, 11, 0, 24));
+    db = ok(placeUnit(ctxOf(pb), db, 12, 2, 24));
+    db = ok(placeUnit(ctxOf(pb), db, 13, 4, 24));
     // Round 1: sim ids 1:A1, 2:B11, 3:A2, 4:B12, 5:B13
     const battle = buildBattleInput(1, 1, players, { A: da, B: db });
     expect(battle.recordIds).toEqual([1, 11, 2, 12, 13]);
@@ -641,7 +641,7 @@ describe('resolveRound', () => {
     let da = emptyDraft('A');
     da = ok(placeUnit(ctxOf(pa, 5), da, 1, 0, 0));
     let db = emptyDraft('B');
-    db = ok(placeUnit(ctxOf(pb), db, 11, 0, 12));
+    db = ok(placeUnit(ctxOf(pb), db, 11, 0, 24));
     const battle = buildBattleInput(1, 1, { A: pa, B: pb }, { A: da, B: db });
     const draw = {
       events: [],

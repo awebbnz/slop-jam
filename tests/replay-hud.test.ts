@@ -16,3 +16,10 @@ describe('formatTicks', () => {
     expect(formatTicks(NaN)).toBe('0:00');
   });
 });
+
+describe('formatTicks long battles', () => {
+  it('shows minutes up to the 300 s cap', () => {
+    expect(formatTicks(2700)).toBe('2:15');
+    expect(formatTicks(6000)).toBe('5:00');
+  });
+});

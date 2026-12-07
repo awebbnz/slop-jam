@@ -52,9 +52,12 @@ describe('chooseTarget', () => {
   });
 
   it('gives a unit with no weapons 0', () => {
+    // Patch has carried a melee wrench since S8b; take it away to test a weaponless unit.
+    const unarmed = { ...rules, units: { ...rules.units, patch: { ...rules.units.patch, secondary: null } } };
     const me = mk(1, 'A', 'patch', 10, 10);
     const units = [me, mk(2, 'B', 'pip', 10, 12)];
-    expect(chooseTarget(map, rules, units, vis(units), me)).toBe(0);
+    expect(chooseTarget(map, unarmed, units, vis(units), me)).toBe(0);
+    expect(chooseTarget(map, rules, units, vis(units), me)).toBe(2);
   });
 
   it('Zippy prefers a farther Boomer over a nearer Pip, else nearest', () => {

@@ -6,11 +6,14 @@ export const END_TAIL_SECONDS = 1.5;
 /** Largest wall-clock step accepted per frame (a background tab must not jump the battle). */
 export const MAX_FRAME_SECONDS = 0.1;
 
+/** Playback speed multipliers; toggleSpeed cycles 1 -> 2 -> 4 -> 1. */
+export type ReplaySpeed = 1 | 2 | 4;
+
 export interface ReplayClock {
   /** Playback time in ticks. Runs to endTick + the tail, then stops. */
   readonly t: number;
   readonly playing: boolean;
-  readonly speed: 1 | 2;
+  readonly speed: ReplaySpeed;
   /** True once t has reached endTick (the result is decided). */
   readonly ended: boolean;
   /** Advance by a wall-clock step in seconds (clamped to MAX_FRAME_SECONDS). */
@@ -29,7 +32,7 @@ export function createReplayClock(endTick: number): ReplayClock {
   const limit = endTick + END_TAIL_SECONDS * TICKS_PER_SECOND;
   let t = 0;
   let playing = true;
-  let speed: 1 | 2 = 1;
+  let speed: ReplaySpeed = 1;
   const clamp = (v: number): number => Math.min(limit, Math.max(0, v));
   return {
     get t() {
@@ -54,7 +57,7 @@ export function createReplayClock(endTick: number): ReplayClock {
       playing = !playing;
     },
     toggleSpeed() {
-      speed = speed === 1 ? 2 : 1;
+      speed = speed === 1 ? 2 : speed === 2 ? 4 : 1;
     },
     restart() {
       t = 0;

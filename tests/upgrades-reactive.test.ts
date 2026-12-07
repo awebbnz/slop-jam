@@ -383,9 +383,9 @@ describe('stickyBomb', () => {
 
 describe('reactiveArmour', () => {
   // Carrier: pip (A, id 1, armour 0) at (10,10), centre (11000, 11000). Shock-wave below 50% hp
-  // (hp * 10000 < maxHp * 5000: hp <= 27 for 56 max hp), radius 3000, raw damage 10.
+  // (hp * 10000 < maxHp * 5000: hp <= 36 for 73 max hp), radius 3000, raw damage 10.
   const PH = UNITS.pip.maxHp;
-  const PHALF = PH / 2; // 28: exactly half is not below the threshold
+  const PHALF = Math.ceil(PH / 2); // 37: half is 36.5, so 37 hp is the lowest hp that is not below the threshold
   const shock: EffectDef = { id: 'shock', hooks: reactiveArmour({ id: 'shock', hpBp: 5000, radiusMilli: 3000, damage: 10 }) };
   const dazedFx = [ref('still'), ref('dazed')];
   const procs = (events: readonly SimEvent[]) => ofType(events, 'proc').filter((e) => e.effectId === 'shock');
@@ -394,7 +394,7 @@ describe('reactiveArmour', () => {
     ofType(events, 'damage').filter((e) => e.sourceId === 1 && e.weapon === 'effect' && e.targetId === targetId);
 
   it('triggers once when hp drops below the threshold: enemies inside the radius take the damage after armour', () => {
-    // Hurt: PH - PHALF (hp 28 = exactly half, no trigger), 1 (hp 27: below 50%), 5, 5 (no second trigger).
+    // Hurt: PH - PHALF (hp 37: not below 36.5, no trigger), 1 (hp 36: below 50%), 5, 5 (no second trigger).
     const r = rulesWith(shock, hurt('hurt', [PH - PHALF, 1, 5, 5]));
     const units = [
       carrier('hurt'),
@@ -423,19 +423,19 @@ describe('reactiveArmour', () => {
   });
 
   it('does not trigger above the threshold, and exactly at it (hp * BP >= maxHp * hpBp)', () => {
-    const r = rulesWith(shock, hurt('hurt', [PH - PHALF, 0])); // 56 hp -> 28: 280000 >= 280000
+    const r = rulesWith(shock, hurt('hurt', [PH - PHALF, 0])); // 73 hp -> 37: 370000 >= 365000
     const { events } = runTicks(r, [carrier('hurt'), unit(2, 'B', 'zippy', 10, 12, dazedFx)], 20);
     expect(procs(events)).toHaveLength(0);
-    // bruno, threshold 3000 (default reactive_armour): hp 57 is not below 56.4, hp 56 is.
+    // bruno, threshold 3000 (default reactive_armour): hp 74 is not below 73.2, hp 73 is.
     const BH = UNITS.bruno.maxHp;
-    const edgeHp = Math.floor((BH * 3000) / 10000) + 1; // 57
+    const edgeHp = Math.floor((BH * 3000) / 10000) + 1; // 74
     const bruno = (): UnitSetup[] => [
       unit(1, 'A', 'bruno', 10, 10, [ref('still'), ref('dazed'), ref('hurt'), ref('reactive_armour')]),
       unit(2, 'B', 'pip', 10, 12, dazedFx),
     ];
-    const edge = runTicks(rulesWith(hurt('hurt', [BH - edgeHp + 2])), bruno(), 20); // minus 2 armour: hp 57
+    const edge = runTicks(rulesWith(hurt('hurt', [BH - edgeHp + 2])), bruno(), 20); // minus 2 armour: hp 74
     expect(ofType(edge.events, 'proc')).toHaveLength(0);
-    const below = runTicks(rulesWith(hurt('hurt', [BH - edgeHp + 2, 3])), bruno(), 20); // then 3 - 2 = 1: hp 56
+    const below = runTicks(rulesWith(hurt('hurt', [BH - edgeHp + 2, 3])), bruno(), 20); // then 3 - 2 = 1: hp 73
     expect(ofType(below.events, 'proc')).toEqual([{ type: 'proc', tick: 10, id: 1, effectId: 'reactive_armour', radiusMilli: 3000 }]);
     // Default numbers: 25 damage to a pip (armour 0).
     expect(hitsBy(below.events, 1, 'effect', 2)).toEqual([25]);
@@ -443,7 +443,7 @@ describe('reactiveArmour', () => {
   });
 
   it('does not trigger from a hit that kills the carrier', () => {
-    const r = rulesWith(shock, hurt('hurt', [20, 40]));
+    const r = rulesWith(shock, hurt('hurt', [20, 60])); // 73 -> 53 -> dead
     const { events, state } = runTicks(r, [carrier('hurt'), unit(2, 'B', 'zippy', 10, 12, dazedFx)], 15);
     expect(unitById(state, 1).alive).toBe(false);
     expect(procs(events)).toHaveLength(0);

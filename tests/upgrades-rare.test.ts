@@ -391,15 +391,15 @@ describe('iron_will', () => {
 
   it('hits at or above 50% hp are unchanged, below 50% takenBp is 7000; the check uses hp before the hit', () => {
     const b = start(rulesWith(hurt('h30', [30, 30, 30, 30, 30])), duel([ref('iron_will'), ref('h30')]));
-    unitById(b.state, 1).hp = 150; // threshold is half of the bruno's max hp (94)
+    unitById(b.state, 1).hp = 178; // threshold is half of the bruno's max hp (122)
     run(b, 30);
-    // 150 -> 122 -> 94 -> 66 (hp 94 before the third hit is >= 94: full 28) -> 47 -> 28 (19 each)
+    // 178 -> 150 -> 122 -> 94 (hp 122 before the third hit is >= 122: full 28) -> 75 -> 56 (19 each)
     expect(damageTo1(b)).toEqual([
+      [28, 150],
       [28, 122],
       [28, 94],
-      [28, 66],
-      [19, 47],
-      [19, 28],
+      [19, 75],
+      [19, 56],
     ]);
   });
 
@@ -431,9 +431,9 @@ describe('iron_will', () => {
   });
 
   it('is additive with wrecked: takenBp 10000 + 1500 - 3000 = 8500, and 7500 with damage_reduction', () => {
-    // Wrecked lowers max hp to 150 (floor(188 * 0.8)): the threshold is 75 hp.
+    // Wrecked lowers max hp to 195 (floor(244 * 0.8)): the threshold is 97.5 hp.
     const lone = start(rulesWith(hurt('h30', [30])), duel([ref('wrecked'), ref('iron_will'), ref('h30')]));
-    expect(unitById(lone.state, 1).stats.maxHp).toBe(150);
+    expect(unitById(lone.state, 1).stats.maxHp).toBe(195);
     unitById(lone.state, 1).hp = 59;
     run(lone, 5);
     expect(damageTo1(lone)).toEqual([[23, 36]]); // floor(30 * 0.85) - 2
@@ -443,11 +443,11 @@ describe('iron_will', () => {
     run(all, 5);
     expect(damageTo1(all)).toEqual([[20, 39]]); // floor(30 * 0.75) - 2
 
-    // At 75 hp (exactly half of 150) there is no reduction: 10000 + 1500 - 1000 = 10500.
+    // At 98 hp (the lowest hp not below half of 195, which is 97.5) there is no reduction: 10000 + 1500 - 1000 = 10500.
     const half = start(rulesWith(hurt('h30', [30])), duel([ref('wrecked'), ref('damage_reduction'), ref('iron_will'), ref('h30')]));
-    unitById(half.state, 1).hp = 75;
+    unitById(half.state, 1).hp = 98;
     run(half, 5);
-    expect(damageTo1(half)).toEqual([[29, 46]]); // floor(30 * 1.05) - 2
+    expect(damageTo1(half)).toEqual([[29, 69]]); // floor(30 * 1.05) - 2
   });
 
   it('lowHpGuard never takes takenBp below 0', () => {

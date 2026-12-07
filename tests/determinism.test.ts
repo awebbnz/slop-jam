@@ -15,8 +15,13 @@ interface Golden {
 import goldenRaw from './golden/sim-hashes.json?raw';
 const golden = JSON.parse(goldenRaw) as Golden;
 const simSources = import.meta.glob<string>('../src/sim/**/*.ts', { query: '?raw', import: 'default', eager: true });
-// Measured: 14 of 40 seeds end by elimination within 600 ticks (22 before S8 tuning: 22 -> 14); threshold set a few below.
-const MIN_ELIMINATED = 11;
+// Measured: 14 of 40 seeds ended by elimination within 600 ticks on the 36 x 24 board after the S8
+// tuning. On the 72 x 48 board (S8b) battles run about 60-90 s, so only 2 of 40 end within 600
+// ticks (30 s); how battles end at full length is measured by `npm run battle:stats`.
+const MIN_ELIMINATED = 1;
+// The budget was 10 s on 36 x 24. On 72 x 48 (4x the tiles, every unit still walking to contact) the
+// 40 battles took 38 s before the S8b A* speed-up, about 11 s alone and 14 s in the full suite after.
+const MAX_MS_40_BATTLES = 25000;
 const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
 
 const t0 = performance.now();
@@ -151,9 +156,9 @@ describe('sim behaviour', () => {
     expect(eliminated).toBeGreaterThanOrEqual(MIN_ELIMINATED);
   });
 
-  it('40 battles of 600 ticks run in under 10 seconds', () => {
+  it('40 battles of 600 ticks run within the time budget', () => {
     console.log(`40 battles took ${Math.round(elapsedMs)} ms`);
-    expect(elapsedMs).toBeLessThan(10000);
+    expect(elapsedMs).toBeLessThan(MAX_MS_40_BATTLES);
   });
 });
 

@@ -18,6 +18,7 @@ export type SoundId =
   | 'missile' // missile launch
   | 'bomb' // bomb lob
   | 'artillery' // big cannon thump
+  | 'melee' // wrench bonk / clank
   | 'land' // shell / bomb / missile landing (cartoon pop)
   | 'hit' // unit damaged (rubbery bonk)
   | 'shield' // shield absorbed a hit

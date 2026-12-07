@@ -1,7 +1,7 @@
 // Shared simulation types. Pure TypeScript: no DOM, no Three.js.
 // Determinism: whole numbers only in sim state (see docs/06-tech-architecture.md).
 
-/** Player side. A owns rows y < height/2 (0..11 on the 36 x 24 board), B owns the rest (12..23). */
+/** Player side. A owns rows y < height/2 (0..23 on the 72 x 48 board), B owns the rest (24..47). */
 export type Side = 'A' | 'B';
 
 /**
@@ -80,7 +80,8 @@ export function blockInBounds(map: HeightMap, x: number, y: number): boolean {
 
 export type Stance = 'aggressive' | 'balanced' | 'defensive';
 
-export type WeaponKind = 'mg' | 'missile' | 'bomb' | 'artillery';
+/** 'melee' is Patch's wrench: direct, instant, no splash, used only when standing still. */
+export type WeaponKind = 'mg' | 'missile' | 'bomb' | 'artillery' | 'melee';
 
 /** How a weapon may be used while its unit is moving. */
 export type FireWhileMoving = 'yes' | 'slow' | 'no';
@@ -190,6 +191,11 @@ export interface CombatTuning {
   readonly shieldShellBp: number;
   /** Defensive stance: stays within this many tiles (Euclidean, block origins) of its starting block. */
   readonly leashTiles: number;
+  /**
+   * Anti-stalemate (S8b): when no unit has fired for this many ticks, Defensive units are released
+   * (they act as Balanced for the rest of the battle). See TICK ORDER 9 in sim.ts.
+   */
+  readonly defensiveReleaseTicks: number;
   /** Kill XP = victim cost * xpPerCost. */
   readonly xpPerCost: number;
   /** Pending kill XP banks after the killer survives this many ticks. */
@@ -599,6 +605,10 @@ export interface SimState {
   /** Sorted by id, ascending. */
   projectiles: Projectile[];
   nextProjectileId: number;
+  /** Last tick in which a hit landed on any unit (damage to HP or a shield; 0 = none yet). Drives the Defensive release. */
+  lastHitTick: number;
+  /** Tick in which Defensive units were released (they act as Balanced from then on); 0 = not released. */
+  defensiveReleasedAt: number;
   ended: boolean;
   /** '' until the battle has ended. */
   winner: Winner | '';
@@ -696,6 +706,9 @@ export type SimEvent =
   | { type: 'shield'; tick: number; id: number; targetId: number; absorbed: number; shield: number }
   /** Kill XP became pending, banked, or was lost because the unit died first. */
   | { type: 'xp'; tick: number; id: number; amount: number; change: 'pending' | 'banked' | 'lost' }
+  /** No hit landed for tuning.defensiveReleaseTicks: Defensive units act as Balanced from now on (S8b). */
+  | { type: 'release'; tick: number }
+  /** reason 'timeout' means the safety cap was reached; the winner is then always 'draw' (S8b). */
   | { type: 'end'; tick: number; winner: Winner; reason: EndReason };
 
 export interface SimResult {

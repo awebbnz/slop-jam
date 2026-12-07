@@ -247,7 +247,7 @@ describe('draftUnits and buildBattleInput with upgrades', () => {
   it('puts wrecked first, then upgrades in canonical order, and simulate accepts it', () => {
     let da = ok(buyUpgrade(ctxOf(pa), emptyDraft('A'), 1, 'lead'));
     da = ok(placeUnit(ctxOf(pa), da, 1, 2, 0));
-    const db = ok(placeUnit(ctxOf(pb), emptyDraft('B'), 11, 2, 12));
+    const db = ok(placeUnit(ctxOf(pb), emptyDraft('B'), 11, 2, 24));
     const b = buildBattleInput(9, 1, { A: pa, B: pb }, { A: da, B: db });
     const fx = b.units[0]!.effects;
     expect(fx[0]).toEqual({ id: 'wrecked', stacks: 1 });
@@ -279,7 +279,7 @@ describe('resolveRound with progression', () => {
   function run(da: SetupDraft, xp1: number, kills1: number) {
     let d = da;
     d = ok(placeUnit(ctxOf(pa), d, 1, 0, 0));
-    const db = ok(placeUnit(ctxOf(pb), emptyDraft('B'), 11, 0, 12));
+    const db = ok(placeUnit(ctxOf(pb), emptyDraft('B'), 11, 0, 24));
     const drafts = { A: d, B: db };
     const battle = buildBattleInput(5, 1, players, drafts);
     const sim1 = battle.simIds[battle.recordIds.indexOf(1)]!;
@@ -330,7 +330,7 @@ describe('resolveRound with progression', () => {
     expect(l0).toMatchObject({ title: null, newTitle: false });
     const veteran = player('A', [unit(1, 'bruno', { level: 2, xp: 50, kills: 4 })]);
     const da = ok(placeUnit(ctxOf(veteran), emptyDraft('A'), 1, 0, 0));
-    const db = ok(placeUnit(ctxOf(pb), emptyDraft('B'), 11, 0, 12));
+    const db = ok(placeUnit(ctxOf(pb), emptyDraft('B'), 11, 0, 24));
     const battle = buildBattleInput(5, 1, { A: veteran, B: pb }, { A: da, B: db });
     const res = resolveRound(1, { A: veteran, B: pb }, { A: da, B: db }, battle, fakeResult([
       { id: battle.simIds[battle.recordIds.indexOf(1)]!, side: 'A', alive: true, kills: 0, xp: 1 },
@@ -378,9 +378,9 @@ describe('match flow and saves', () => {
         delete u.newTitle;
       }
     }
-    const migrated = deserializeMatch(JSON.stringify(old));
-    expect(migrated).toEqual(withData);
-    expect(migrated!.version).toBe(2);
+    // Saves from before S8b (versions 1 and 2) were made on the 36 x 24 board and are refused.
+    expect(deserializeMatch(JSON.stringify(old))).toBeNull();
+    expect(deserializeMatch(JSON.stringify({ ...withData, version: 2 }))).toBeNull();
   });
 
   it('garbage still returns null', () => {

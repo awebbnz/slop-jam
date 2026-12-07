@@ -19,8 +19,10 @@
 //  3. TARGETING    Each active unit with a weapon picks a target with chooseTarget
 //                  (targeting.ts): Bruno's taunt first, then preferred kinds (Zippy), then the
 //                  most valuable clump (artillery), else the nearest visible enemy; or nothing.
-//                  A healer (no weapons) instead sets healTargetId to the most damaged ally
-//                  (chooseHealTarget, any range), else the nearest ally.
+//                  A healer (a unit with a heal: Patch) first sets healTargetId to the most
+//                  damaged ally (chooseHealTarget, any range), else the nearest ally; if it has
+//                  a weapon (Patch's melee secondary, S8b) it then also picks a target as above.
+//                  A unit with no weapon never has a target.
 //  4. MOVEMENT     Each active unit:
 //                  a. Mid-step: progress += speed. On reaching the step cost the unit arrives:
 //                     its position becomes the destination, the tiles it left are released
@@ -44,8 +46,10 @@
 //                          a block. It still fires in FIRING if its weapon allows. Healed above
 //                          the threshold, it follows the rules below again.
 //                     iii. HEAL. A healer holds if healTargetId is within stats.range (no line
-//                          of sight needed), otherwise walks toward it.
-//                     iv.  FALL BACK. A Defensive unit whose target is inside its primary
+//                          of sight needed), otherwise walks toward it. With no ally left it
+//                          holds: a healer never walks toward an enemy (it only hits enemies that
+//                          come within reach of its melee weapon, in FIRING).
+//                     iv.  FALL BACK. A leashed Defensive unit whose target is inside its primary
 //                          weapon's minimum range steps to the free neighbouring block inside
 //                          its leash that is farthest from the target, if that is farther than
 //                          now (ties to the lower tile index); otherwise it holds.
@@ -54,10 +58,11 @@
 //                          it holds and turns to face the target.
 //                     vi.  ADVANCE. It plans with A* toward a block from which it can attack its
 //                          target, or toward the nearest active enemy if it has no target (then
-//                          the goal also needs its own line of sight). A Defensive unit outside
-//                          its leash plans back into it instead.
-//                     Steps from ii, iii, iv and vi are only started if (1) for a Defensive unit, the
-//                     destination is inside the leash or nearer home than now, and (2) for a unit
+//                          the goal also needs its own line of sight). A leashed Defensive unit
+//                          outside its leash plans back into it instead.
+//                     Steps from ii, iii, iv and vi are only started if (1) for a leashed unit
+//                     (Defensive and not released, TICK ORDER 9) the destination is inside the
+//                     leash or nearer home than now, and (2) for a unit
 //                     that may evade, the destination's centre is not inside a known blast;
 //                     otherwise the unit holds this tick. A started step reserves its block at
 //                     once, so no two units ever overlap. If ii, iii or vi finds no step
@@ -70,7 +75,8 @@
 //                  - A healer whose heal is ready (primaryReadyAt <= T) heals the most damaged
 //                    ally within stats.range by stats.heal, then the next most damaged, up to
 //                    stats.healTargets different allies, and waits heal.interval (if it healed
-//                    at least one).
+//                    at least one). It then also attacks like any other unit (below) if it has
+//                    a weapon; its heal uses primaryReadyAt, its melee secondaryReadyAt.
 //                  - A unit with an active target picks its weapon (weaponSlotFor: the primary,
 //                    or the secondary when the target is inside the primary's minimum range)
 //                    and fires if canAttackFrom its block, the slot is ready, it is not mid-step
@@ -99,9 +105,19 @@
 //                  takes no further damage and the kill belongs to whoever brought it to 0.
 //  8. XP           Each active unit banks its pending XP entries with bankAt <= T.
 //  9. END CHECK    If a side has no living units the other side wins ('eliminated'; both empty
-//                  is a draw). Otherwise at T >= maxTicks the side with more total hp wins
-//                  ('timeout'; equal is a draw). When the battle ends, every living unit banks
-//                  all its pending XP.
+//                  is a draw). Otherwise at T >= maxTicks (the safety cap) the battle is a draw
+//                  ('timeout'); there is no HP tiebreak (S8b). When the battle ends, every living
+//                  unit banks all its pending XP. If it goes on: DEFENSIVE RELEASE. If Defensive
+//                  units are not yet released (defensiveReleasedAt = 0) and
+//                  T - lastHitTick >= tuning.defensiveReleaseTicks, set defensiveReleasedAt = T
+//                  and emit 'release'. lastHitTick is set whenever a hit lands on a unit: any damage
+//                  that is not cancelled (Afterimage) and reaches HP or a shield, from any source
+//                  (shots, splash, Reactive Armour, effects). Firing alone does not count, so
+//                  artillery that keeps missing an evading unit cannot hold off the release (S8b,
+//                  Aidan's choice). Heals do not count. From the next tick on, every Defensive unit
+//                  is "released" and acts as Balanced: no leash, no FALL BACK (4.b.iv), no leash
+//                  check (4.b (1)), no walking back into the leash (4.b.vi). The release is
+//                  battle-wide, for both sides, and never undone. Defensive evades as before.
 //
 // DAMAGE (Runtime.damage). The hit starts as amount, the attacker's damageBp and the target's
 // damageTakenBp (x splashTakenBp for splash hits). If the target is inside a live shield bubble
@@ -279,7 +295,8 @@ class Runtime implements SimContext {
       final: 0,
     };
     const shelter = shelterOf(this.rules, this.state.units, target);
-    if (shelter !== undefined && spec.weapon !== 'mg' && spec.weapon !== 'effect') {
+    // Shells, bombs and missiles are halved inside a bubble; direct hits (machine guns, melee) are not.
+    if (shelter !== undefined && spec.weapon !== 'mg' && spec.weapon !== 'melee' && spec.weapon !== 'effect') {
       hit.takenBp = mulBp(hit.takenBp, this.rules.tuning.shieldShellBp);
     }
     const hooksOn = this.hookDepth < this.rules.tuning.maxHookDepth;
@@ -290,6 +307,8 @@ class Runtime implements SimContext {
         this.runHooks(target, 'modifyDamageTaken', hit);
       }
       if (hit.cancelled || hit.amount <= 0) return 0;
+      // A landed hit (it deals at least 1 to a shield or HP below): resets the Defensive release clock.
+      this.state.lastHitTick = this.state.tick;
       let final = mulBp(mulBp(hit.amount, hit.dealtBp), hit.takenBp) - hit.armour;
       const least = hit.minDamage > 1 ? hit.minDamage : 1;
       if (final < least) final = least;
@@ -484,7 +503,7 @@ class Runtime implements SimContext {
       if (this.isHealer(u)) {
         const h = chooseHealTarget(units, u, 0);
         u.healTargetId = h !== 0 ? h : nearestAlly(units, u);
-        continue;
+        if (!this.hasWeapon(u)) continue;
       }
       const best = chooseTarget(this.map, this.rules, units, visible, u);
       if (best !== u.targetId) {
@@ -494,10 +513,14 @@ class Runtime implements SimContext {
     }
   }
 
-  /** A unit with no weapons and a heal ability. */
+  /** A unit with a heal ability (Patch). It may also carry a weapon (its melee secondary). */
   isHealer(u: UnitState): boolean {
+    return this.rules.units[u.kind].heal !== null;
+  }
+
+  hasWeapon(u: UnitState): boolean {
     const def = this.rules.units[u.kind];
-    return def.primary === null && def.secondary === null && def.heal !== null;
+    return def.primary !== null || def.secondary !== null;
   }
 
   /** Nearest active enemy whether visible or not (units advance on the enemy even when blind). */
@@ -558,6 +581,11 @@ class Runtime implements SimContext {
     }
   }
 
+  /** A Defensive unit that has not been released (TICK ORDER 9) keeps to its leash. */
+  leashed(u: UnitState): boolean {
+    return u.stance === 'defensive' && this.state.defensiveReleasedAt === 0;
+  }
+
   insideLeash(u: UnitState, x: number, y: number): boolean {
     const r = this.rules.tuning.leashTiles;
     return distSq(x, y, u.homeX, u.homeY) <= r * r;
@@ -571,7 +599,7 @@ class Runtime implements SimContext {
     if (!canStep(this.map, this.occ, u.id, u.x, u.y, step.x, step.y)) return false;
     if (!evading) {
       if (
-        u.stance === 'defensive' &&
+        this.leashed(u) &&
         !this.insideLeash(u, step.x, step.y) &&
         distSq(step.x, step.y, u.homeX, u.homeY) >= distSq(u.x, u.y, u.homeX, u.homeY)
       ) {
@@ -696,7 +724,7 @@ class Runtime implements SimContext {
 
     // iv. FALL BACK
     const primary = this.rules.units[u.kind].primary;
-    if (u.stance === 'defensive' && engagedTarget !== undefined && primary !== null) {
+    if (this.leashed(u) && engagedTarget !== undefined && primary !== null) {
       const minR = this.rules.weapons[primary.weapon].minRange;
       const d0 = distSq(u.x, u.y, engagedTarget.x, engagedTarget.y);
       if (d0 < minR * minR) {
@@ -733,7 +761,7 @@ class Runtime implements SimContext {
     }
 
     // vi. ADVANCE (or back into the leash)
-    if (u.stance === 'defensive' && !this.insideLeash(u, u.x, u.y)) {
+    if (this.leashed(u) && !this.insideLeash(u, u.x, u.y)) {
       const r = tuning.leashTiles;
       this.pathStep(u, carry, u.homeX, u.homeY, r, (x, y) => this.insideLeash(u, x, y), known, canEvade);
       return;
@@ -779,7 +807,7 @@ class Runtime implements SimContext {
           }
           if (healed.length > 0) u.primaryReadyAt = tick + def.heal.interval;
         }
-        continue;
+        if (!this.hasWeapon(u)) continue;
       }
 
       const target = u.targetId !== 0 ? this.unit(u.targetId) : undefined;
@@ -917,26 +945,24 @@ class Runtime implements SimContext {
     const state = this.state;
     let aliveA = 0;
     let aliveB = 0;
-    let hpA = 0;
-    let hpB = 0;
     for (const u of state.units) {
       if (!u.alive) continue;
-      if (u.side === 'A') {
-        aliveA++;
-        hpA += u.hp;
-      } else {
-        aliveB++;
-        hpB += u.hp;
-      }
+      if (u.side === 'A') aliveA++;
+      else aliveB++;
     }
     let winner: Winner;
     if (aliveA === 0 || aliveB === 0) {
       winner = aliveA > 0 ? 'A' : aliveB > 0 ? 'B' : 'draw';
       state.endReason = 'eliminated';
     } else if (state.tick >= state.maxTicks) {
-      winner = hpA > hpB ? 'A' : hpB > hpA ? 'B' : 'draw';
+      // Safety cap: always a draw, no HP tiebreak (S8b).
+      winner = 'draw';
       state.endReason = 'timeout';
     } else {
+      if (state.defensiveReleasedAt === 0 && state.tick - state.lastHitTick >= this.rules.tuning.defensiveReleaseTicks) {
+        state.defensiveReleasedAt = state.tick;
+        this.events.push({ type: 'release', tick: state.tick });
+      }
       return;
     }
     state.ended = true;
@@ -1020,6 +1046,8 @@ export function createBattle(input: SimInput, rules: SimRules = DEFAULT_RULES): 
     units,
     projectiles: [],
     nextProjectileId: 1,
+    lastHitTick: 0,
+    defensiveReleasedAt: 0,
     ended: false,
     winner: '',
     endReason: '',
