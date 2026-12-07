@@ -20,7 +20,12 @@ import { createSetupHud, kindLabel } from '../ui/setup-hud';
 import type { SetupCard, SetupHud } from '../ui/setup-hud';
 import { buildUnitPanel } from './unit-panel';
 import { createScreens } from '../ui/screens';
-import type { MatchEndInfo, Screens } from '../ui/screens';
+import { unitPortrait } from '../render/sprites';
+import { createAudioEngine } from '../audio/engine';
+import { replayCues } from '../audio/cues';
+import { createAudioToggle } from '../ui/audio-toggle';
+import type { MusicMood, SoundId } from '../audio/types';
+import type { MatchEndInfo, MatchEndUnit, Screens } from '../ui/screens';
 import { allocateUnitId, battleResult, deserializeMatch, newMatch, reduce, resumeMatch, serializeMatch } from '../game/match';
 import type { MatchAction } from '../game/match';
 import {
@@ -50,6 +55,9 @@ import type { MatchState, SetupDraft, SetupError, SetupResult } from '../game/ty
 
 const SAVE_KEY = 'tiny-tanks-tactics.match';
 const PREFS_KEY = 'tiny-tanks-tactics.prefs';
+const AUDIO_KEY = 'tiny-tanks-tactics.muted';
+/** At most one footstep sound per this many seconds (moves happen every few ticks). */
+const STEP_SOUND_GAP_S = 0.3;
 /** After the replay reaches its end, wait this long before the results screen. */
 const RESULTS_DELAY_S = 2.5;
 const STANCES: readonly Stance[] = ['aggressive', 'balanced', 'defensive'];
@@ -128,7 +136,15 @@ export function startApp(root: HTMLElement): void {
   const uiRoot = document.createElement('div');
   uiRoot.style.cssText = 'position:absolute;inset:0;pointer-events:none';
   root.appendChild(uiRoot);
-  const screens: Screens = createScreens(uiRoot);
+  const screens: Screens = createScreens(uiRoot, { portrait: unitPortrait });
+  const audio = createAudioEngine({ storageKey: AUDIO_KEY, gestureTarget: window });
+  createAudioToggle(document.body, audio);
+  let lastStepSound = 0;
+  const sfx = (id: SoundId, volume?: number): void => audio.play(id, volume);
+  // Every button press in the HUDs and screens clicks.
+  document.addEventListener('click', (e) => {
+    if (e.target instanceof Element && e.target.closest('#app button, .shud .card, .shud .ucard')) sfx('click', 0.6);
+  });
 
   let match: MatchState | null = null;
   let map: HeightMap | null = null;
@@ -236,7 +252,7 @@ export function startApp(root: HTMLElement): void {
       selection = null;
       refreshSetup();
     },
-  });
+  }, { portrait: unitPortrait });
   setupHud.setVisible(false);
 
   // ---- state ---------------------------------------------------------------------------------
@@ -274,9 +290,11 @@ export function startApp(root: HTMLElement): void {
     if (!s) return false;
     if (!r.ok) {
       message = ERROR_TEXT[r.error];
+      sfx('error');
       refreshSetup();
       return false;
     }
+    sfx('place', 0.8);
     undoStack.push(s.draft);
     if (!keepMessage) message = '';
     dispatch({ type: 'updateDraft', draft: r.draft });
@@ -331,7 +349,20 @@ export function startApp(root: HTMLElement): void {
     if (!match || !match.battle || !map) return;
     if (replay && replayBattle === match.battle) return;
     disposeReplay();
-    replay = createReplayPlayer(scene, map, battleResult(match).events, uiRoot);
+    const wrecked = new Set(match.battle.units.filter((u) => u.effects.some((e) => e.id === 'wrecked')).map((u) => u.id));
+    replay = createReplayPlayer(scene, map, battleResult(match).events, uiRoot, {
+      wrecked,
+      onAdvance(events, fromTick, toTick) {
+        if (match?.phase !== 'battle') return;
+        const now = performance.now() / 1000;
+        let cues = replayCues(events, fromTick, toTick);
+        if (cues.some((c) => c.id === 'step')) {
+          if (now - lastStepSound < STEP_SOUND_GAP_S) cues = cues.filter((c) => c.id !== 'step');
+          else lastStepSound = now;
+        }
+        audio.playCues(cues);
+      },
+    });
     replayBattle = match.battle;
     (window as unknown as { __replay?: ReplayPlayer }).__replay = replay;
   }
@@ -344,7 +375,7 @@ export function startApp(root: HTMLElement): void {
     const units = draftUnits(s.ctx.player, s.draft);
     for (const p of s.draft.placements) {
       const u = units.find((r) => r.id === p.unitId);
-      if (u) setupLayer.add({ id: u.id, kind: u.kind, side: s.side, x: p.x, y: p.y, facing: s.side === 'A' ? 0 : 2 });
+      if (u) setupLayer.add({ id: u.id, kind: u.kind, side: s.side, x: p.x, y: p.y, facing: s.side === 'A' ? 0 : 2, wrecked: u.wrecked });
     }
   }
 
@@ -548,6 +579,7 @@ export function startApp(root: HTMLElement): void {
     const seed = randomSeed();
     ensureBoard(seed);
     controller.setMode({ kind: 'replay' });
+    audio.setMusic('calm');
     screens.showTitle(
       {
         names: prefs.names,
@@ -586,13 +618,18 @@ export function startApp(root: HTMLElement): void {
 
   function matchEndInfo(m: MatchState): MatchEndInfo {
     const all = (['A', 'B'] as const).flatMap((side) => m.players[side].garage.map((u) => ({ u, side })));
-    let top: MatchEndInfo['topUnit'] = null;
-    let best: (typeof all)[number] | null = null;
-    for (const e of all) {
-      if (e.u.kills <= 0) continue;
-      if (!best || e.u.kills > best.u.kills || (e.u.kills === best.u.kills && e.u.xp > best.u.xp)) best = e;
-    }
-    if (best) top = { name: displayName(best.u), kind: kindLabel(best.u.kind), side: best.side, kills: best.u.kills };
+    const topUnits: MatchEndUnit[] = all
+      .filter((e) => e.u.kills > 0)
+      .sort((x, y) => y.u.kills - x.u.kills || y.u.xp - x.u.xp)
+      .slice(0, 3)
+      .map((e) => ({
+        name: displayName(e.u),
+        kindLabel: kindLabel(e.u.kind),
+        kind: e.u.kind,
+        side: e.side,
+        kills: e.u.kills,
+        level: e.u.level,
+      }));
     const kills = { A: 0, B: 0 };
     for (const r of m.history) for (const l of r.units) kills[l.side] += l.kills;
     return {
@@ -603,7 +640,8 @@ export function startApp(root: HTMLElement): void {
       roundsWon: { A: m.players.A.roundsWon, B: m.players.B.roundsWon },
       supply: { A: m.players.A.supply, B: m.players.B.supply },
       kills,
-      topUnit: top,
+      topUnits,
+      history: m.history,
     };
   }
 
@@ -624,6 +662,7 @@ export function startApp(root: HTMLElement): void {
     const entering = key !== shownKey;
     shownKey = key;
     const names = { A: m.players.A.name, B: m.players.B.name };
+    if (entering) phaseSound(m);
 
     if (m.phase !== 'setup') {
       setupHud.setVisible(false);
@@ -708,6 +747,18 @@ export function startApp(root: HTMLElement): void {
         });
         return;
     }
+  }
+
+  /** Music mood and one-shot sound when a phase starts. */
+  function phaseSound(m: MatchState): void {
+    const mood: MusicMood = m.phase === 'battle' ? 'battle' : 'calm';
+    audio.setMusic(mood);
+    if (m.phase === 'handover' || m.phase === 'battleReady') sfx(m.phase === 'handover' ? 'handover' : 'ready');
+    if (m.phase === 'results' && m.lastRound) {
+      sfx(m.lastRound.winner === 'draw' ? 'draw' : 'win');
+      if (m.lastRound.units.some((u) => u.levelAfter > u.levelBefore)) window.setTimeout(() => sfx('levelUp'), 900);
+    }
+    if (m.phase === 'matchEnd') sfx(m.matchWinner === 'draw' ? 'draw' : 'win');
   }
 
   /** Whether "Next round" will end the match (for the button label). */

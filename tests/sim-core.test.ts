@@ -153,9 +153,11 @@ describe('tick 0', () => {
       expect(u.stats.damageTakenBp).toBe(11500);
       expect(u.stats.splashTakenBp).toBe(10000);
     }
-    expect(unitById(state, 1).stats.maxHp).toBe(20); // zippy 25 -> 20
-    expect(unitById(state, 2).stats.maxHp).toBe(36); // pip 45 -> 36
-    expect(ofType(events, 'spawn')[0]!.maxHp).toBe(20);
+    const zippyWrecked = Math.floor((DEFAULT_RULES.units.zippy.maxHp * 8000) / 10000);
+    const pipWrecked = Math.floor((DEFAULT_RULES.units.pip.maxHp * 8000) / 10000);
+    expect(unitById(state, 1).stats.maxHp).toBe(zippyWrecked); // zippy 31 -> 24
+    expect(unitById(state, 2).stats.maxHp).toBe(pipWrecked); // pip 56 -> 44
+    expect(ofType(events, 'spawn')[0]!.maxHp).toBe(zippyWrecked);
     expect(unitById(state, 10).stats.damageBp).toBe(10000);
   });
 });
@@ -434,7 +436,9 @@ describe('determinism', () => {
   });
   it('checkpoints exist every 100 ticks', () => {
     const a = simulate(input);
-    expect(a.checkpoints.map((c) => c.tick)).toEqual([100, 200, 300, 400, 500, 600]);
+    // The battle may end by elimination before the cap: one checkpoint per full 100 ticks played.
+    expect(a.ticks).toBeGreaterThanOrEqual(300);
+    expect(a.checkpoints.map((c) => c.tick)).toEqual(Array.from({ length: Math.floor(a.ticks / 100) }, (_, i) => (i + 1) * 100));
     expect(new Set(a.checkpoints.map((c) => c.hash)).size).toBeGreaterThan(1);
   });
   it('stepping by hand gives the same final hash and events as simulate()', () => {
@@ -511,7 +515,7 @@ describe('end check', () => {
     expect(res.endReason).toBe('timeout');
     expect(res.winner).toBe('A');
     expect(res.ticks).toBe(30);
-    expect(unitById(res.finalState, 2).hp).toBe(40);
+    expect(unitById(res.finalState, 2).hp).toBe(DEFAULT_RULES.units.pip.maxHp - 5);
   });
   it('timeout with equal hp is a draw, and total hp (not unit count) decides', () => {
     const rules = rulesWith(STILL);

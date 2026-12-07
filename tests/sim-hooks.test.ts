@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { COMBAT } from '../src/data/combat';
+import { UNITS } from '../src/data/units';
 import { hashState } from '../src/sim/hash';
 import { DEFAULT_RULES } from '../src/sim/rules';
 import { createBattle, simulate, step } from '../src/sim/sim';
@@ -16,6 +18,10 @@ import type {
   UnitSetup,
   UnitState,
 } from '../src/sim/types';
+
+/** Base max HP of the zippy and the bruno, read from the data. */
+const ZH = UNITS.zippy.maxHp;
+const BH = UNITS.bruno.maxHp;
 
 // ---- helpers ---------------------------------------------------------------------------------
 
@@ -72,17 +78,17 @@ describe('stat mods', () => {
   const rules = rulesWith(e1, e2);
 
   it('floor(base * (10000 + addBp) / 10000) + add', () => {
-    // zippy maxHp 25: floor(25 * 1.1) = 27, + 3
-    expect(statsOf(rules, pair([ref('e1')])).maxHp).toBe(30);
+    // zippy maxHp (31): floor(31 * 1.1) + 3
+    expect(statsOf(rules, pair([ref('e1')])).maxHp).toBe(Math.floor((ZH * 11) / 10) + 3);
   });
   it('percentages of two effects add, they are not multiplied', () => {
-    // 25 * (1 + 0.1 + 0.2) = 32.5 -> 32 ; multiplied it would be floor(27.5*1.2) = 33
-    expect(statsOf(rules, pair([ref('e1'), ref('e2')])).maxHp).toBe(32 + 3);
-    expect(statsOf(rules, pair([ref('e2'), ref('e1')])).maxHp).toBe(32 + 3);
+    // ZH * (1 + 0.1 + 0.2), floored, + 3; multiplied it would be floor(floor(ZH * 1.1) * 1.2) + 3
+    expect(statsOf(rules, pair([ref('e1'), ref('e2')])).maxHp).toBe(Math.floor((ZH * 13) / 10) + 3);
+    expect(statsOf(rules, pair([ref('e2'), ref('e1')])).maxHp).toBe(Math.floor((ZH * 13) / 10) + 3);
   });
   it('stacks multiply both the percentage and the flat part', () => {
-    expect(statsOf(rules, pair([ref('e1', 2)])).maxHp).toBe(30 + 6); // floor(25*1.2)=30, +3*2
-    expect(statsOf(rules, pair([ref('e1', 3)])).maxHp).toBe(32 + 9); // floor(25*1.3)=32, +3*3
+    expect(statsOf(rules, pair([ref('e1', 2)])).maxHp).toBe(Math.floor((ZH * 12) / 10) + 6); // floor(ZH*1.2), +3*2
+    expect(statsOf(rules, pair([ref('e1', 3)])).maxHp).toBe(Math.floor((ZH * 13) / 10) + 9); // floor(ZH*1.3), +3*3
   });
   it('maxStacks caps: runtime applyEffect beyond the cap keeps the cap; the input may not exceed it', () => {
     expect(() => createBattle({ map: flatMap(), roundSeed: 1, units: pair([ref('e1', 4)]) }, rules)).toThrow();
@@ -94,7 +100,7 @@ describe('stat mods', () => {
     const { state } = createBattle({ map: flatMap(), roundSeed: 1, units: pair([ref('grower')]) }, r);
     const fx = unitById(state, 1).effects.find((f) => f.id === 'e1')!;
     expect(fx.stacks).toBe(3);
-    expect(unitById(state, 1).stats.maxHp).toBe(32 + 9);
+    expect(unitById(state, 1).stats.maxHp).toBe(Math.floor((ZH * 13) / 10) + 9);
   });
   it('stats cannot go below 0, maxHp not below 1', () => {
     const crush: EffectDef = {
@@ -130,9 +136,9 @@ describe('stat mods', () => {
     };
     const s = statsOf(rulesWith(all), pair([ref('all')]));
     // Zippy base (src/sim/effects.ts baseStats): MG, so salvo 1, no splash/scatter/plant/lead, moves and fires
-    // at full rate, evadeDelay = tuning 4, no taunt, shield or heal.
+    // at full rate, evadeDelay = COMBAT.evadeDelayTicks, no taunt, shield or heal.
     expect(s).toEqual({
-      maxHp: 25,
+      maxHp: ZH,
       armour: 2,
       speed: 420,
       range: 5,
@@ -147,7 +153,7 @@ describe('stat mods', () => {
       plantTicks: 0,
       leadBp: 0,
       moveFireBp: 10000,
-      evadeDelay: 4,
+      evadeDelay: COMBAT.evadeDelayTicks,
       tauntRange: 0,
       shield: 0,
       heal: 0,
@@ -378,8 +384,8 @@ describe('damage pipeline', () => {
   it('plain hit: amount - armour', () => {
     const o = strike({}, [], []);
     expect(o.dealt).toBe(28); // bruno armour 2
-    expect(o.target.hp).toBe(150 - 28);
-    expect(ofType(o.events, 'damage')).toEqual([{ type: 'damage', tick: 0, targetId: 2, sourceId: 1, amount: 28, hp: 122, weapon: 'effect', splash: false }]);
+    expect(o.target.hp).toBe(BH - 28);
+    expect(ofType(o.events, 'damage')).toEqual([{ type: 'damage', tick: 0, targetId: 2, sourceId: 1, amount: 28, hp: BH - 28, weapon: 'effect', splash: false }]);
   });
   it('attacker wrecked: +10% dealt', () => {
     expect(strike({}, ['wrecked'], []).dealt).toBe(33 - 2);
@@ -442,7 +448,7 @@ describe('damage pipeline', () => {
     expect(o.dealt).toBe(0);
     expect(ofType(o.events, 'damage')).toHaveLength(0);
     expect(calls).toEqual([]);
-    expect(o.target.hp).toBe(150);
+    expect(o.target.hp).toBe(BH);
   });
   it('onDamageDealt / onDamageTaken see hit.final, after the hp was reduced', () => {
     const seen: { who: string; final: number; hp: number }[] = [];
@@ -456,8 +462,8 @@ describe('damage pipeline', () => {
     const o = strike({}, ['wrecked', 'spy'], ['spy'], 'bruno', [spy]);
     expect(o.dealt).toBe(31);
     expect(seen).toEqual([
-      { who: 'dealt1', final: 31, hp: 119 },
-      { who: 'taken2', final: 31, hp: 119 },
+      { who: 'dealt1', final: 31, hp: BH - 31 },
+      { who: 'taken2', final: 31, hp: BH - 31 },
     ]);
   });
   it('damage to a 0-hp unit or a dead unit returns 0', () => {
@@ -475,7 +481,7 @@ describe('damage pipeline', () => {
     const { state } = runTicks(rules, units, 20);
     expect(unitById(state, 2).alive).toBe(false);
     expect(results).toEqual([998, 0, 0, 0]); // tick 10: kills, second hit 0; tick 20: unit already dead
-    expect(unitById(state, 3).hp).toBe(150);
+    expect(unitById(state, 3).hp).toBe(BH);
   });
   it('damage with amount 0 or less does nothing', () => {
     expect(strike({ amount: 0 }, [], []).dealt).toBe(0);
@@ -679,7 +685,7 @@ describe('hook recursion guard', () => {
     expect(calls.taken).toBe(depth);
     expect(dmg.map((d) => d.targetId)).toEqual(dmg.map((_d, i) => (i % 2 === 0 ? 2 : 1)));
     // events are in the order damage is applied: 2, then 1 (from 2's hook), ...
-    expect(unitById(state, 1).hp + unitById(state, 2).hp).toBe(25 + 25 - (depth + 1));
+    expect(unitById(state, 1).hp + unitById(state, 2).hp).toBe(ZH + ZH - (depth + 1));
   });
 });
 
@@ -701,10 +707,10 @@ describe('heal', () => {
     };
     const { state, events } = createBattle({ map: flatMap(), roundSeed: 1, units: pair([ref('h')]) }, rulesWith(h));
     expect(results).toEqual([4, 2, 0]);
-    expect(unitById(state, 1).hp).toBe(25);
+    expect(unitById(state, 1).hp).toBe(ZH);
     expect(ofType(events, 'heal')).toEqual([
-      { type: 'heal', tick: 0, targetId: 1, sourceId: 9, amount: 4, hp: 23 },
-      { type: 'heal', tick: 0, targetId: 1, sourceId: 9, amount: 2, hp: 25 },
+      { type: 'heal', tick: 0, targetId: 1, sourceId: 9, amount: 4, hp: ZH - 2 },
+      { type: 'heal', tick: 0, targetId: 1, sourceId: 9, amount: 2, hp: ZH },
     ]);
   });
   it('does not heal a unit at 0 hp or a dead one', () => {

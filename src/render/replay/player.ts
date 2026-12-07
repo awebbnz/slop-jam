@@ -32,18 +32,36 @@ export interface ReplayPlayer {
   dispose(): void;
 }
 
+export interface ReplayPlayerOptions {
+  /** Sim ids of units that start the battle Wrecked (drawn dented and smoking). */
+  readonly wrecked?: ReadonlySet<number>;
+  /**
+   * Called after each forward step of normal playback with the tick range (fromTick, toTick] that
+   * was just played (for sound). Not called when t goes back (restart, seek back) or jumps more than
+   * MAX_CUE_TICKS forward (skip, long seek).
+   */
+  onAdvance?(events: readonly SimEvent[], fromTick: number, toTick: number): void;
+}
+
+/** A playback step longer than this (ticks) is a jump, not playback: no onAdvance. */
+const MAX_CUE_TICKS = 10;
+
 export function createReplayPlayer(
   parent: THREE.Object3D,
   map: HeightMap,
   events: readonly SimEvent[],
   hudRoot: HTMLElement,
+  opts: ReplayPlayerOptions = {},
 ): ReplayPlayer {
   const timeline = buildTimeline(events);
   const clock = createReplayClock(timeline.endTick);
   const layer: UnitLayer = createUnitLayer(map);
   const effects: EffectsLayer = createEffectsLayer(map);
   parent.add(layer.object, effects.object);
-  for (const u of timeline.units) layer.add({ id: u.id, kind: u.kind, side: u.side, x: u.x, y: u.y, facing: 0 });
+  for (const u of timeline.units) {
+    layer.add({ id: u.id, kind: u.kind, side: u.side, x: u.x, y: u.y, facing: 0, wrecked: opts.wrecked?.has(u.id) ?? false });
+  }
+  let lastCueTick = -1;
 
   const resultText =
     timeline.winner === 'draw'
@@ -61,6 +79,11 @@ export function createReplayPlayer(
   function update(dtSeconds: number, timeSeconds: number, cameraYaw: number): void {
     clock.advance(dtSeconds);
     const t = clock.t;
+    const tick = Math.floor(Math.min(t, timeline.endTick));
+    if (opts.onAdvance && tick > lastCueTick && tick - lastCueTick <= MAX_CUE_TICKS) {
+      opts.onAdvance(events, lastCueTick, tick);
+    }
+    lastCueTick = tick;
     const units = timeline.unitsAt(t);
     let aliveA = 0;
     let aliveB = 0;

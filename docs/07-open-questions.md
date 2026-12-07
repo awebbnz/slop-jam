@@ -64,13 +64,24 @@ Decided during S6 (2026-12-07) by the director and **confirmed by Aidan the same
 - **Armour Piercing (Aidan, 2026-12-07):** besides halving armour, a machine-gun bullet with it does at least 2 damage instead of 1. Chosen over ignoring armour completely, a flat +1, damage in tenths, or not offering it to Zippy.
 - **Barrage (Aidan, 2026-12-07):** only every 3rd attack is a barrage (two follow-ups at 50%). Chosen over weaker or fewer follow-ups, a longer reload, scattered follow-ups, or a higher price.
 
-Decided during S7 (2026-12-07) by the director, **for Aidan to review** (placeholders; details in `04-progression.md` "As built (S7)"):
+Decided during S7 (2026-12-07) by the director and **confirmed by Aidan at the start of S8** (placeholders; details in `04-progression.md` "As built (S7)"):
 - **No Upgrade phase:** offers are bought inside each player's own setup turn.
 - **Upgrades are paid when the battle starts**, like deployment, so the opponent cannot read a purchase from the supply meter; a purchase can be undone until Ready.
 - **Offer draw:** up to 3 different upgrades, uniformly at random from what the unit may buy at its new level (rare ones can appear from level 3, not guaranteed), seeded by round, unit and level. A two-level jump in one battle gives one offer, for the new level. One purchase per offer.
 - **Who can buy:** any garage unit with an offer, fielded or not, Wrecked or not.
 - **Upgrades do not raise upkeep:** deployment cost still depends on level and XP only.
 - **Titles by career kills:** 3 *the Brave*, 5 *the Slayer*, 10 *the Legend*.
+
+Decided at the start of S8 (2026-12-07, Aidan) for the tuning pass; the numbers are still placeholders for playtesting:
+- **Bruno dodging artillery (combat model 3):** the evade reaction delay goes from 4 to 8 ticks for every unit (`COMBAT.evadeDelayTicks`). Chosen over shorter artillery flight, a bigger artillery splash, or accepting it.
+- **Battle length (combat model 4):** +25% HP for every unit (rounded half up). Chosen over -20% damage or leaving it.
+- **Bigger Guns on machine guns (combat model 5):** machine-gun bullets get a flat +1 damage instead of +15%; other weapons keep +15%. Chosen over +25%, not offering it to Zippy and Pip, or leaving it.
+- **Match length (S5 finding):** battle damage 75% of the winner's survivors' base cost (was 100%) and starting supply 36 (was 30). Chosen over 50% battle damage alone, more starting supply alone, or leaving it.
+
+Decided after S8 (2026-12-07, Aidan), to build in **S8b** (`09-implementation-plan.md`):
+- **Bigger board:** 72 x 48 tiles (each half 72 x 24), double each side, with units still 2x2 tiles and the same size on screen relative to a tile. Chosen over doubling the area (about 50 x 34). Reason: with up to 24 units the 36 x 24 board is crowded and battles resolve too fast.
+- **Battle pacing target:** battles should resolve around **90 s** (median); that is the signal that the balance is right.
+- **No HP tiebreak:** a battle is decided by elimination. A long safety cap stays only so a stalemate cannot run forever (placeholder 300 s); reaching it is a **draw** (Aidan said "remove the tiebreak"; the draw-at-safety-cap reading is the director's, to confirm). Stalemates should be made rare by unit behaviour, not by the cap.
 
 ## Before we build
 Needed to start the first milestones (M0 board and camera, M1 deterministic sim):
@@ -90,16 +101,16 @@ Risk spikes worth doing first: cross-browser determinism of the sim; frame rate 
 ## To check on the combat model
 1. **Armour tiers:** confirmed (Light 0, Medium 1, Heavy 2, Stompy 3). Settled.
 2. **High-ground numbers: confirmed (settled).** Original question:** +1 range per step up to +2, and +1 sight per step. Are those about right?
-3. **Bruno dodges artillery (S3 finding):** at 1.6 tiles/s Bruno can just step 2 tiles out of an artillery blast in the ~28 ticks it has after reacting, so in a 1 v 1 a Stompy or Boomer never hits a Balanced Bruno and loses (an Aggressive Bruno does get hit). This works against "heavy artillery beats slow armour". Options: shorter artillery flight time, a bigger splash radius, a longer reaction delay, slower Bruno, or accept it (Lead upgrades and mixed squads change it).
-4. **Battle length (S3 finding):** over 100 scripted 12 v 12 battles (random placement, `npm run battle:stats`) the median is about 30 s, a tenth end before 19 s, and a tenth hit the 90 s cap. The 30-60 s target is met by about 40%; most of the rest are shorter. Revisit with real placements in S5.
+3. **Bruno dodges artillery (S3 finding; decided in S8: evade delay 8 ticks, see Decided):** at 1.6 tiles/s Bruno can just step 2 tiles out of an artillery blast in the ~28 ticks it has after reacting, so in a 1 v 1 a Stompy or Boomer never hits a Balanced Bruno and loses (an Aggressive Bruno does get hit). This works against "heavy artillery beats slow armour". Options: shorter artillery flight time, a bigger splash radius, a longer reaction delay, slower Bruno, or accept it (Lead upgrades and mixed squads change it).
+4. **Battle length (S3 finding; decided in S8: +25% HP, see Decided):** over 100 scripted 12 v 12 battles (random placement, `npm run battle:stats`) the median is about 30 s, a tenth end before 19 s, and a tenth hit the 90 s cap. The 30-60 s target is met by about 40%; most of the rest are shorter. Revisit with real placements in S5.
 
-5. **+15% damage does nothing for a lone Zippy or Pip (S6 finding):** 3 and 4 damage round back down. It only helps together with another bonus (Hot Rounds, Squad Spirit, Wrecked, Killing Spree). Options: +1 damage for machine guns instead, a bigger percentage, tracking small-gun damage in tenths, or not offering it to them.
+5. **+15% damage does nothing for a lone Zippy or Pip (S6 finding; decided in S8: +1 for machine guns, see Decided):** 3 and 4 damage round back down. It only helps together with another bonus (Hot Rounds, Squad Spirit, Wrecked, Killing Spree). Options: +1 damage for machine guns instead, a bigger percentage, tracking small-gun damage in tenths, or not offering it to them.
 
 ## To settle on the economy numbers
 8. **Income amounts:** draft is winner +8, loser +5.
 9. **Deployment cap:** draft is 10 + 2 per round.
 10. **Upkeep scaling:** draft is +1 per level above 1 and +1 per 100 banked XP.
-11. **Starting supply:** draft is 30.
+11. **Starting supply:** draft is 36 (30 before S8).
 12. **Loss trigger:** decided in S5, see Decided.
 13. **Upgrade prices:** draft is 2 common, 3 class, 4 rare. Upgrades do not count against the deployment cap (as built in S7).
 14. **Level-up offers:** decided in S5 (saved until the next level-up); built in S7.
@@ -111,10 +122,10 @@ Risk spikes worth doing first: cross-browser determinism of the sim; frame rate 
 18. **Do the two halves have the same size and height range?**
 
 ## Gameplay (still open)
-19. Board size and shape: 36 wide x 24 deep tiles (wider and shallower to spread battles out, finer for smoother hills); still to confirm in playtesting.
+19. Board size and shape: 36 wide x 24 deep tiles until S8b, then 72 x 48 (decided after S8, see Decided).
 19a. Rescale for the finer grid: settled. Units occupy 2x2 tiles; all tile-based numbers doubled.
 20. Unit footprint: one tile each, or 2x2 for the biggest units?
-21. Combat length: is a 90 s cap right?
+21. Combat length: decided after S8: target median about 90 s, no HP tiebreak, long safety cap ending in a draw (S8b).
 
 ## Player experience
 22. Hidden placement: settled for hot-seat (hand-over screen). Commit-reveal only matters for the deferred two-device mode.

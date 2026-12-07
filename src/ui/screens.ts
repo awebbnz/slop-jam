@@ -1,6 +1,7 @@
 // Full-screen and overlay screens for the match loop: title, hand-over, battle-ready, results, match end.
 // Dumb DOM views: they render what they are given and report clicks/keys through callbacks.
-import type { Side, Winner } from '../sim/types';
+import type { Side, UnitKind, Winner } from '../sim/types';
+import type { PortraitFn } from './portrait';
 import type { RoundSummary, SideRoundLine } from '../game/types';
 
 export interface TitleOptions {
@@ -23,6 +24,18 @@ export interface HandoverInfo {
   readonly order: 'first' | 'second';
 }
 
+export interface MatchEndUnit {
+  /** Display name with title, e.g. "Rivet the Brave". */
+  readonly name: string;
+  /** "Bruno". */
+  readonly kindLabel: string;
+  readonly kind: UnitKind;
+  readonly side: Side;
+  /** Career kills. */
+  readonly kills: number;
+  readonly level: number;
+}
+
 export interface MatchEndInfo {
   readonly winner: Winner;
   readonly reason: 'supply' | 'maxRounds';
@@ -31,12 +44,10 @@ export interface MatchEndInfo {
   readonly roundsWon: Readonly<Record<Side, number>>;
   readonly supply: Readonly<Record<Side, number>>;
   readonly kills: Readonly<Record<Side, number>>;
-  readonly topUnit: {
-    readonly name: string;
-    readonly kind: string;
-    readonly side: Side;
-    readonly kills: number;
-  } | null;
+  /** Up to 3 units with the most career kills (ties: more XP first), best first. Empty if nobody scored. */
+  readonly topUnits: readonly MatchEndUnit[];
+  /** Every round played, in order. */
+  readonly history: readonly RoundSummary[];
 }
 
 export interface Screens {
@@ -108,6 +119,33 @@ export function matchEndReason(info: MatchEndInfo): string {
   return `${info.names[loser]} ran out of supply`;
 }
 
+/** One chip of the round-by-round strip. */
+export interface RoundChip {
+  readonly round: number;
+  readonly winner: Winner;
+  /** Battle length in whole seconds (ticks / 20, rounded). */
+  readonly seconds: number;
+}
+
+/** Pure: chip data for one round. */
+export function roundChip(r: RoundSummary): RoundChip {
+  return { round: r.round, winner: r.winner, seconds: Math.round(r.ticks / 20) };
+}
+
+/** Pure: fielded units of `side` that did not survive, summed over the rounds. */
+export function unitsLost(history: readonly RoundSummary[], side: Side): number {
+  let n = 0;
+  for (const r of history) n += Math.max(0, r.sides[side].fielded - r.sides[side].survivors);
+  return n;
+}
+
+/** Pure: damage dealt by the units of `side`, summed over the rounds. */
+export function damageDealt(history: readonly RoundSummary[], side: Side): number {
+  let n = 0;
+  for (const r of history) for (const u of r.units) if (u.side === side) n += u.damage;
+  return n;
+}
+
 const CSS = `
 .scr{position:absolute;inset:0;z-index:50;pointer-events:auto;display:flex;align-items:center;justify-content:center;box-sizing:border-box;color:${NAVY};
 font:700 14px/1.25 ui-rounded,"Arial Rounded MT Bold","Nunito","Trebuchet MS",system-ui,sans-serif;user-select:none;overflow:hidden}
@@ -147,29 +185,59 @@ font:700 14px/1.25 ui-rounded,"Arial Rounded MT Bold","Nunito","Trebuchet MS",sy
 @keyframes scrpulse{50%{transform:scale(1.05)}}
 .scr .bounce{font-size:84px;color:${YELLOW};-webkit-text-stroke:3px ${NAVY};text-shadow:0 6px 0 ${NAVY};animation:scrbounce .7s ease-out}
 @keyframes scrbounce{0%{transform:scale(.3)}55%{transform:scale(1.2)}75%{transform:scale(.95)}100%{transform:scale(1)}}
-.scr .results{width:min(980px,calc(100% - 20px));max-height:calc(100% - 20px);display:flex;flex-direction:column;gap:10px}
-.scr .results .banner{font-size:40px;text-align:center;line-height:1.1;text-shadow:0 3px 0 ${NAVY};-webkit-text-stroke:2px ${NAVY};paint-order:stroke fill}
-.scr .results .rn{text-align:center;font-size:14px;opacity:.7;margin-top:-6px}
-.scr .scroll{overflow-y:auto;min-height:0;flex:1 1 auto;display:flex;flex-direction:column;gap:10px;padding-right:4px}
-.scr .cols{display:flex;gap:12px}
-.scr .col{flex:1 1 0;min-width:0;border:3px solid ${NAVY};border-radius:12px;background:#fff;padding:8px 10px}
-.scr .col .head{display:flex;align-items:center;gap:8px;font-size:17px;margin-bottom:4px}
-.scr .col .line{font-size:13px;font-variant-numeric:tabular-nums}
-.scr .mvp{display:flex;align-items:center;gap:10px;border:3px solid ${NAVY};border-radius:12px;background:${YELLOW};padding:6px 12px;font-size:15px}
-.scr .mvp .star{font-size:26px}
-.scr table{width:100%;border-collapse:collapse;font-size:12px}
-.scr th{text-align:left;font-size:11px;opacity:.65;padding:2px 4px}
-.scr td{padding:3px 4px;border-top:2px solid rgba(29,35,66,.15);vertical-align:middle}
+.scr .results{width:min(1000px,calc(100% - 20px));max-height:calc(100% - 20px);display:flex;flex-direction:column;gap:8px;padding:12px 16px;box-shadow:none;border-bottom-width:8px}
+.scr .results .banner{font-size:36px;text-align:center;line-height:1.1;-webkit-text-stroke:2px ${NAVY};paint-order:stroke fill}
+.scr .results .rn{text-align:center;font-size:13px;opacity:.7;margin-top:-4px}
+.scr .scroll{overflow-y:auto;min-height:0;flex:1 1 auto;display:flex;flex-direction:column;gap:8px;padding-right:6px}
+.scr .cols{display:flex;gap:10px;align-items:flex-start}
+.scr .col{flex:1 1 0;min-width:0;border:3px solid ${NAVY};border-radius:12px;background:#fff;padding:6px 8px}
+.scr .col .head{display:flex;align-items:center;gap:8px;font-size:16px;margin-bottom:2px}
+.scr .col .line{font-size:12px;font-variant-numeric:tabular-nums}
+.scr .mvp{display:flex;align-items:center;gap:10px;border:3px solid ${NAVY};border-radius:12px;background:${YELLOW};padding:5px 12px;font-size:14px;text-align:left}
+.scr .mvp .star{font-size:22px}
+.scr .mvp .mvpname{display:flex;flex-direction:column;min-width:0}
+.scr .mvp .mvpsub{font-size:11px;font-weight:600;opacity:.8}
+.scr table{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed}
+.scr th{text-align:left;font-size:10px;opacity:.65;padding:2px 4px;white-space:nowrap}
+.scr td{padding:2px 4px;border-top:2px solid rgba(29,35,66,.15);vertical-align:middle;white-space:nowrap}
 .scr td.num,.scr th.num{text-align:right;font-variant-numeric:tabular-nums}
+.scr .utable td.st{overflow:hidden;text-overflow:ellipsis}
 .scr .wrecked{color:#c0262d}
-.scr .lvl{display:inline-block;white-space:nowrap;margin-left:6px;background:${YELLOW};border:2px solid ${NAVY};border-radius:8px;padding:0 5px;font-size:10px}
+.scr .nm{display:flex;align-items:center;gap:4px;min-width:0}
+.scr .nm .n{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.scr .kd{font-size:10px;font-weight:600;opacity:.65}
+.scr .chip{flex:0 0 auto;background:${YELLOW};border:2px solid ${NAVY};border-radius:8px;padding:0 4px;font-size:10px;line-height:14px}
+.scr .chip.title{background:#fff}
+.scr .pbox{flex:0 0 auto;display:flex;align-items:center;justify-content:center;border:2px solid ${NAVY};border-radius:7px;overflow:hidden;color:#fff;text-shadow:0 2px 0 ${NAVY};font-weight:700}
+.scr .pbox.A{background:${ORANGE}}
+.scr .pbox.B{background:${TEAL}}
+.scr .pbox img{display:block;height:100%;width:auto;max-width:100%;object-fit:contain;image-rendering:pixelated}
 .scr .btns{display:flex;gap:12px;justify-content:center;flex:0 0 auto}
 .scr .btns .hint{font-size:10px;font-weight:600;opacity:.7;text-align:center;margin-top:2px}
-.scr .matchend{width:min(560px,calc(100% - 20px));max-height:calc(100% - 20px);overflow-y:auto;display:flex;flex-direction:column;gap:10px;text-align:center}
-.scr .matchend h2{margin:0;font-size:38px;line-height:1.1}
-.scr .matchend .why{font-size:15px;opacity:.75}
-.scr .stats th,.scr .stats td{text-align:center;font-size:14px}
-.scr .stats th{opacity:1}
+.scr .matchend{width:min(640px,calc(100% - 20px));max-height:calc(100% - 20px);overflow-y:auto;display:flex;flex-direction:column;gap:10px;text-align:center;box-shadow:none;border-bottom-width:8px}
+.scr .matchend .headline{display:flex;align-items:center;justify-content:center;gap:14px}
+.scr .matchend h2{margin:0;font-size:44px;line-height:1.05;-webkit-text-stroke:2px ${NAVY};paint-order:stroke fill}
+.scr .matchend .why{font-size:15px;opacity:.75;margin-top:-4px}
+.scr .strip{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.scr .rchip{width:58px;border:3px solid ${NAVY};border-radius:10px;background:#fff;padding:2px 0 3px;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:11px}
+.scr .rchip .rn2{font-size:10px;opacity:.7}
+.scr .rchip .dr{width:18px;height:18px;line-height:12px;text-align:center;font-size:14px}
+.scr .rchip.A{border-top-width:6px;border-top-color:${ORANGE}}
+.scr .rchip.B{border-top-width:6px;border-top-color:${TEAL}}
+.scr .rchip.draw{background:#e8e2cc}
+.scr .stats th,.scr .stats td{text-align:center;font-size:14px;padding:4px}
+.scr .stats th{opacity:1;vertical-align:middle}
+.scr .stats td:first-child,.scr .stats th:first-child{text-align:left;width:34%}
+.scr .stats .th{display:flex;align-items:center;justify-content:center;gap:8px;font-size:15px;min-height:22px}
+.scr .stats .th span:last-child{overflow:hidden;text-overflow:ellipsis}
+.scr .tops{display:flex;flex-direction:column;gap:5px}
+.scr .tops .ttl{font-size:13px;text-align:left;opacity:.75}
+.scr .top{display:flex;align-items:center;gap:10px;border:3px solid ${NAVY};border-radius:12px;background:${YELLOW};padding:4px 10px;text-align:left}
+.scr .top .rank{font-size:18px;width:20px;text-align:center}
+.scr .top .tn{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}
+.scr .top .tn b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+.scr .top .tn span{font-size:11px;font-weight:600;opacity:.8}
+.scr .top .tk{font-size:15px;white-space:nowrap}
 `;
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -198,10 +266,30 @@ function isModifierKey(key: string): boolean {
   return key === 'Shift' || key === 'Control' || key === 'Alt' || key === 'Meta' || key === 'CapsLock' || key === 'AltGraph';
 }
 
-export function createScreens(root: HTMLElement): Screens {
+export function createScreens(root: HTMLElement, opts?: { portrait?: PortraitFn }): Screens {
+  const portraitFn = opts?.portrait;
   const style = document.createElement('style');
   style.textContent = CSS;
   root.appendChild(style);
+
+  /** Team-coloured box with the unit's portrait image, or its initial when there is none. */
+  const pbox = (kind: UnitKind, side: Side, wrecked: boolean, w: number, h: number): HTMLElement => {
+    const box = el('span', `pbox ${side}`);
+    box.style.width = `${w}px`;
+    box.style.height = `${h}px`;
+    box.style.fontSize = `${Math.round(h * 0.5)}px`;
+    const url = portraitFn ? portraitFn(kind, side, wrecked) : '';
+    if (url !== '') {
+      const img = el('img');
+      img.src = url;
+      img.alt = cap(kind);
+      img.draggable = false;
+      box.appendChild(img);
+    } else {
+      box.textContent = cap(kind).charAt(0);
+    }
+    return box;
+  };
 
   let current: HTMLElement | null = null;
   let listeners: Array<[EventTarget, string, EventListener]> = [];
@@ -417,15 +505,16 @@ export function createScreens(root: HTMLElement): Screens {
     }
     scroll.appendChild(cols);
 
+    const fullName = (u: { name: string; title: string | null }): string => (u.title ? `${u.name} ${u.title}` : u.name);
     const mvp = summary.mvp === null ? undefined : summary.units.find((u) => u.unitId === summary.mvp);
     if (mvp) {
       const card = el('div', 'mvp');
-      card.append(
-        el('span', 'star', '★'),
-        el('span', undefined, 'MVP'),
-        marker(mvp.side),
-        el('span', undefined, `${mvp.title ? `${mvp.name} ${mvp.title}` : mvp.name} (${cap(mvp.kind)}) - ${mvp.kills} kills, ${mvp.damage} damage`),
+      const txt = el('span', 'mvpname');
+      txt.append(
+        el('span', undefined, fullName(mvp)),
+        el('span', 'mvpsub', `${cap(mvp.kind)} - ${mvp.kills} kill${mvp.kills === 1 ? '' : 's'}, ${mvp.damage} damage`),
       );
+      card.append(el('span', 'star', '\u2605'), el('span', undefined, 'MVP'), pbox(mvp.kind, mvp.side, mvp.wrecked, 44, 40), marker(mvp.side), txt);
       scroll.appendChild(card);
     }
 
@@ -435,10 +524,17 @@ export function createScreens(root: HTMLElement): Screens {
       const head = el('div', 'head');
       head.append(marker(side), el('span', undefined, names[side]));
       col.appendChild(head);
-      const table = el('table');
+      const table = el('table', 'utable');
+      const cg = el('colgroup');
+      for (const w of [34, 0, 84, 34, 40, 40]) {
+        const c = el('col');
+        if (w > 0) c.style.width = `${w}px`;
+        cg.appendChild(c);
+      }
+      table.appendChild(cg);
       const thead = el('thead');
       const hr = el('tr');
-      for (const [t, num] of [['Unit', false], ['Kind', false], ['Status', false], ['Kills', true], ['Dmg', true], ['XP', true]] as const) {
+      for (const [t, num] of [['', false], ['Unit', false], ['Status', false], ['Kills', true], ['Dmg', true], ['XP', true]] as const) {
         hr.appendChild(el('th', num ? 'num' : undefined, t));
       }
       thead.appendChild(hr);
@@ -446,16 +542,25 @@ export function createScreens(root: HTMLElement): Screens {
       const tbody = el('tbody');
       for (const u of summary.units.filter((x) => x.side === side)) {
         const tr = el('tr');
-        const nameTd = el('td', undefined, u.title ? `${u.name} ${u.title}` : u.name);
-        if (u.newTitle) nameTd.appendChild(el('span', 'lvl', 'New title!'));
+        const pTd = el('td');
+        pTd.appendChild(pbox(u.kind, u.side, u.wrecked, 30, 26));
+        tr.appendChild(pTd);
+        const nameTd = el('td');
+        nameTd.title = `${fullName(u)} (${cap(u.kind)})`;
+        const line = el('div', 'nm');
+        line.appendChild(el('span', 'n', fullName(u)));
+        if (u.newTitle) line.appendChild(el('span', 'chip title', '\u2605 New title'));
+        if (u.levelAfter > u.levelBefore) {
+          const lv = el('span', 'chip', `\u2B06 Lv ${u.levelAfter}`);
+          lv.title = 'Level up! Upgrade offer in setup';
+          line.appendChild(lv);
+        }
+        nameTd.append(line, el('div', 'kd', cap(u.kind)));
         tr.appendChild(nameTd);
-        tr.appendChild(el('td', undefined, cap(u.kind)));
-        tr.appendChild(el('td', u.survived ? undefined : 'wrecked', u.survived ? 'Survived' : '\u{1F620} Wrecked'));
+        tr.appendChild(el('td', u.survived ? 'st' : 'st wrecked', u.survived ? 'Survived' : '\u{1F620} Wrecked'));
         tr.appendChild(el('td', 'num', String(u.kills)));
         tr.appendChild(el('td', 'num', String(u.damage)));
-        const xp = el('td', 'num', `+${u.xpGained}`);
-        if (u.levelAfter > u.levelBefore) xp.appendChild(el('span', 'lvl', 'Level up! Upgrade offer in setup'));
-        tr.appendChild(xp);
+        tr.appendChild(el('td', 'num', `+${u.xpGained}`));
         tbody.appendChild(tr);
       }
       table.appendChild(tbody);
@@ -497,10 +602,29 @@ export function createScreens(root: HTMLElement): Screens {
   const showMatchEnd: Screens['showMatchEnd'] = (info, cb) => {
     const e = mount('dim');
     const panel = el('div', 'panel matchend');
+    const headline = el('div', 'headline');
     const h = el('h2', undefined, matchEndHeadline(info));
-    if (info.winner !== 'draw') h.style.color = SIDE_COLOR[info.winner];
-    h.style.webkitTextStroke = `2px ${NAVY}`;
-    panel.append(h, el('div', 'why', matchEndReason(info)));
+    if (info.winner !== 'draw') {
+      h.style.color = SIDE_COLOR[info.winner];
+      headline.append(marker(info.winner, true), h, marker(info.winner, true));
+    } else {
+      headline.append(marker('A', true), h, marker('B', true));
+    }
+    panel.append(headline, el('div', 'why', matchEndReason(info)));
+
+    if (info.history.length > 0) {
+      const strip = el('div', 'strip');
+      for (const r of info.history) {
+        const c = roundChip(r);
+        const chip = el('div', `rchip ${c.winner === 'draw' ? 'draw' : c.winner}`);
+        chip.title = c.winner === 'draw' ? `Round ${c.round}: draw` : `Round ${c.round}: ${info.names[c.winner]} won`;
+        chip.append(el('span', 'rn2', `Round ${c.round}`));
+        chip.append(c.winner === 'draw' ? el('span', 'dr', '=') : marker(c.winner));
+        chip.append(el('span', undefined, `${c.seconds} s`));
+        strip.appendChild(chip);
+      }
+      panel.appendChild(strip);
+    }
 
     const table = el('table', 'stats');
     const thead = el('thead');
@@ -508,17 +632,20 @@ export function createScreens(root: HTMLElement): Screens {
     hr.appendChild(el('th'));
     for (const side of ['A', 'B'] as const) {
       const th = el('th');
-      th.append(marker(side), ' ', info.names[side]);
+      const box = el('div', 'th');
+      box.append(marker(side), el('span', undefined, info.names[side]));
+      th.appendChild(box);
       hr.appendChild(th);
     }
     thead.appendChild(hr);
     table.appendChild(thead);
     const tbody = el('tbody');
     const rows: Array<[string, string, string]> = [
-      ['Rounds', String(info.rounds), String(info.rounds)],
       ['Rounds won', String(info.roundsWon.A), String(info.roundsWon.B)],
-      ['Supply', String(info.supply.A), String(info.supply.B)],
+      ['Supply left', String(info.supply.A), String(info.supply.B)],
       ['Kills', String(info.kills.A), String(info.kills.B)],
+      ['Units lost', String(unitsLost(info.history, 'A')), String(unitsLost(info.history, 'B'))],
+      ['Damage dealt', String(damageDealt(info.history, 'A')), String(damageDealt(info.history, 'B'))],
     ];
     for (const [label, a, b] of rows) {
       const tr = el('tr');
@@ -528,15 +655,23 @@ export function createScreens(root: HTMLElement): Screens {
     table.appendChild(tbody);
     panel.appendChild(table);
 
-    if (info.topUnit) {
-      const card = el('div', 'mvp');
-      card.append(
-        el('span', 'star', '★'),
-        el('span', undefined, 'Top unit'),
-        marker(info.topUnit.side),
-        el('span', undefined, `${info.topUnit.name} (${info.topUnit.kind}) - ${info.topUnit.kills} kills`),
-      );
-      panel.appendChild(card);
+    if (info.topUnits.length > 0) {
+      const tops = el('div', 'tops');
+      tops.appendChild(el('div', 'ttl', 'Top units'));
+      info.topUnits.slice(0, 3).forEach((u, i) => {
+        const row = el('div', 'top');
+        const tn = el('div', 'tn');
+        tn.append(el('b', undefined, u.name), el('span', undefined, `${u.kindLabel} - Level ${u.level}`));
+        row.append(
+          el('span', 'rank', i === 0 ? '\u2605' : String(i + 1)),
+          pbox(u.kind, u.side, false, 48, 44),
+          marker(u.side),
+          tn,
+          el('span', 'tk', `${u.kills} kill${u.kills === 1 ? '' : 's'}`),
+        );
+        tops.appendChild(row);
+      });
+      panel.appendChild(tops);
     }
 
     const btns = el('div', 'btns');

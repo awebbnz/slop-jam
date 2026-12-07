@@ -2,6 +2,8 @@
 // Small hand-built scenarios on a flat 36 x 24 map. Units that must not move carry the test-only
 // effect 'still' (speed -100%); units that must not shoot carry 'holdfire'.
 import { describe, expect, it } from 'vitest';
+import { COMBAT } from '../src/data/combat';
+import { UNITS } from '../src/data/units';
 import { splashAmount } from '../src/sim/combat';
 import { DEFAULT_RULES } from '../src/sim/rules';
 import { scriptedBattle } from '../src/sim/scenario';
@@ -58,7 +60,7 @@ function hurt(amount: number): EffectDef {
 
 const RULES: SimRules = (() => {
   const effects: Record<string, EffectDef> = { ...DEFAULT_RULES.effects };
-  for (const d of [STILL, HOLDFIRE, NOSCATTER, WIDE, hurt(5), hurt(10), hurt(22), hurt(40), hurt(55), hurt(80)]) effects[d.id] = d;
+  for (const d of [STILL, HOLDFIRE, NOSCATTER, WIDE, hurt(5), hurt(10), hurt(22), hurt(40), hurt(55), hurt(80), hurt(100)]) effects[d.id] = d;
   return { ...DEFAULT_RULES, effects };
 })();
 
@@ -247,7 +249,7 @@ describe('projectiles', () => {
 
   it('splash: full damage at the centre, less further out, nothing for an ally of the shooter', () => {
     // 'wide' makes the blast 3 tiles so a second block (2 tiles from the first) is inside it.
-    // 'noscatter' makes the shell land exactly on unit 2's centre. Targets are Brunos (150 hp, armour 2).
+    // 'noscatter' makes the shell land exactly on unit 2's centre. Targets are Brunos (armour 2).
     const units = [
       unit(1, 'A', 'boomer', 10, 2, ['still', 'noscatter', 'wide']),
       unit(2, 'B', 'bruno', 10, 12, ['still', 'holdfire']),
@@ -269,7 +271,7 @@ describe('projectiles', () => {
     expect(edge[0]!.amount).toBe(splashAmount(70, 2000, 3000, 5000) - 2);
     expect(edge[0]!.amount).toBeLessThan(centre[0]!.amount);
     expect(hits(events, 1, 4)).toHaveLength(0);
-    expect(unitById(run(units, 50, 3).state, 4).hp).toBe(60);
+    expect(unitById(run(units, 50, 3).state, 4).hp).toBe(UNITS.patch.maxHp);
   });
 });
 
@@ -290,8 +292,8 @@ describe('evade', () => {
     );
   const stepsInFlight = (events: readonly SimEvent[]): number => {
     const shot = fires(events, 1, 'artillery')[0]!;
-    // A unit reacts evadeDelay (4) ticks after the shot was fired.
-    return ofType(events, 'move').filter((m) => m.id === 2 && m.tick >= shot.tick + 4 && m.tick < shot.landTick).length;
+    // A unit reacts COMBAT.evadeDelayTicks after the shot was fired.
+    return ofType(events, 'move').filter((m) => m.id === 2 && m.tick >= shot.tick + COMBAT.evadeDelayTicks && m.tick < shot.landTick).length;
   };
 
   it('a balanced Pip steps out of the blast and takes no artillery damage', () => {
@@ -306,7 +308,7 @@ describe('evade', () => {
     expect(hits(events, 1, 2, 'artillery')).toHaveLength(0);
   });
 
-  it('an aggressive Bruno at full HP (150) does not evade and is hit; a balanced one does evade', () => {
+  it('an aggressive Bruno at full HP does not evade and is hit; a balanced one does evade', () => {
     const aggressive = scene('bruno', [], 'aggressive');
     const shot = fires(aggressive.events, 1, 'artillery')[0]!;
     expect(ofType(aggressive.events, 'move').filter((m) => m.id === 2 && m.tick >= shot.tick)).toHaveLength(0);
@@ -320,7 +322,7 @@ describe('evade', () => {
   });
 
   it('an aggressive Bruno below 50% hp evades', () => {
-    const { events } = scene('bruno', ['hurt80'], 'aggressive'); // 70 / 150
+    const { events } = scene('bruno', ['hurt100'], 'aggressive'); // 88 / 188
     expect(stepsInFlight(events)).toBeGreaterThan(0);
     expect(hits(events, 1, 2, 'artillery')).toHaveLength(0);
   });
@@ -388,9 +390,9 @@ describe('shield', () => {
 describe('heal', () => {
   it('Patch heals the most damaged ally within 6 tiles by 2 every 10 ticks, never above maxHp, never itself', () => {
     const units = [
-      unit(1, 'A', 'patch', 10, 10, ['still', 'hurt40']), // most damaged of all (20 / 60), must not heal itself
-      unit(2, 'A', 'pip', 10, 13, ['still', 'hurt5']), // 40 / 45
-      unit(3, 'A', 'zippy', 13, 13, ['still', 'hurt10']), // 15 / 25: most damaged ally
+      unit(1, 'A', 'patch', 10, 10, ['still', 'hurt40']), // most damaged of all (35 / 75), must not heal itself
+      unit(2, 'A', 'pip', 10, 13, ['still', 'hurt5']), // 51 / 56
+      unit(3, 'A', 'zippy', 13, 13, ['still', 'hurt10']), // 21 / 31: most damaged ally
       unit(4, 'B', 'patch', 30, 20, ['still']),
     ];
     const { events, state } = run(units, 150);
@@ -404,9 +406,9 @@ describe('heal', () => {
       expect(h.hp).toBeLessThanOrEqual(unitById(state, h.targetId).stats.maxHp);
     }
     expect(heals.slice(0, 5).every((h) => h.amount === 2)).toBe(true);
-    expect(unitById(state, 1).hp).toBe(20);
-    expect(unitById(state, 2).hp).toBe(45);
-    expect(unitById(state, 3).hp).toBe(25);
+    expect(unitById(state, 1).hp).toBe(UNITS.patch.maxHp - 40);
+    expect(unitById(state, 2).hp).toBe(UNITS.pip.maxHp);
+    expect(unitById(state, 3).hp).toBe(UNITS.zippy.maxHp);
   });
 });
 

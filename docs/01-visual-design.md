@@ -39,8 +39,9 @@ Cute, chunky, fully animated tanks and mechs: deliberately **not realistic**. Pr
 - **Replay controls (as built in S4):** bottom bar with Restart (Backspace), Play/Pause (Space), Speed 1x/2x (S), Skip to result (Enter) and a scrub bar (click or drag to seek); top scoreboard with living units and an hp bar per side (circle for Orange, diamond for Teal); a result banner once the battle ends. Camera keys stay as above (Q/E, 1-6, R/F, +/-, Home). Landing markers are team-coloured rings of the splash radius whose inner disc fills as the shell nears landing.
 - **Layout:** designed for laptop screens (1366 x 768 up to 1920 x 1080) with mouse hover tooltips and keyboard shortcuts for common actions (Ready, rotate, stance cycle, undo placement).
 - **Results screen:** round summary, MVP unit, supply income, level-up fanfare.
-- Colour-blind support: team marker shapes (circle vs diamond) on unit bases in addition to colour.
+- Colour-blind support: team marker shapes (circle vs diamond) on unit bases in addition to colour. **As built (S8):** a filled translucent circle or diamond with a bold ring under every unit, the same shape at the left end of its health bar, and next to team names on every screen.
 
 ## VFX and audio
 - Bullets: bright round shots with short trails; explosions are star bursts, not realistic fire. Hit-stop of 2-3 frames on big hits.
 - Music: bouncy ukulele/chiptune loops (calm in setup, driving in battle). SFX: rubbery "boing" movement, cartoony pops and bonks. Everything off by default on first load until a user tap (browser autoplay rules), with a mute toggle.
+- **As built (S8):** all sound is synthesised in the browser (no audio files). A speaker button in the top-left corner says "Click to enable sound" until the first click or key press; it then mutes and unmutes (also the M key), and the choice is remembered. Calm loop on the title, hand-over, setup and results screens, driving loop in the battle; jingles for a round win, a draw and a level-up.

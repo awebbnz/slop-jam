@@ -26,7 +26,7 @@ Placeholder prices: common 2, class 3, rare 4 (level 3 only). Upgrades do not co
 **As built (S6):** every upgrade below works in the simulation. The exact numbers and the choices made where this list is vague are in `02-gameplay.md` "Upgrade rules as built (S6)" and `src/data/upgrades.ts`.
 
 ### Common (all units)
-- +20% HP, +15% damage, +0.6 move speed, +2 range, 10% damage reduction.
+- +20% HP, +15% damage (machine-gun bullets +1 damage instead, S8), +0.6 move speed, +2 range, 10% damage reduction.
 - *Quick Reflexes*: halves the evade reaction delay (helps dodging).
 - *Tough Plating*: -15% splash damage taken.
 

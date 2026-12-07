@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { UNITS } from '../src/data/units';
 import { unitCenter, splashAmount } from '../src/sim/combat';
 import { lengthInt } from '../src/sim/fixed';
 import { hashState } from '../src/sim/hash';
@@ -129,9 +130,9 @@ describe('weaponDamage', () => {
     expect(new Set(hitsBy(events, 1, 'mg'))).toEqual(new Set([8]));
   });
 
-  it('adds to Bigger Guns and Wrecked: 10000 + 1500 + 2500 = 14000 -> floor(4 * 1.4) = 5', () => {
+  it('Bigger Guns gives machine guns +1 flat, then Hot Rounds adds 2500: floor((4 + 1) * 1.25) = 6; and it adds to Wrecked', () => {
     const { events } = runTicks(rulesWith(), setup([ref('damage_up'), ref('hot_rounds')]), 20);
-    expect(new Set(hitsBy(events, 1, 'mg'))).toEqual(new Set([5]));
+    expect(new Set(hitsBy(events, 1, 'mg'))).toEqual(new Set([6]));
     // Wrecked (+1000) with a +5000 hook: 10000 + 1000 + 5000 = 16000 -> 6 (multiplied: 1.1 * 1.5 = 1.65 -> 6 too,
     // so also check the sum with a +4000 hook below).
     const hot: EffectDef = { id: 'hot', hooks: weaponDamage({ weapon: 'mg', addBp: 5000 }) };
@@ -381,8 +382,10 @@ describe('stickyBomb', () => {
 // ---- Reactive Armour -------------------------------------------------------------------------
 
 describe('reactiveArmour', () => {
-  // Carrier: pip (A, id 1, 45 hp, armour 0) at (10,10), centre (11000, 11000). Shock-wave below 50% hp
-  // (hp * 10000 < 45 * 5000: hp <= 22), radius 3000, raw damage 10.
+  // Carrier: pip (A, id 1, armour 0) at (10,10), centre (11000, 11000). Shock-wave below 50% hp
+  // (hp * 10000 < maxHp * 5000: hp <= 27 for 56 max hp), radius 3000, raw damage 10.
+  const PH = UNITS.pip.maxHp;
+  const PHALF = PH / 2; // 28: exactly half is not below the threshold
   const shock: EffectDef = { id: 'shock', hooks: reactiveArmour({ id: 'shock', hpBp: 5000, radiusMilli: 3000, damage: 10 }) };
   const dazedFx = [ref('still'), ref('dazed')];
   const procs = (events: readonly SimEvent[]) => ofType(events, 'proc').filter((e) => e.effectId === 'shock');
@@ -391,8 +394,8 @@ describe('reactiveArmour', () => {
     ofType(events, 'damage').filter((e) => e.sourceId === 1 && e.weapon === 'effect' && e.targetId === targetId);
 
   it('triggers once when hp drops below the threshold: enemies inside the radius take the damage after armour', () => {
-    // Hurt: 22 (hp 23, no trigger), 1 (hp 22: below 50%), 5 (hp 17, no second trigger).
-    const r = rulesWith(shock, hurt('hurt', [22, 1, 5, 5]));
+    // Hurt: PH - PHALF (hp 28 = exactly half, no trigger), 1 (hp 27: below 50%), 5, 5 (no second trigger).
+    const r = rulesWith(shock, hurt('hurt', [PH - PHALF, 1, 5, 5]));
     const units = [
       carrier('hurt'),
       unit(2, 'B', 'zippy', 8, 12, dazedFx), // centre (9000,13000): distance 2828, inside, armour 0
@@ -404,7 +407,7 @@ describe('reactiveArmour', () => {
     const { events, state } = runTicks(r, units, 30);
     const p = procs(events);
     expect(p).toEqual([{ type: 'proc', tick: 10, id: 1, effectId: 'shock', radiusMilli: 3000 }]);
-    expect(unitById(state, 1).hp).toBe(45 - 22 - 1 - 5 - 5);
+    expect(unitById(state, 1).hp).toBe(PHALF - 1 - 5 - 5);
     // The proc comes before the effects on other units.
     const iProc = events.indexOf(p[0]!);
     const hits = ofType(events, 'damage').filter((e) => e.weapon === 'effect' && e.sourceId === 1);
@@ -413,48 +416,50 @@ describe('reactiveArmour', () => {
       [3, 8, true, 10],
     ]);
     expect(events.indexOf(hits[0]!)).toBeGreaterThan(iProc);
-    expect(unitById(state, 2).hp).toBe(25 - 10);
-    expect(unitById(state, 3).hp).toBe(150 - 8);
+    expect(unitById(state, 2).hp).toBe(UNITS.zippy.maxHp - 10);
+    expect(unitById(state, 3).hp).toBe(UNITS.bruno.maxHp - 8);
     for (const id of [4, 5, 6]) expect(unitById(state, id).hp).toBe(unitById(state, id).stats.maxHp);
     expect(waveHits(events, 4)).toHaveLength(0);
   });
 
   it('does not trigger above the threshold, and exactly at it (hp * BP >= maxHp * hpBp)', () => {
-    const r = rulesWith(shock, hurt('hurt', [22, 0])); // 45 hp -> 23: 230000 >= 225000
+    const r = rulesWith(shock, hurt('hurt', [PH - PHALF, 0])); // 56 hp -> 28: 280000 >= 280000
     const { events } = runTicks(r, [carrier('hurt'), unit(2, 'B', 'zippy', 10, 12, dazedFx)], 20);
     expect(procs(events)).toHaveLength(0);
-    // maxHp 150 (bruno), threshold 3000: hp 45 is not below 45 (default reactive_armour), hp 44 is.
+    // bruno, threshold 3000 (default reactive_armour): hp 57 is not below 56.4, hp 56 is.
+    const BH = UNITS.bruno.maxHp;
+    const edgeHp = Math.floor((BH * 3000) / 10000) + 1; // 57
     const bruno = (): UnitSetup[] => [
       unit(1, 'A', 'bruno', 10, 10, [ref('still'), ref('dazed'), ref('hurt'), ref('reactive_armour')]),
       unit(2, 'B', 'pip', 10, 12, dazedFx),
     ];
-    const edge = runTicks(rulesWith(hurt('hurt', [107])), bruno(), 20); // 107 - 2 armour = 105: hp 45
+    const edge = runTicks(rulesWith(hurt('hurt', [BH - edgeHp + 2])), bruno(), 20); // minus 2 armour: hp 57
     expect(ofType(edge.events, 'proc')).toHaveLength(0);
-    const below = runTicks(rulesWith(hurt('hurt', [107, 3])), bruno(), 20); // then 3 - 2 = 1: hp 44
+    const below = runTicks(rulesWith(hurt('hurt', [BH - edgeHp + 2, 3])), bruno(), 20); // then 3 - 2 = 1: hp 56
     expect(ofType(below.events, 'proc')).toEqual([{ type: 'proc', tick: 10, id: 1, effectId: 'reactive_armour', radiusMilli: 3000 }]);
     // Default numbers: 25 damage to a pip (armour 0).
     expect(hitsBy(below.events, 1, 'effect', 2)).toEqual([25]);
-    expect(unitById(below.state, 2).hp).toBe(45 - 25);
+    expect(unitById(below.state, 2).hp).toBe(PH - 25);
   });
 
   it('does not trigger from a hit that kills the carrier', () => {
-    const r = rulesWith(shock, hurt('hurt', [20, 30]));
+    const r = rulesWith(shock, hurt('hurt', [20, 40]));
     const { events, state } = runTicks(r, [carrier('hurt'), unit(2, 'B', 'zippy', 10, 12, dazedFx)], 15);
     expect(unitById(state, 1).alive).toBe(false);
     expect(procs(events)).toHaveLength(0);
-    expect(unitById(state, 2).hp).toBe(25);
-    // Exactly lethal: 45 damage at once.
-    const r2 = rulesWith(shock, hurt('hurt', [45]));
+    expect(unitById(state, 2).hp).toBe(UNITS.zippy.maxHp);
+    // Exactly lethal: all the hp at once.
+    const r2 = rulesWith(shock, hurt('hurt', [PH]));
     const e2 = runTicks(r2, [carrier('hurt'), unit(2, 'B', 'zippy', 10, 12, dazedFx)], 10);
     expect(procs(e2.events)).toHaveLength(0);
-    expect(unitById(e2.state, 2).hp).toBe(25);
+    expect(unitById(e2.state, 2).hp).toBe(UNITS.zippy.maxHp);
   });
 
   it('a kill made by the shock-wave is credited to the carrier', () => {
-    const r = rulesWith(shock, hurt('hurt', [22, 1]), hurt('hurt_enemy', [20]));
+    const r = rulesWith(shock, hurt('hurt', [PH - PHALF, 1]), hurt('hurt_enemy', [UNITS.zippy.maxHp - 5]));
     const units = [carrier('hurt'), unit(2, 'B', 'zippy', 10, 12, [ref('still'), ref('dazed'), ref('hurt_enemy')])];
     const { events, state } = runTicks(r, units, 12);
-    // Zippy: 25 - 20 = 5 hp at tick 5, then the 10 damage shock-wave at tick 10.
+    // Zippy: left with 5 hp at tick 5, then the 10 damage shock-wave at tick 10.
     expect(ofType(events, 'die')).toEqual([{ type: 'die', tick: 10, id: 2, killerId: 1 }]);
     expect(unitById(state, 1).kills).toBe(1);
     expect(unitById(state, 2).alive).toBe(false);
@@ -586,7 +591,7 @@ describe('afterimage', () => {
     const dist = lengthInt(l2.milliX - c.x, l2.milliY - c.y);
     expect(hits[0]!.amount).toBe(Math.max(1, splashAmount(30, dist, 2000, 5000)));
     expect(hits[0]!.splash).toBe(true);
-    expect(hits[0]!.hp).toBe(250 - hits[0]!.amount);
+    expect(hits[0]!.hp).toBe(UNITS.zippy.maxHp * 10 - hits[0]!.amount); // tank: x10 hp
     expect(unitById(state, 1).effects.find((f) => f.id === 'afterimage')!.counter).toBe(1);
   });
 

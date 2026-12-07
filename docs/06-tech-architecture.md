@@ -55,6 +55,13 @@ docs/         design documents
 - **Save format 2:** `deserializeMatch` migrates a version 1 save (no upgrades, offers, purchases or titles) by filling in empty defaults.
 - **UI:** the setup HUD shows offer badges on garage cards and an upgrade panel (`UnitPanelModel`) for the selected unit; the app builds the panel model from the rules above.
 
+## Polish (built in S8)
+- **Art:** `src/render/sprites.ts` draws every unit procedurally with a stamped outer outline (thicker than interior lines), faces on front views, and a Wrecked variant (`getUnitFrames(kind, side, wrecked)`: dents, cracks, soot, tape, bent flag, angry brows). `unitPortrait(kind, side, wrecked)` gives a data-URL portrait that the app passes to the setup HUD and screens as a `PortraitFn` (`src/ui/portrait.ts`), so the UI modules stay free of canvas code.
+- **Unit layer:** `UnitSpec.wrecked` adds smoke puffs (`smokePuff`, pure) and an angry-face icon. Base markers are a filled disc (Orange) or diamond (Teal) with a bold ring, and the health bar starts with the same shape.
+- **Replay:** `createReplayPlayer(..., { wrecked, onAdvance })`: the app passes the sim ids that start Wrecked (from `BattleInput.units[].effects`) and gets each played tick range for sound.
+- **Audio:** `src/audio/` is Web Audio only, no files: `engine.ts` (`createAudioEngine`: locked until the first pointer or key press, mute saved in `localStorage`, SFX and music buses into a compressor), `music.ts` (calm and battle loops with a lookahead scheduler), `cues.ts` (`replayCues`: pure mapping from sim events to thinned sound cues), `src/ui/audio-toggle.ts` (top-left button, M key). The app plays UI sounds, phase jingles and replay cues (footsteps at most one per 0.3 s).
+- **Screens:** compact results tables with portraits and chips; the match end has a round strip, stats (rounds won, supply, kills, units lost, damage dealt) and the top three units (`MatchEndInfo.topUnits`, `history`).
+
 ## Rendering notes
 - Orthographic-feeling perspective camera with `OrbitControls`-style limits (custom: arc-clamped mode for setup, six preset views for the replay, mouse and keyboard input).
 - Billboard sprites with a per-unit facing-frame lookup based on camera yaw.
@@ -63,7 +70,7 @@ docs/         design documents
 
 ## Build and deploy
 - `npm run dev` (local), `npm run build`, `npm test`.
-- GitHub Actions workflow to build and publish to GitHub Pages on push to `main`.
+- `.github/workflows/deploy.yml` (S8): on push to `main` (or by hand), runs `npm ci`, `npm test`, `npm run build` and publishes `dist/` to GitHub Pages. One-time setting: repository Settings, Pages, Source "GitHub Actions". `vite.config.ts` uses `base: './'`, so the site works under the `/slop-jam/` path.
 
 ## Milestones
 1. **M0 Skeleton:** Vite + Three.js, rotatable checker board, placeholder sprites.

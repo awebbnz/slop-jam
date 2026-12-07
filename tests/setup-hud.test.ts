@@ -3,6 +3,7 @@ import {
   cardsSignature,
   panelSignature,
   romanRank,
+  portraitInner,
   type UnitPanelModel,
   type UpgradeCardModel,
   formatCapLeft,
@@ -146,5 +147,22 @@ describe('romanRank', () => {
     expect(romanRank(2)).toBe('II');
     expect(romanRank(3)).toBe('III');
     expect(romanRank(4)).toBe('4');
+  });
+});
+
+describe('portraitInner', () => {
+  it('falls back to the kind letter without a portrait function or on an empty url', () => {
+    expect(portraitInner('zippy', 'A', false)).toBe('Z');
+    expect(portraitInner('zippy', 'A', false, () => '')).toBe('Z');
+  });
+  it('renders an img with the portrait for the kind, side and wrecked state', () => {
+    const calls: string[] = [];
+    const html = portraitInner('bruno', 'B', true, (k, s, w) => {
+      calls.push(`${k}/${s}/${w}`);
+      return 'data:image/png;base64,AAA';
+    });
+    expect(calls).toEqual(['bruno/B/true']);
+    expect(html).toContain('<img src="data:image/png;base64,AAA"');
+    expect(html).toContain('alt="Bruno"');
   });
 });
