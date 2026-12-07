@@ -76,7 +76,7 @@ describe('UNITS', () => {
 describe('spot checks', () => {
   it('matches known values from docs/02-gameplay.md', () => {
     expect(UNITS.zippy.speed).toBe(320);
-    expect(UNITS.stompy.maxHp).toBe(325); // S8: 260 + 25%
+    expect(UNITS.stompy.maxHp).toBe(423); // S8: 260 + 25%, S8b: +30%
     expect(UNITS.bruno.primary?.salvo).toBe(3);
     expect(WEAPONS.artillery.minRange).toBe(6);
   });

@@ -604,8 +604,8 @@ export interface SimState {
   /** Sorted by id, ascending. */
   projectiles: Projectile[];
   nextProjectileId: number;
-  /** Last tick in which any unit fired a projectile (0 = none yet). Drives the Defensive release. */
-  lastShotTick: number;
+  /** Last tick in which a hit landed on any unit (damage to HP or a shield; 0 = none yet). Drives the Defensive release. */
+  lastHitTick: number;
   /** Tick in which Defensive units were released (they act as Balanced from then on); 0 = not released. */
   defensiveReleasedAt: number;
   ended: boolean;
@@ -705,7 +705,7 @@ export type SimEvent =
   | { type: 'shield'; tick: number; id: number; targetId: number; absorbed: number; shield: number }
   /** Kill XP became pending, banked, or was lost because the unit died first. */
   | { type: 'xp'; tick: number; id: number; amount: number; change: 'pending' | 'banked' | 'lost' }
-  /** Nobody fired for tuning.defensiveReleaseTicks: Defensive units act as Balanced from now on (S8b). */
+  /** No hit landed for tuning.defensiveReleaseTicks: Defensive units act as Balanced from now on (S8b). */
   | { type: 'release'; tick: number }
   /** reason 'timeout' means the safety cap was reached; the winner is then always 'draw' (S8b). */
   | { type: 'end'; tick: number; winner: Winner; reason: EndReason };

@@ -104,9 +104,12 @@
 //                  ('timeout'); there is no HP tiebreak (S8b). When the battle ends, every living
 //                  unit banks all its pending XP. If it goes on: DEFENSIVE RELEASE. If Defensive
 //                  units are not yet released (defensiveReleasedAt = 0) and
-//                  T - lastShotTick >= tuning.defensiveReleaseTicks, set defensiveReleasedAt = T
-//                  and emit 'release'. lastShotTick is set in FIRING whenever a unit fires (heals,
-//                  hooks and effects do not count). From the next tick on, every Defensive unit
+//                  T - lastHitTick >= tuning.defensiveReleaseTicks, set defensiveReleasedAt = T
+//                  and emit 'release'. lastHitTick is set whenever a hit lands on a unit: any damage
+//                  that is not cancelled (Afterimage) and reaches HP or a shield, from any source
+//                  (shots, splash, Reactive Armour, effects). Firing alone does not count, so
+//                  artillery that keeps missing an evading unit cannot hold off the release (S8b,
+//                  Aidan's choice). Heals do not count. From the next tick on, every Defensive unit
 //                  is "released" and acts as Balanced: no leash, no FALL BACK (4.b.iv), no leash
 //                  check (4.b (1)), no walking back into the leash (4.b.vi). The release is
 //                  battle-wide, for both sides, and never undone. Defensive evades as before.
@@ -298,6 +301,8 @@ class Runtime implements SimContext {
         this.runHooks(target, 'modifyDamageTaken', hit);
       }
       if (hit.cancelled || hit.amount <= 0) return 0;
+      // A landed hit (it deals at least 1 to a shield or HP below): resets the Defensive release clock.
+      this.state.lastHitTick = this.state.tick;
       let final = mulBp(mulBp(hit.amount, hit.dealtBp), hit.takenBp) - hit.armour;
       const least = hit.minDamage > 1 ? hit.minDamage : 1;
       if (final < least) final = least;
@@ -814,7 +819,6 @@ class Runtime implements SimContext {
       const plan = planAttack(this, u, target, slot);
       this.runHooks(u, 'onFire', plan);
       for (const shot of plan.shots) this.spawnProjectile(shot);
-      if (plan.shots.length > 0) this.state.lastShotTick = tick;
       const wait = moving ? mulBp(mount.interval, moveFireBp) : mount.interval;
       if (slot === 'primary') u.primaryReadyAt = tick + wait;
       else u.secondaryReadyAt = tick + wait;
@@ -945,7 +949,7 @@ class Runtime implements SimContext {
       winner = 'draw';
       state.endReason = 'timeout';
     } else {
-      if (state.defensiveReleasedAt === 0 && state.tick - state.lastShotTick >= this.rules.tuning.defensiveReleaseTicks) {
+      if (state.defensiveReleasedAt === 0 && state.tick - state.lastHitTick >= this.rules.tuning.defensiveReleaseTicks) {
         state.defensiveReleasedAt = state.tick;
         this.events.push({ type: 'release', tick: state.tick });
       }
@@ -1032,7 +1036,7 @@ export function createBattle(input: SimInput, rules: SimRules = DEFAULT_RULES): 
     units,
     projectiles: [],
     nextProjectileId: 1,
-    lastShotTick: 0,
+    lastHitTick: 0,
     defensiveReleasedAt: 0,
     ended: false,
     winner: '',

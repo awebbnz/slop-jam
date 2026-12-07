@@ -570,21 +570,35 @@ describe('defensive release', () => {
     expect(ofType(res.events, 'release')).toEqual([]);
   });
 
-  it('firing keeps the clock reset: units shooting each other never trigger a release, and lastShotTick follows the last shot', () => {
+  it('landed hits keep the clock reset: units hitting each other never trigger a release, and lastHitTick follows the last hit', () => {
     // Two Pips in range of each other (6 tiles), both rooted: they trade fire until one dies.
     const tough: SimRules = { ...rules, effects: { ...rules.effects, still: STILL } };
     const res = simulate(mkInput([unit(1, 'A', 'pip', 10, 8, still), unit(2, 'B', 'pip', 10, 13, still)], flatMap(), { maxTicks: 3000 }), tough);
     expect(res.endReason).toBe('eliminated');
     expect(ofType(res.events, 'release')).toEqual([]);
-    const fires = ofType(res.events, 'fire');
-    expect(fires.length).toBeGreaterThan(0);
-    expect(res.finalState.lastShotTick).toBe(fires[fires.length - 1]!.tick);
+    const hits = res.events.filter((e) => e.type === 'damage' || e.type === 'shield');
+    expect(hits.length).toBeGreaterThan(0);
+    expect(res.finalState.lastHitTick).toBe(hits[hits.length - 1]!.tick);
     expect(res.finalState.defensiveReleasedAt).toBe(0);
+  });
+
+  it('firing without landing a hit does not hold off the release (artillery at a unit that dodges every shell)', () => {
+    // A rooted Boomer shells an unarmed Defensive Patch inside its range; the Patch evades every shell.
+    // A longer quiet period than RELEASE, so that several shells land (and miss) before it.
+    const quiet = 200;
+    const slow: SimRules = { ...DEFAULT_RULES, tuning: { ...DEFAULT_RULES.tuning, defensiveReleaseTicks: quiet }, effects: { ...DEFAULT_RULES.effects, still: STILL } };
+    const res = simulate(mkInput([unit(1, 'A', 'boomer', 10, 2, still), def(2, 'B', 'patch', 10, 14)], flatMap(), { maxTicks: 400 }), slow);
+    const release = ofType(res.events, 'release');
+    expect(release).toEqual([{ type: 'release', tick: quiet }]);
+    const landedBefore = ofType(res.events, 'fire').filter((f) => f.landTick < quiet);
+    expect(landedBefore.length).toBeGreaterThanOrEqual(2);
+    const firstHit = res.events.find((e) => e.type === 'damage' || e.type === 'shield');
+    expect(firstHit === undefined || firstHit.tick > quiet).toBe(true);
   });
 
   it('a released Defensive unit no longer falls back from an enemy inside its minimum range', () => {
     // Boomer (min range 6) with a rooted enemy Pip 3 tiles away. Leashed it steps back; after an
-    // early release (no shots for RELEASE ticks is impossible here, so force it) it holds and uses its MG.
+    // early release (no hits for RELEASE ticks is impossible here, so force it) it holds and uses its MG.
     const { world, state } = createBattle(mkInput([def(1, 'A', 'boomer', 10, 9), unit(2, 'B', 'pip', 10, 12, still)], flatMap(), { maxTicks: 3000 }), {
       ...rules,
       effects: { ...rules.effects, still: STILL },

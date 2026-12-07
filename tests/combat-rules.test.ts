@@ -60,7 +60,7 @@ function hurt(amount: number): EffectDef {
 
 const RULES: SimRules = (() => {
   const effects: Record<string, EffectDef> = { ...DEFAULT_RULES.effects };
-  for (const d of [STILL, HOLDFIRE, NOSCATTER, WIDE, hurt(5), hurt(10), hurt(22), hurt(40), hurt(55), hurt(80), hurt(100)]) effects[d.id] = d;
+  for (const d of [STILL, HOLDFIRE, NOSCATTER, WIDE, hurt(5), hurt(10), hurt(22), hurt(40), hurt(55), hurt(80), hurt(100), hurt(125)]) effects[d.id] = d;
   return { ...DEFAULT_RULES, effects };
 })();
 
@@ -302,8 +302,8 @@ describe('evade', () => {
     expect(hits(events, 1, 2, 'artillery')).toHaveLength(0);
   });
 
-  it('the same Pip with the aggressive stance at full HP still evades, because the shell alone (70) is lethal (45 hp)', () => {
-    const { events } = scene('pip', [], 'aggressive');
+  it('the same Pip with the aggressive stance still evades, because the shell alone (70) is lethal (68 hp)', () => {
+    const { events } = scene('pip', ['hurt5'], 'aggressive'); // 68 / 73
     expect(stepsInFlight(events)).toBeGreaterThan(0);
     expect(hits(events, 1, 2, 'artillery')).toHaveLength(0);
   });
@@ -322,7 +322,7 @@ describe('evade', () => {
   });
 
   it('an aggressive Bruno below 50% hp evades', () => {
-    const { events } = scene('bruno', ['hurt100'], 'aggressive'); // 88 / 188
+    const { events } = scene('bruno', ['hurt125'], 'aggressive'); // 119 / 244 (below 122)
     expect(stepsInFlight(events)).toBeGreaterThan(0);
     expect(hits(events, 1, 2, 'artillery')).toHaveLength(0);
   });
@@ -504,11 +504,11 @@ describe('xp', () => {
   });
 
   it('a killer that dies before banking loses the pending XP', () => {
-    // A Pip (still, 6 tiles out) wears the Zippy down after it has killed the weak Patch.
+    // A Pip (still, 6 tiles out) wears the Zippy down after it has killed the weak Patch (18 hp left).
     const { events, state } = run(
       [
         unit(1, 'A', 'zippy', 10, 10, ['still']),
-        unit(2, 'B', 'patch', 10, 13, ['still', 'hurt55']),
+        unit(2, 'B', 'patch', 10, 13, ['still', 'hurt80']),
         unit(3, 'B', 'pip', 10, 16, ['still']),
       ],
       300,
