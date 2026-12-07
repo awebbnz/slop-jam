@@ -52,4 +52,4 @@ Title -> Match start
 
 ## Edge cases
 - **Page reload:** the match state is saved to `localStorage` after each phase so a reload resumes the match. A reload during a setup goes back to that player's hand-over cover, keeping their placements so far (the game saves on every change, not only at phase changes).
-- **Timeout/stalemate:** 90 s battle cap, then total-HP tiebreak.
+- **Timeout/stalemate:** 90 s battle cap, then total-HP tiebreak. (Changing in S8b: battles aim for about 90 s, no HP tiebreak, a long safety cap ends in a draw.)

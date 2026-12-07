@@ -3,7 +3,7 @@
 All numbers are **placeholders** for tuning.
 
 ## Board and placement
-- Grid: 36 x 24 tiles (36 wide, 24 deep), wide and shallow so the battle spreads out sideways. Tiles are small (half the earlier size) so hills are smooth; a unit is about 2 tiles wide. Each player owns a 36 x 12 half and may place units only there.
+- Grid (changing to 72 x 48 in S8b, see `07-open-questions.md`): 36 x 24 tiles (36 wide, 24 deep), wide and shallow so the battle spreads out sideways. Tiles are small (half the earlier size) so hills are smooth; a unit is about 2 tiles wide. Each player owns a 36 x 12 half and may place units only there.
 - **Footprint: every unit occupies a 2x2 block of tiles.** Footprints cannot overlap. A unit's position is the corner tile of its block with the lowest x and y; it moves one tile at a time. It stands at the height of the highest tile under it (placeholder).
 - All tile-based numbers below (ranges, speeds, splash radii, stance leash, high-ground range and sight bonuses) were doubled when the grid became finer; height-based numbers (steps) were not.
 - Facing: all units face the enemy side at start of battle.
@@ -130,7 +130,7 @@ Combat is a deterministic fixed-timestep simulation (20 ticks/s).
 4. **Evading:** see the dodge rules above.
 5. **Damage:** `max(1, floor(floor(DMG x dealt%) x taken%) - armour value)` per hit, where dealt% is the attacker's damage multiplier (100% plus its additive bonuses) and taken% is the target's (Wrecked +15%, damage reduction upgrades, splash reduction for splash hits). No friendly fire. Splash falls off to 50% at the radius edge. Damage lands the moment it is dealt but units only die at the end of the tick, so two units can kill each other in the same tick; the kill goes to whoever brought the unit to 0 HP.
 6. **Kills:** the unit landing the final blow gets the kill and pending XP. Pending XP banks after 10 seconds alive, otherwise it is lost (see `04-progression.md`). Assists are dropped for simplicity.
-7. **End:** battle ends when one side has no units, or after 90 seconds. On timeout the side with more total remaining HP wins.
+7. **End** (changing in S8b: no HP tiebreak, a long safety cap ends in a draw): battle ends when one side has no units, or after 90 seconds. On timeout the side with more total remaining HP wins.
 8. **Randomness:** only a seeded PRNG (shared seed per round) for shell scatter and spread, so the same inputs always produce the same battle (exact replays, and two-device play can be added later).
 
 ### Combat rules as built (S3)

@@ -30,7 +30,7 @@ Ranked from hardest. "Why" is what makes it hard for an agent, not just how much
 
 ## Status and handoff
 
-**S1 to S7 are complete and on `main`. S8 (M5 polish and deploy, the first release) is built on branch `claude/dreamy-gauss-es7mt7`**, waiting for Aidan's review and merge (2026-12-07). Merging to `main` publishes the game to GitHub Pages once Pages is set to "GitHub Actions" in the repository settings. Next after the release: **S9 (two-device mode, Fable)**. Aidan confirmed the S7 decisions and chose the S8 tuning changes (`07-open-questions.md`, "Decided at the start of S8").
+**S1 to S7 are complete and on `main`. S8 (M5 polish and deploy, the first release) is built on branch `claude/dreamy-gauss-es7mt7`**, waiting for Aidan's review and merge (2026-12-07). Merging to `main` publishes the game to GitHub Pages once Pages is set to "GitHub Actions" in the repository settings. Next: **S8b (bigger board and battle pacing, Opus)**, decided by Aidan after S8 (see the S8b section below), then **S9 (two-device mode, Fable)**. Aidan confirmed the S7 decisions and chose the S8 tuning changes (`07-open-questions.md`, "Decided at the start of S8").
 
 ### What S8 added (polish, deploy, tuning)
 - **Art pass:** procedural sprites get a stamped outer outline, cheeks and smiles; **Wrecked** units are dented, cracked, sooty and taped, with angry brows, smoke puffs and an angry-face icon (in setup and in the replay). **Portraits** of every unit on the setup cards, the upgrade panel, the results rows, the MVP block and the match end.
@@ -198,7 +198,8 @@ Each session starts from `main` (cloud sessions clone the default branch), works
 | S6 | M4a Upgrade mechanics in the sim | **Fable** | Sonnet | S3 (can run before or after S5) |
 | S7 | M4b Progression loop and UI | Opus | Sonnet, Haiku for data | S5, S6 |
 | S8 | M5 Polish and deploy (**first release**) | Opus | Sonnet, Haiku | all |
-| S9 (later) | M3 Two-device networked mode | **Fable** | Sonnet | S8 |
+| S8b | M5b Bigger board (72 x 48) and battle pacing (~90 s) | Opus | Sonnet, Haiku | S8 merged |
+| S9 (later) | M3 Two-device networked mode | **Fable** | Sonnet | S8b |
 
 S2 and S3 can be one Fable session if it stays manageable; they are split so each has a clear finish line and the session does not run out of context mid-design.
 
@@ -240,6 +241,30 @@ XP thresholds and level-ups at round end, offer of 3 cards per level-up chosen d
 ### S8 - M5 Polish (Opus) - built, awaiting merge
 Sprite art pass, Wrecked visuals, audio with click-to-enable, results and match-end screens, colour-blind base markers, GitHub Pages workflow, tuning pass.
 
+### S8b - M5b Bigger board and battle pacing (Opus)
+Decided by Aidan after S8 (`07-open-questions.md`): the board grows to **72 x 48 tiles** (halves 72 x 24) with units still 2x2 tiles, battles should resolve around **90 s**, and the **HP tiebreak goes** (a long safety cap, placeholder 300 s, ends in a draw). Its own session: it touches the terrain generator, the sim's end rule and constants, pathfinding cost, the camera, rendering cost and tuning, and every golden hash changes, so it should not share context with other work. Opus is enough: no new sim mechanics, but determinism must be re-verified (golden hashes, `npm run test:browser`).
+
+**What a bigger board changes, and the starting position for each number.** All tile-based numbers describe how units relate to each other, and units keep their size, so they stay in tiles unless a measurement says otherwise:
+- **Ranges and sight stay** (MG 4-6, Bruno 8, Sparky 10, Boomer 16, Stompy 18; sight = range + 2; high-ground bonuses). Relative to the board they halve: artillery no longer reaches most of the enemy half from the start, so positioning and the approach matter more, which is the point. Watch for artillery that never fires before the brawl; if so, raise artillery range (not the others) by a few tiles.
+- **Splash, minimum ranges, evade search radius (4), Defensive leash (4), Squad Spirit / Earthquake / Reactive Armour radii stay:** they are about units near each other.
+- **Speeds stay at first.** Starting distances double (front lines start about 24-48 tiles apart instead of 12-24): Zippy (6.4 tiles/s) closes in about 4-8 s, Stompy (1.2) needs 20-40 s to walk to the midline. That alone adds most of the time towards 90 s. Measure time to first contact; if slow units are still walking after ~30 s while the fight is over, raise the slowest speeds (Stompy, Boomer, Bruno, Shelly) by about 25%, not everyone's.
+- **HP and damage:** keep S8's numbers; after the board change, tune towards the 90 s median with HP first (as in S8), damage second.
+- **Stalemates without a tiebreak:** units already advance towards the nearest enemy without vision, but **Defensive** units stay within 4 tiles of their start, so two Defensive squads out of range would sit until the safety cap (a draw). Needs a rule, for example: Defensive units advance like Balanced ones once no enemy has been in range of any ally for N seconds (director to design and record it). Count draws at the safety cap in `battle:stats`; the target is close to zero.
+- **Results and economy:** a draw at the safety cap uses the existing draw rules (income `incomeDraw`, no battle damage). The S8 match-length finding (75% battle damage rounding a lone 1-cost survivor to 0) is a separate economy question; do not mix it in.
+
+**Tasks (director writes the constants and interfaces first):**
+1. **Board constants:** width and height come from one place in `src/data/terrain.ts`; find every hard-coded 36, 24, 12 and 18 outside tests (render layout, camera presets, placement halves, scripted battles in `src/sim/scenario.ts`, scripts) and route them through the map's width and height.
+2. **Terrain generator** at 72 x 48: keep the rules (heights 0..5, neighbour difference at most 1, no 1x1 orphans, connectivity, 2-wide corridors, fairness re-rolls) but scale feature sizes up so hills stay broad rather than noisy; re-check the 1000-seed generator tests and how long generation takes.
+3. **Sim end rule:** remove the HP tiebreak; `maxTicks` becomes the safety cap (6000 ticks = 300 s placeholder in `src/data/combat.ts`) and ends in a draw (`endReason: 'timeout'`, winner `'draw'`); the Defensive anti-stalemate rule; update the tick-order header and `02-gameplay.md` "Combat rules as built". Regenerate golden hashes; Chromium must still match Node.
+4. **Performance:** pathfinding on 4x the tiles with 24 units (A* and the escape search), `battle:stats` run time, terrain mesh with 3456 columns (merge geometry if needed), `npm run replay:fps` at both sizes.
+5. **Camera and placement:** the default setup and replay views must show the whole board with units still readable at 1366 x 768 (units look half as big at a whole-board view): retune preset distances and zoom limits, consider letting setup pan along the player's half; check the card tray and message line still sit clear of the board.
+6. **Replay:** longer battles: add a 4x speed (S cycles 1x / 2x / 4x), check the effect pools, scrub bar and result banner for a draw at the safety cap.
+7. **Save format:** an in-progress match from before S8b would regenerate a different board: bump the save version and refuse (or restart) old saves.
+8. **Tuning pass towards ~90 s:** extend `battle:stats` to report time to first contact and draws at the safety cap; aim for a median of about 80-100 s over 100 random 12 v 12 battles and over scripted 4-8 unit matches; ask Aidan before changing anything beyond speed of the slowest units, artillery range and HP.
+9. **Docs:** board size everywhere (`00`, `01`, `02`, `03`, `06`, `08` history notes can stay), the end rule, the numbers that changed.
+
+Done when: a full hot-seat match plays on the 72 x 48 board at both laptop sizes with no errors, the median battle is close to 90 s with almost no draws at the safety cap, determinism holds in Node and Chromium, and frame rate is no worse than S4's floor on the software renderer.
+
 ### S9 - M3 Two-device mode (Fable, after the first release)
 As in `05-networking.md`: SDP codec and QR pairing, peer connection, phase-validated protocol, commit-reveal, hash exchange and desync fallback, reconnect. Starts with a QR/SDP size spike. Requires real-device testing by Aidan.
 
@@ -267,6 +292,9 @@ Paste into a new session with the named model selected.
 
 **S2, S3, S6, S9 (Fable):** (if S1 has not been merged to `main` yet, start S2 from branch `claude/wizardly-davinci-e54my9`)
 > Read CLAUDE.md, docs/08-build-workflow.md and docs/09-implementation-plan.md, then run session S<n>. You are the director on Fable. Design and write the interfaces and the tick-order or protocol rules yourself before spawning anything. Sub-agents run on Sonnet (Haiku for mechanical tasks only), never Opus or Fable. Verify every diff, run the determinism tests, commit and push to a `claude/` branch.
+
+**S8b (Opus):**
+> Read CLAUDE.md, docs/08-build-workflow.md and docs/09-implementation-plan.md, then run session S8b (bigger board and battle pacing). You are the director on Opus. Sub-agents run on Sonnet (Haiku for mechanical tasks only), never Opus or Fable. Start from the S8b section and the "Findings for Aidan (after the S8 tuning)" in docs/09-implementation-plan.md. Write the board constants, the end rule and the Defensive anti-stalemate rule yourself before spawning anything, and ask me before tuning anything beyond the numbers the S8b section names. Verify each result (read the diff, run npm test, npm run build, npm run test:browser, npm run battle:stats, and Playwright screenshots at 1366x768 and 1920x1080), commit and push to a claude/ branch.
 
 **S4, S5, S7, S8 (Opus):**
 > Read CLAUDE.md, docs/08-build-workflow.md and docs/09-implementation-plan.md, then run session S<n>. You are the director on Opus. Sub-agents run on Sonnet (Haiku for mechanical tasks only). Verify each result, commit and push to a `claude/` branch.

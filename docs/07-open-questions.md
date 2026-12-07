@@ -78,6 +78,11 @@ Decided at the start of S8 (2026-12-07, Aidan) for the tuning pass; the numbers 
 - **Bigger Guns on machine guns (combat model 5):** machine-gun bullets get a flat +1 damage instead of +15%; other weapons keep +15%. Chosen over +25%, not offering it to Zippy and Pip, or leaving it.
 - **Match length (S5 finding):** battle damage 75% of the winner's survivors' base cost (was 100%) and starting supply 36 (was 30). Chosen over 50% battle damage alone, more starting supply alone, or leaving it.
 
+Decided after S8 (2026-12-07, Aidan), to build in **S8b** (`09-implementation-plan.md`):
+- **Bigger board:** 72 x 48 tiles (each half 72 x 24), double each side, with units still 2x2 tiles and the same size on screen relative to a tile. Chosen over doubling the area (about 50 x 34). Reason: with up to 24 units the 36 x 24 board is crowded and battles resolve too fast.
+- **Battle pacing target:** battles should resolve around **90 s** (median); that is the signal that the balance is right.
+- **No HP tiebreak:** a battle is decided by elimination. A long safety cap stays only so a stalemate cannot run forever (placeholder 300 s); reaching it is a **draw** (Aidan said "remove the tiebreak"; the draw-at-safety-cap reading is the director's, to confirm). Stalemates should be made rare by unit behaviour, not by the cap.
+
 ## Before we build
 Needed to start the first milestones (M0 board and camera, M1 deterministic sim):
 1. **Board size and unit footprint** (19, 20): the sim grid dimensions and one-tile-per-unit rule.
@@ -117,10 +122,10 @@ Risk spikes worth doing first: cross-browser determinism of the sim; frame rate 
 18. **Do the two halves have the same size and height range?**
 
 ## Gameplay (still open)
-19. Board size and shape: 36 wide x 24 deep tiles (wider and shallower to spread battles out, finer for smoother hills); still to confirm in playtesting.
+19. Board size and shape: 36 wide x 24 deep tiles until S8b, then 72 x 48 (decided after S8, see Decided).
 19a. Rescale for the finer grid: settled. Units occupy 2x2 tiles; all tile-based numbers doubled.
 20. Unit footprint: one tile each, or 2x2 for the biggest units?
-21. Combat length: is a 90 s cap right?
+21. Combat length: decided after S8: target median about 90 s, no HP tiebreak, long safety cap ending in a draw (S8b).
 
 ## Player experience
 22. Hidden placement: settled for hot-seat (hand-over screen). Commit-reveal only matters for the deferred two-device mode.
