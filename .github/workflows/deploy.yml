@@ -1,9 +1,12 @@
-# Builds the static site and publishes it to GitHub Pages on every push to main.
+# Builds the static site and publishes it to GitHub Pages on every push to main. Pull requests to
+# main run the tests and the build only.
 # One-time repo setting: Settings -> Pages -> Build and deployment -> Source: "GitHub Actions".
 name: Deploy to GitHub Pages
 
 on:
   push:
+    branches: [main]
+  pull_request:
     branches: [main]
   workflow_dispatch:
 
@@ -20,7 +23,12 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      # This repository uses SHA-256 commit ids. actions/checkout only recognises 40-character
+      # (SHA-1) ids as commits, so by default it fails to fetch the 64-character github.sha.
+      # Checking out the ref instead (refs/heads/main, or refs/pull/N/merge) works.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -28,11 +36,13 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - uses: actions/upload-pages-artifact@v3
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     environment:
