@@ -3,7 +3,7 @@
 This repository holds the design and (soon) the code for a browser-based, hot-seat (two players, one laptop), turn-based tank/mech autobattler (working title *Tiny Tanks Tactics*).
 
 ## Read first
-The design docs in `docs/` are the source of truth. Read `docs/00-vision.md` to `docs/07-open-questions.md`, `docs/08-build-workflow.md` and `docs/09-implementation-plan.md` before changing anything. If a decision changes, update the relevant doc in the same commit.
+The design docs in `docs/` are the source of truth. Read `docs/00-vision.md` to `docs/07-open-questions.md`, `docs/08-build-workflow.md` and `docs/09-implementation-plan.md` before changing anything (and `docs/10-visual-v2-handover.md` for visual work). If a decision changes, update the relevant doc in the same commit.
 
 ## How we build: director plus sub-agents
 - **The main session acts as the director and runs on Opus, or on Fable for the sessions `docs/09-implementation-plan.md` marks as hard** (sim core, combat rules, upgrade mechanics, and later networking). It plans, defines interfaces and types, splits work into small tasks, reviews every sub-agent result, runs the tests and the build, and integrates.
