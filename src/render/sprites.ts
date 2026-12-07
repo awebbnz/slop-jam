@@ -2,6 +2,8 @@
 // Each unit is drawn as layered parts (treads/legs, body, head/turret, weapon) in three views.
 import * as THREE from 'three';
 import type { Side, UnitKind } from '../sim/types';
+import { isV2 } from './style';
+import { modelPortrait } from './models/portrait';
 
 export type FrameView = 'front' | 'back' | 'side';
 /** Side frame is drawn facing screen-right. */
@@ -801,6 +803,10 @@ const portraitCache = new Map<string, string>();
 /** PNG data URL of the unit's front view cropped to a 96 x 96 square (transparent background); '' without a DOM. */
 export function unitPortrait(kind: UnitKind, side: Side, wrecked = false): string {
   if (typeof document === 'undefined') return '';
+  if (isV2()) {
+    const m = modelPortrait(kind, side, wrecked);
+    if (m !== '') return m;
+  }
   const key = `${kind}:${side}:${wrecked ? 1 : 0}`;
   const hit = portraitCache.get(key);
   if (hit !== undefined) return hit;

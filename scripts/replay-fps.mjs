@@ -6,7 +6,10 @@ import { createServer } from 'vite';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const seeds = process.argv.slice(2).map(Number).filter(Number.isFinite);
+const args = process.argv.slice(2);
+const flags = args.filter((a) => /^--(style|theme|quality)=/.test(a));
+const seeds = args.filter((a) => !a.startsWith('--')).map(Number).filter(Number.isFinite);
+const query = flags.map((a) => a.slice(2)).join('&');
 if (!seeds.length) seeds.push(3, 11);
 const viewports = [
   { width: 1366, height: 768 },
@@ -23,6 +26,7 @@ async function measure(wallMs) {
   const r = window.__replay;
   while (r.clock.speed !== 2) r.clock.toggleSpeed(); // cycles 1 -> 2 -> 4 -> 1
   const frames = [];
+  const calls = [];
   const upd = [];
   const orig = r.update;
   r.update = (...a) => {
@@ -38,6 +42,7 @@ async function measure(wallMs) {
   await new Promise((resolve) => {
     const step = (now) => {
       frames.push(now - last);
+      if (window.__renderer) calls.push(window.__renderer.info.render.calls);
       last = now;
       if (r.clock.t >= endTick || now - start >= wallMs) resolve();
       else requestAnimationFrame(step);
@@ -46,7 +51,7 @@ async function measure(wallMs) {
   });
   r.update = orig;
   frames.shift(); // first interval spans the setup
-  return { frames, upd, units, wall: performance.now() - start, reachedEnd: r.clock.t >= endTick };
+  return { frames, calls, hasRenderer: !!window.__renderer, upd, units, wall: performance.now() - start, reachedEnd: r.clock.t >= endTick };
 }
 
 let failed = false;
@@ -69,7 +74,7 @@ try {
       page.on('console', (m) => {
         if (m.type() === 'error' && !m.text().includes('GL Driver Message')) errors.push(`${tag}: console ${m.text()}`);
       });
-      await page.goto(`${origin}?seed=${seed}&battle=1`);
+      await page.goto(`${origin}?seed=${seed}&battle=1${query ? '&' + query : ''}`);
       await page.waitForFunction(() => !!window.__replay, null, { timeout: 30000 });
       renderer = await page.evaluate(() => {
         const gl = document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl');
@@ -91,15 +96,16 @@ try {
         worst: fr[fr.length - 1],
         over33: fr.filter((x) => x > 33).length,
         umean: mean(up),
+        calls: m.hasRenderer ? mean(m.calls) : NaN,
         up95: pct(up, 95),
         end: m.reachedEnd ? 'end' : 'timeout',
       });
       await ctx.close();
     }
   }
-  console.log(`WebGL renderer: ${renderer}`);
-  const head = ['viewport', 'seed', 'units', 'frames', 'fps', 'med ms', 'p95 ms', 'p99 ms', 'worst', '>33ms', 'upd mean', 'upd p95', 'stop'];
-  const body = rows.map((r) => [r.vp, r.seed, r.units, r.frames, f(r.fps), f(r.med), f(r.p95), f(r.p99), f(r.worst), r.over33, f(r.umean, 2), f(r.up95, 2), r.end].map(String));
+  console.log(`WebGL renderer: ${renderer}${flags.length ? `  flags: ${flags.join(' ')}` : ''}`);
+  const head = ['viewport', 'seed', 'units', 'frames', 'fps', 'med ms', 'p95 ms', 'p99 ms', 'worst', '>33ms', 'upd mean', 'upd p95', 'calls', 'stop'];
+  const body = rows.map((r) => [r.vp, r.seed, r.units, r.frames, f(r.fps), f(r.med), f(r.p95), f(r.p99), f(r.worst), r.over33, f(r.umean, 2), f(r.up95, 2), f(r.calls, 0), r.end].map(String));
   const w = head.map((h, i) => Math.max(h.length, ...body.map((b) => b[i].length)));
   const line = (c) => c.map((x, i) => x.padStart(w[i])).join('  ');
   console.log(line(head));
