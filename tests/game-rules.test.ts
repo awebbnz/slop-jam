@@ -44,7 +44,7 @@ import type { Side, SimEvent, SimResult, UnitKind } from '../src/sim/types';
 const map = generateTerrain(1);
 
 function unit(id: number, kind: UnitKind = 'zippy', over: Partial<UnitRecord> = {}): UnitRecord {
-  return { id, kind, name: `U${id}`, level: 1, xp: 0, wrecked: false, stance: 'balanced', kills: 0, battles: 0, ...over };
+  return { id, kind, name: `U${id}`, level: 1, xp: 0, wrecked: false, stance: 'balanced', kills: 0, battles: 0, upgrades: [], offer: null, ...over };
 }
 
 function player(side: Side, garage: UnitRecord[], over: Partial<PlayerState> = {}): PlayerState {
@@ -196,7 +196,7 @@ describe('drafts', () => {
 
   it('emptyDraft, draftUnits, findPlacement, placementAtTile', () => {
     const d = emptyDraft('A');
-    expect(d).toEqual({ side: 'A', placements: [], recruits: [], discarded: [] });
+    expect(d).toEqual({ side: 'A', placements: [], recruits: [], discarded: [], purchases: [] });
     const recruit = unit(9, 'pip');
     const d2: SetupDraft = { ...d, recruits: [recruit], discarded: [2] };
     expect(draftUnits(p, d2).map((u) => u.id)).toEqual([1, 3, 9]);
@@ -256,7 +256,7 @@ describe('drafts', () => {
     const r = ok(recruitAndPlace(ctxOf(q), d, 'patch', 10, 'Nugget', 6, 6));
     expect(JSON.stringify(d)).toBe(snapshot);
     expect(r.recruits).toEqual([
-      { id: 10, kind: 'patch', name: 'Nugget', level: 1, xp: 0, wrecked: false, stance: 'balanced', kills: 0, battles: 0 },
+      { id: 10, kind: 'patch', name: 'Nugget', level: 1, xp: 0, wrecked: false, stance: 'balanced', kills: 0, battles: 0, upgrades: [], offer: null },
     ]);
     expect(r.placements).toEqual([{ unitId: 10, x: 6, y: 6, stance: 'balanced' }]);
     expect(err(recruitAndPlace(ctxOf(q), r, 'zippy', 11, 'X', 6, 6))).toBe('overlap');
@@ -333,6 +333,8 @@ describe('drafts', () => {
       spent: 0,
       cap: 12,
       left: 8,
+      upgradeSpent: 0,
+      supplyLeft: 8,
       deployed: 0,
       deployLimit: ECONOMY.deployLimit,
       garageCount: 3,
@@ -460,6 +462,8 @@ describe('damageBySource and pickMvp', () => {
       levelBefore: 1,
       levelAfter: 1,
       wrecked: true,
+      title: null,
+      newTitle: false,
       ...over,
     };
   }

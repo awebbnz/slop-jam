@@ -17,6 +17,8 @@ export interface ReplayUnitInfo {
   readonly kind: UnitKind;
   readonly stance: Stance;
   readonly maxHp: number;
+  /** Shield pool at battle start (spawn event; Thick Bubble raises it), 0 without a shield. Use it as the bubble's full pool. */
+  readonly maxShield: number;
   /** Starting block origin (integers). */
   readonly x: number;
   readonly y: number;
@@ -54,6 +56,20 @@ export interface ReplayUnitState {
   readonly lastFireAt: number;
   /** Current target id (from 'target' events), 0 if none. */
   readonly targetId: number;
+  /**
+   * Statuses applied during the battle and active at t (from 'effect' events: 'slowed', 'stunned',
+   * 'spree', ...), ascending effectId, with their stacks. An effect is active from the end of
+   * the tick of its last 'applied' event until the end of the tick of its 'removed' event.
+   * Empty for most units: do not allocate a new array per call when there are none.
+   */
+  readonly statuses: readonly ReplayStatus[];
+}
+
+export interface ReplayStatus {
+  readonly id: string;
+  readonly stacks: number;
+  /** Tick of the 'applied' event that started the current run (refreshes do not move it). */
+  readonly since: number;
 }
 
 /** One projectile, from its 'fire' event (and the matching 'land'). */

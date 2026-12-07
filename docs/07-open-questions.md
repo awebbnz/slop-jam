@@ -64,6 +64,14 @@ Decided during S6 (2026-12-07) by the director and **confirmed by Aidan the same
 - **Armour Piercing (Aidan, 2026-12-07):** besides halving armour, a machine-gun bullet with it does at least 2 damage instead of 1. Chosen over ignoring armour completely, a flat +1, damage in tenths, or not offering it to Zippy.
 - **Barrage (Aidan, 2026-12-07):** only every 3rd attack is a barrage (two follow-ups at 50%). Chosen over weaker or fewer follow-ups, a longer reload, scattered follow-ups, or a higher price.
 
+Decided during S7 (2026-12-07) by the director, **for Aidan to review** (placeholders; details in `04-progression.md` "As built (S7)"):
+- **No Upgrade phase:** offers are bought inside each player's own setup turn.
+- **Upgrades are paid when the battle starts**, like deployment, so the opponent cannot read a purchase from the supply meter; a purchase can be undone until Ready.
+- **Offer draw:** up to 3 different upgrades, uniformly at random from what the unit may buy at its new level (rare ones can appear from level 3, not guaranteed), seeded by round, unit and level. A two-level jump in one battle gives one offer, for the new level. One purchase per offer.
+- **Who can buy:** any garage unit with an offer, fielded or not, Wrecked or not.
+- **Upgrades do not raise upkeep:** deployment cost still depends on level and XP only.
+- **Titles by career kills:** 3 *the Brave*, 5 *the Slayer*, 10 *the Legend*.
+
 ## Before we build
 Needed to start the first milestones (M0 board and camera, M1 deterministic sim):
 1. **Board size and unit footprint** (19, 20): the sim grid dimensions and one-tile-per-unit rule.
@@ -93,8 +101,8 @@ Risk spikes worth doing first: cross-browser determinism of the sim; frame rate 
 10. **Upkeep scaling:** draft is +1 per level above 1 and +1 per 100 banked XP.
 11. **Starting supply:** draft is 30.
 12. **Loss trigger:** decided in S5, see Decided.
-13. **Upgrade prices:** draft is 2 common, 3 class, 4 rare. Should upgrades count against the deployment cap?
-14. **Level-up offers:** decided in S5 (saved until the next level-up).
+13. **Upgrade prices:** draft is 2 common, 3 class, 4 rare. Upgrades do not count against the deployment cap (as built in S7).
+14. **Level-up offers:** decided in S5 (saved until the next level-up); built in S7.
 15. **Garage full:** decided in S5 (discard, no refund).
 
 ## To settle on terrain

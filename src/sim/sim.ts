@@ -1040,6 +1040,7 @@ export function createBattle(input: SimInput, rules: SimRules = DEFAULT_RULES): 
       facing: u.facing,
       hp: u.hp,
       maxHp: u.stats.maxHp,
+      shield: u.shield,
     });
   }
   for (const u of units) rt.runHooks(u, 'onBattleStart');

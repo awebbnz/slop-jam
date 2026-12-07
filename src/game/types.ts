@@ -1,9 +1,26 @@
 // Match state for the hot-seat match loop (docs/03-game-flow.md, docs/02-gameplay.md "Economy").
 // Pure data: no DOM, no Three.js. Everything here is JSON-serialisable (saved to localStorage) and
 // whole numbers only, so a saved match rebuilds the same battles.
-import type { EndReason, Side, Stance, UnitKind, UnitSetup, Winner } from '../sim/types';
+import type { EffectRef, EndReason, Side, Stance, UnitKind, UnitSetup, Winner } from '../sim/types';
 
-export const SAVE_VERSION = 1;
+/**
+ * Save format version. 2 (S7) adds UnitRecord.upgrades / offer, SetupDraft.purchases,
+ * SideRoundLine.upgrades and UnitRoundLine.title / newTitle; deserializeMatch migrates a
+ * version 1 save by filling in the defaults ([], null, 0, null, false).
+ */
+export const SAVE_VERSION = 2;
+
+/**
+ * A level-up offer (docs/04-progression.md): up to 3 upgrade ids drawn for the unit when it
+ * reached `level`. The player may buy one of them in a later setup; the offer stays until it is
+ * used or the next level-up replaces it.
+ */
+export interface UpgradeOffer {
+  /** The level that unlocked it. */
+  readonly level: number;
+  /** Upgrade ids (src/data/upgrades.ts), distinct, in draw order. 1..offerSize entries. */
+  readonly ids: readonly string[];
+}
 
 /** One unit a player owns (in the garage, fielded or not). Persists between rounds. */
 export interface UnitRecord {
@@ -22,6 +39,16 @@ export interface UnitRecord {
   /** Career kills and battles fought (stats for results and match end). */
   readonly kills: number;
   readonly battles: number;
+  /** Upgrades owned, canonical order (src/game/upgrades.ts canonicalUpgrades), stacks = rank. Never 'wrecked'. */
+  readonly upgrades: readonly EffectRef[];
+  /** Unbought level-up offer, or null. */
+  readonly offer: UpgradeOffer | null;
+}
+
+/** An upgrade bought during a setup (paid when the battle starts, like deployment). */
+export interface Purchase {
+  readonly unitId: number;
+  readonly upgradeId: string;
 }
 
 /** One unit placed on the board during setup. (x, y) is the 2x2 block origin. */
@@ -44,6 +71,11 @@ export interface SetupDraft {
   readonly recruits: readonly UnitRecord[];
   /** Garage unit ids discarded this setup (to make room; no refund). */
   readonly discarded: readonly number[];
+  /**
+   * Upgrades bought this setup, at most one per unit (it uses up the unit's offer). Garage units
+   * only (not recruits, not discarded). Applied to the records by draftUnits.
+   */
+  readonly purchases: readonly Purchase[];
 }
 
 export interface PlayerState {
@@ -87,16 +119,22 @@ export interface UnitRoundLine {
   readonly levelAfter: number;
   /** Wrecked for the next round. */
   readonly wrecked: boolean;
+  /** Title after this round (unitTitle of the career kills), or null. */
+  readonly title: string | null;
+  /** The title was earned or improved this round. */
+  readonly newTitle: boolean;
 }
 
 export interface SideRoundLine {
   readonly supplyBefore: number;
   /** Deployment spend this round (costs of every placement). */
   readonly spent: number;
+  /** Upgrade spend this round (prices of the draft's purchases). */
+  readonly upgrades: number;
   readonly income: number;
   /** Battle damage taken (loser only). */
   readonly damage: number;
-  /** max(0, supplyBefore - spent + income - damage). */
+  /** max(0, supplyBefore - spent - upgrades + income - damage). */
   readonly supplyAfter: number;
   readonly fielded: number;
   readonly survivors: number;
@@ -120,7 +158,8 @@ export interface RoundSummary {
  * theirs is shown.
  *   newMatch -> handover(first) -> setup(first) -> handover(second) -> setup(second) -> battleReady
  *   -> battle -> results -> (handover(next first) | matchEnd)
- * results -> battle is "watch again". The Upgrade phase is S7; S5 goes from results to the next round.
+ * results -> battle is "watch again". There is no separate Upgrade phase: level-up offers are
+ * bought inside each player's own setup (S7).
  */
 export type Phase = 'handover' | 'setup' | 'battleReady' | 'battle' | 'results' | 'matchEnd';
 
@@ -162,7 +201,13 @@ export type SetupError =
   | 'over-supply'
   | 'over-deploy-limit'
   | 'garage-full'
-  | 'no-units';
+  | 'no-units'
+  // Upgrade purchases (S7):
+  | 'no-offer'
+  | 'not-offered'
+  | 'already-bought'
+  | 'upgrade-blocked'
+  | 'not-bought';
 
 export type SetupResult = { ok: true; draft: SetupDraft } | { ok: false; error: SetupError };
 
@@ -172,8 +217,12 @@ export interface DraftBudget {
   readonly spent: number;
   /** Per-round cap for this round. */
   readonly cap: number;
-  /** min(cap, supply) - spent: what can still be spent this setup. */
+  /** min(cap, supply - upgradeSpent) - spent: what can still be spent on deployment this setup. */
   readonly left: number;
+  /** Prices of the draft's purchases (not counted against the cap). */
+  readonly upgradeSpent: number;
+  /** supply - spent - upgradeSpent: supply left for anything (deployment within the cap, upgrades). */
+  readonly supplyLeft: number;
   readonly deployed: number;
   readonly deployLimit: number;
   /** Garage units + recruits - discarded. */

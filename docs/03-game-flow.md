@@ -44,6 +44,7 @@ Title -> Match start
 
 ## 6. Level-up and upgrade
 - Units that reached an XP threshold present 3 upgrade cards each (one chosen per level, applied in the next setup phase). Details in `04-progression.md`. Each player makes their choices during their own setup turn so the other player does not see them.
+- **As built (S7):** there is no separate upgrade screen. The results table marks "Level up!"; in the next setup the unit's garage card has an upgrade badge, and selecting the unit (its card or the unit on the board) opens an upgrade panel on the left with its level, XP, owned upgrades and offer cards. Buying is paid when the battle starts and can be undone until Ready.
 - Income is added, then the next Setup begins.
 
 ## 7. Match end

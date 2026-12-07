@@ -3,7 +3,6 @@
 // skip, scrubbing and 2x speed never desynchronise the picture from the battle.
 import type * as THREE from 'three';
 import type { HeightMap, SimEvent } from '../../sim/types';
-import { UNITS } from '../../data/units';
 import { createUnitLayer } from '../units';
 import type { UnitLayer } from '../units';
 import { createReplayHud } from '../../ui/replay-hud';
@@ -79,7 +78,7 @@ export function createReplayPlayer(
       }
       const hitAge = u.lastHitAt < 0 ? Infinity : t - u.lastHitAt;
       const fireAge = u.lastFireAt < 0 ? Infinity : t - u.lastFireAt;
-      const maxShield = UNITS[u.info.kind].shield;
+      const maxShield = u.info.maxShield;
       layer.setPose(u.info.id, {
         cx: u.cx,
         cy: u.cy,

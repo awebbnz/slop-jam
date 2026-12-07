@@ -8,7 +8,7 @@ import { UNITS } from '../src/data/units';
 import type { Facing, SimEvent } from '../src/sim/types';
 
 function spawn(id: number, x: number, y: number, facing: Facing = 0, kind: 'shelly' | 'zippy' = 'zippy'): SimEvent {
-  return { type: 'spawn', tick: 0, id, side: id % 2 === 1 ? 'A' : 'B', kind: kind as never, stance: 'balanced', x, y, facing, hp: 100, maxHp: 100 };
+  return { type: 'spawn', tick: 0, id, side: id % 2 === 1 ? 'A' : 'B', kind: kind as never, stance: 'balanced', x, y, facing, hp: 100, maxHp: 100, shield: kind === 'shelly' ? UNITS.shelly.shield : 0 };
 }
 function move(tick: number, id: number, fx: number, fy: number, tx: number, ty: number, bp: number, arrive: number, facing: Facing = 0): SimEvent {
   return { type: 'move', tick, id, fromX: fx, fromY: fy, toX: tx, toY: ty, facing, progressBp: bp, arriveTick: arrive };
@@ -243,4 +243,79 @@ describe('timeline on real battles', () => {
       }
     }, 60000);
   }
+});
+
+function effect(tick: number, id: number, effectId: string, stacks: number, change: 'applied' | 'removed'): SimEvent {
+  return { type: 'effect', tick, id, effectId, stacks, change };
+}
+
+describe('timeline shield pool', () => {
+  it('maxShield and the shield series start come from the spawn event', () => {
+    const sp = { ...spawn(1, 0, 0, 0, 'shelly'), shield: 100 } as SimEvent;
+    const tl = buildTimeline([sp, spawn(2, 0, 10), { type: 'shield', tick: 5, id: 1, targetId: 1, absorbed: 5, shield: 40 }, end(10)]);
+    expect(tl.units[0]!.maxShield).toBe(100);
+    expect(tl.units[1]!.maxShield).toBe(0);
+    expect(tl.unitsAt(0)[0]!.shield).toBe(100);
+    expect(tl.unitsAt(5)[0]!.shield).toBe(40);
+    expect(tl.unitsAt(0)[1]!.shield).toBe(0);
+  });
+});
+
+describe('timeline statuses', () => {
+  it('is on from the applied tick to the removed tick and shares an empty array', () => {
+    const tl = buildTimeline([spawn(1, 0, 0), spawn(2, 0, 9), effect(10, 1, 'stunned', 1, 'applied'), effect(30, 1, 'stunned', 1, 'removed'), end(50)]);
+    const st = (t: number) => tl.unitsAt(t)[0]!.statuses;
+    expect(st(9.99)).toEqual([]);
+    expect(st(10)).toEqual([{ id: 'stunned', stacks: 1, since: 10 }]);
+    expect(st(29.5)).toHaveLength(1);
+    expect(st(30)).toEqual([]);
+    expect(st(0)).toBe(st(40));
+    expect(tl.unitsAt(20)[1]!.statuses).toBe(st(0));
+  });
+  it('a refresh keeps since and updates stacks (spree 1 -> 2)', () => {
+    const tl = buildTimeline([spawn(1, 0, 0), effect(10, 1, 'spree', 1, 'applied'), effect(20, 1, 'spree', 2, 'applied'), end(50)]);
+    const st = (t: number) => tl.unitsAt(t)[0]!.statuses;
+    expect(st(15)).toEqual([{ id: 'spree', stacks: 1, since: 10 }]);
+    expect(st(20)).toEqual([{ id: 'spree', stacks: 2, since: 10 }]);
+    expect(st(49)).toEqual([{ id: 'spree', stacks: 2, since: 10 }]);
+  });
+  it('removed then applied again gets a new since; ids are sorted', () => {
+    const tl = buildTimeline([
+      spawn(1, 0, 0),
+      effect(5, 1, 'stunned', 1, 'applied'),
+      effect(6, 1, 'slowed', 1, 'applied'),
+      effect(10, 1, 'stunned', 1, 'removed'),
+      effect(20, 1, 'stunned', 1, 'applied'),
+      end(50),
+    ]);
+    const st = (t: number) => tl.unitsAt(t)[0]!.statuses;
+    expect(st(7).map((s) => s.id)).toEqual(['slowed', 'stunned']);
+    expect(st(12).map((s) => s.id)).toEqual(['slowed']);
+    expect(st(25)).toEqual([
+      { id: 'slowed', stacks: 1, since: 6 },
+      { id: 'stunned', stacks: 1, since: 20 },
+    ]);
+  });
+  it('a real battle reports slowed or stunned between applied and removed', () => {
+    let checked = false;
+    for (let seed = 1; seed <= 40 && !checked; seed++) {
+      const events = simulate(scriptedBattle(seed, { upgrades: true })).events;
+      const tl = buildTimeline(events);
+      for (const e of events) {
+        if (e.type !== 'effect' || e.change !== 'applied' || (e.effectId !== 'slowed' && e.effectId !== 'stunned')) continue;
+        const rem = events.find((r) => r.type === 'effect' && r.change === 'removed' && r.id === e.id && r.effectId === e.effectId && r.tick > e.tick);
+        if (!rem) continue;
+        // Skip runs that end and restart in the same tick (a refresh after expiry).
+        if (events.some((r) => r.type === 'effect' && r.change === 'applied' && r.id === e.id && r.effectId === e.effectId && r.tick >= e.tick && r.tick <= rem.tick && r !== e)) continue;
+        const idx = tl.units.findIndex((u) => u.id === e.id);
+        const has = (t: number) => tl.unitsAt(t)[idx]!.statuses.some((s) => s.id === e.effectId);
+        expect(has(e.tick)).toBe(true);
+        expect(has((e.tick + rem.tick) / 2)).toBe(true);
+        expect(has(rem.tick)).toBe(false);
+        checked = true;
+        break;
+      }
+    }
+    expect(checked).toBe(true);
+  });
 });

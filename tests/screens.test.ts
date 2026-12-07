@@ -11,7 +11,7 @@ import {
 import type { RoundSummary } from '../src/game/types';
 
 const names = { A: 'Ann', B: 'Bo' } as const;
-const line = { supplyBefore: 30, spent: 12, income: 8, damage: 3, supplyAfter: 23, fielded: 4, survivors: 2 };
+const line = { supplyBefore: 30, spent: 12, upgrades: 0, income: 8, damage: 3, supplyAfter: 23, fielded: 4, survivors: 2 };
 
 function summary(winner: RoundSummary['winner'], endReason: RoundSummary['endReason']): RoundSummary {
   return { round: 1, winner, endReason, ticks: 100, sides: { A: line, B: line }, units: [], mvp: null };
@@ -48,6 +48,12 @@ describe('parseSeed', () => {
 describe('formatters', () => {
   it('formats the supply line', () => {
     expect(formatSupplyLine(line)).toBe('30 - 12 spent + 8 income - 3 damage = 23');
+  });
+  it('includes the upgrade spend when there is one', () => {
+    expect(formatSupplyLine({ ...line, spent: 9, upgrades: 4, supplyAfter: 22 })).toBe('30 - 9 spent - 4 upgrades + 8 income - 3 damage = 22');
+    const old = { ...line } as Partial<typeof line>;
+    delete old.upgrades;
+    expect(formatSupplyLine(old as typeof line)).toBe('30 - 12 spent + 8 income - 3 damage = 23');
   });
   it('labels timer choices', () => {
     expect(timerLabel(0)).toBe('Off');

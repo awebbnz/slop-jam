@@ -628,6 +628,8 @@ export type SimEvent =
       facing: Facing;
       hp: number;
       maxHp: number;
+      /** Shield pool at battle start (Shelly, with Thick Bubble), 0 for units without one. */
+      shield: number;
     }
   /**
    * A unit starts a one-tile step, or its step is re-timed because its speed changed. At the

@@ -83,9 +83,11 @@ export function parseSeed(text: string): number | null {
   return Math.trunc(Math.abs(n)) >>> 0;
 }
 
-/** "30 - 12 spent + 8 income - 3 damage = 23" */
+/** "30 - 12 spent + 8 income - 3 damage = 23"; with upgrades: "30 - 12 spent - 4 upgrades + 8 income - 3 damage = 19". */
 export function formatSupplyLine(line: SideRoundLine): string {
-  return `${line.supplyBefore} - ${line.spent} spent + ${line.income} income - ${line.damage} damage = ${line.supplyAfter}`;
+  const up = line.upgrades ?? 0; // missing in old saves
+  const upgrades = up > 0 ? ` - ${up} upgrades` : '';
+  return `${line.supplyBefore} - ${line.spent} spent${upgrades} + ${line.income} income - ${line.damage} damage = ${line.supplyAfter}`;
 }
 
 /** Setup timer choice label: 0 -> "Off", else "60 s". */
@@ -160,7 +162,7 @@ font:700 14px/1.25 ui-rounded,"Arial Rounded MT Bold","Nunito","Trebuchet MS",sy
 .scr td{padding:3px 4px;border-top:2px solid rgba(29,35,66,.15);vertical-align:middle}
 .scr td.num,.scr th.num{text-align:right;font-variant-numeric:tabular-nums}
 .scr .wrecked{color:#c0262d}
-.scr .lvl{display:inline-block;margin-left:6px;background:${YELLOW};border:2px solid ${NAVY};border-radius:8px;padding:0 5px;font-size:10px}
+.scr .lvl{display:inline-block;white-space:nowrap;margin-left:6px;background:${YELLOW};border:2px solid ${NAVY};border-radius:8px;padding:0 5px;font-size:10px}
 .scr .btns{display:flex;gap:12px;justify-content:center;flex:0 0 auto}
 .scr .btns .hint{font-size:10px;font-weight:600;opacity:.7;text-align:center;margin-top:2px}
 .scr .matchend{width:min(560px,calc(100% - 20px));max-height:calc(100% - 20px);overflow-y:auto;display:flex;flex-direction:column;gap:10px;text-align:center}
@@ -422,7 +424,7 @@ export function createScreens(root: HTMLElement): Screens {
         el('span', 'star', '★'),
         el('span', undefined, 'MVP'),
         marker(mvp.side),
-        el('span', undefined, `${mvp.name} (${cap(mvp.kind)}) - ${mvp.kills} kills, ${mvp.damage} damage`),
+        el('span', undefined, `${mvp.title ? `${mvp.name} ${mvp.title}` : mvp.name} (${cap(mvp.kind)}) - ${mvp.kills} kills, ${mvp.damage} damage`),
       );
       scroll.appendChild(card);
     }
@@ -444,13 +446,15 @@ export function createScreens(root: HTMLElement): Screens {
       const tbody = el('tbody');
       for (const u of summary.units.filter((x) => x.side === side)) {
         const tr = el('tr');
-        tr.appendChild(el('td', undefined, u.name));
+        const nameTd = el('td', undefined, u.title ? `${u.name} ${u.title}` : u.name);
+        if (u.newTitle) nameTd.appendChild(el('span', 'lvl', 'New title!'));
+        tr.appendChild(nameTd);
         tr.appendChild(el('td', undefined, cap(u.kind)));
         tr.appendChild(el('td', u.survived ? undefined : 'wrecked', u.survived ? 'Survived' : '\u{1F620} Wrecked'));
         tr.appendChild(el('td', 'num', String(u.kills)));
         tr.appendChild(el('td', 'num', String(u.damage)));
         const xp = el('td', 'num', `+${u.xpGained}`);
-        if (u.levelAfter > u.levelBefore) xp.appendChild(el('span', 'lvl', 'Level up! (upgrades in a later version)'));
+        if (u.levelAfter > u.levelBefore) xp.appendChild(el('span', 'lvl', 'Level up! Upgrade offer in setup'));
         tr.appendChild(xp);
         tbody.appendChild(tr);
       }

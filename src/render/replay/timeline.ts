@@ -3,11 +3,22 @@
 //
 // Per unit we keep sorted parallel arrays (discrete state: hp, shield, target, hits, fires,
 // facing) and a keyframe store for movement. Every query is a binary search per array.
-import { UNITS } from '../../data/units';
 import type { EndReason, Facing, SimEvent, Side, Winner } from '../../sim/types';
 import { facingToYaw, milliToTile } from '../layout';
 import { MIN_SHOT_TICKS, TURN_TICKS } from './types';
-import type { ReplayShot, ShotAim, ReplayTimeline, ReplayUnitInfo, ReplayUnitState } from './types';
+import type { ReplayShot, ReplayStatus, ShotAim, ReplayTimeline, ReplayUnitInfo, ReplayUnitState } from './types';
+
+const NO_STATUSES: readonly ReplayStatus[] = Object.freeze([]);
+
+/** One continuous run of a status on a unit: active for since <= tick < end, with stacks over time. */
+interface StatusRun {
+  id: string;
+  since: number;
+  end: number;
+  /** Stack changes (refreshes), ascending tick; the first entry is at `since`. */
+  st: number[];
+  sv: number[];
+}
 
 /** A series of (tick, value) pairs, ascending tick. Lookup = last entry with tick <= x. */
 interface Series {
@@ -54,6 +65,8 @@ interface UnitData {
   hits: number[];
   fires: number[];
   diedAt: number;
+  /** Status runs, null for units that never get an effect event. Sorted by id, then since. */
+  runs: StatusRun[] | null;
   // facing changes: tick, facing, start yaw, end yaw (unnormalised, end = start + shortest delta)
   ft: number[];
   ff: number[];
@@ -201,6 +214,7 @@ function newUnit(info: ReplayUnitInfo, hp: number, facing: Facing): UnitData {
     hits: [],
     fires: [],
     diedAt: -1,
+    runs: null,
     ft: [],
     ff: [],
     fy0: [],
@@ -220,7 +234,7 @@ function newUnit(info: ReplayUnitInfo, hp: number, facing: Facing): UnitData {
   u.hp.t.push(0);
   u.hp.v.push(hp);
   u.shield.t.push(0);
-  u.shield.v.push(UNITS[info.kind].shield);
+  u.shield.v.push(info.maxShield);
   setFacing(u, 0, facing);
   pushKey(u, 0, info.x + 0.5, info.y + 0.5);
   return u;
@@ -232,6 +246,16 @@ function pushSeries(s: Series, tick: number, v: number): void {
 }
 
 const NO_AIMS: readonly ShotAim[] = [];
+
+function statusesAt(runs: readonly StatusRun[], ft: number): readonly ReplayStatus[] {
+  let out: ReplayStatus[] | null = null;
+  for (const r of runs) {
+    if (r.since > ft || r.end <= ft) continue;
+    const i = lastLE(r.st, ft);
+    (out ??= []).push({ id: r.id, stacks: r.sv[i]!, since: r.since });
+  }
+  return out ?? NO_STATUSES;
+}
 
 export function buildTimeline(events: readonly SimEvent[]): ReplayTimeline {
   // Battle end first (needed to clamp arrival ticks).
@@ -265,6 +289,7 @@ export function buildTimeline(events: readonly SimEvent[]): ReplayTimeline {
           kind: e.kind,
           stance: e.stance,
           maxHp: e.maxHp,
+          maxShield: e.shield,
           x: e.x,
           y: e.y,
         };
@@ -332,6 +357,31 @@ export function buildTimeline(events: readonly SimEvent[]): ReplayTimeline {
       case 'shield': {
         const u = byId.get(e.id);
         if (u) pushSeries(u.shield, e.tick, e.shield);
+        break;
+      }
+      case 'effect': {
+        const u = byId.get(e.id);
+        if (!u) break;
+        const runs = u.runs ?? (u.runs = []);
+        let open: StatusRun | undefined;
+        for (let k = runs.length - 1; k >= 0; k--) {
+          const r = runs[k]!;
+          if (r.id === e.effectId && r.end === Infinity) {
+            open = r;
+            break;
+          }
+        }
+        if (e.change === 'applied') {
+          if (open) {
+            open.st.push(e.tick);
+            open.sv.push(e.stacks);
+          } else {
+            runs.push({ id: e.effectId, since: e.tick, end: Infinity, st: [e.tick], sv: [e.stacks] });
+            runs.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : a.since - b.since));
+          }
+        } else if (open) {
+          open.end = e.tick;
+        }
         break;
       }
       case 'die': {
@@ -452,6 +502,7 @@ export function buildTimeline(events: readonly SimEvent[]): ReplayTimeline {
           lastHitAt: hi < 0 ? -1 : u.hits[hi]!,
           lastFireAt: fri < 0 ? -1 : u.fires[fri]!,
           targetId: valueAt(u.target, ft, 0),
+          statuses: u.runs === null ? NO_STATUSES : statusesAt(u.runs, ft),
         };
       }
       return out;

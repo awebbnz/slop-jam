@@ -30,7 +30,22 @@ Ranked from hardest. "Why" is what makes it hard for an agent, not just how much
 
 ## Status and handoff
 
-**S1 to S6 are complete and on `main`.** S6 (M4a upgrade mechanics) was built and merged on 2026-12-07 (awebbnz/slop-jam#7). Next: **S7 (progression loop and UI, Opus)**; everything it depends on is on `main`.
+**S1 to S6 are complete and on `main`. S7 (M4b progression loop and UI) is built on branch `claude/brave-babbage-sptgru`, awaiting Aidan's review.** Next after the merge: **S8 (polish and deploy, Opus)**.
+
+### What S7 added (progression loop)
+- **Offers and buying:** a unit that levels up gets an offer of up to 3 upgrades (`drawOffer`, seeded by round, unit and level). The owner buys one in their own setup from an upgrade panel (select the unit); the purchase sits in `SetupDraft.purchases`, is paid when the battle starts (so the opponent cannot read it off the supply meter), can be undone until Ready, and does not count against the deployment cap. The offer stays until used or replaced by the next level-up. `buildBattleInput` gives the sim `wrecked` first, then the canonical upgrades. Decisions the design left open are in `07-open-questions.md` "Decided during S7" for Aidan to review.
+- **Titles:** career kills give *the Brave* (3), *the Slayer* (5), *the Legend* (10); shown on cards, the panel, results (with "New title!") and the match-end top unit.
+- **Upkeep scaling** was already built in S5 (level and XP surcharges); upgrades do not add to it.
+- **Modules:** `src/game/progression.ts`, purchase rules in `src/game/rules.ts`, `src/app/unit-panel.ts` (pure panel model), the HUD panel and card badges in `src/ui/setup-hud.ts`, results changes in `src/ui/screens.ts`. Save format 2 with a migration from version 1.
+- **Replay:** `proc` rings (Earthquake, Reactive Armour, Emergency Repair), the Afterimage flash, and stunned / slowed / Killing Spree markers; Thick Bubble's bubble now starts full (the `spawn` event carries the starting shield; the battles are unchanged: golden hashes pass and the event fingerprint is identical apart from the new field).
+- **Tests:** `tests/game-progression.test.ts`, `tests/unit-panel.test.ts`, additions to the rules, match, screens, HUD and replay tests. `npm test` has 654 tests. `npm run test:browser`: Chromium matches Node for all 60 battles.
+- **Checks by the director:** screenshots of the badge, panel, a purchase and the results at 1366 x 768 and 1920 x 1080; replay crops of each new visual; a scripted 4-round match in the real app that buys an offer through the panel, with no page errors.
+
+### Notes for S8
+- The setup message line sits above the card tray (`bottom:186px` in `setup-hud.ts`); recheck if the tray height changes with real card art.
+- The Earthquake ring (6 tiles) is large and can run under the HUD in the default view; fine for now.
+- When a slow expires and is re-applied in the same tick the marker pops in again (the sim emits removed then applied).
+- No kill feed exists yet (titles would appear there too).
 
 ### What S6 added (upgrade mechanics)
 - **Every upgrade in `04-progression.md` works in the sim** (36 upgrades; Lead has three ranks). After Aidan's review of S6 five rare upgrades were added so every unit has one (Killing Spree, Emergency Repair, Recharge, Iron Will, Mega Bomb), Cluster Shot and Barrage became mutually exclusive, Armour Piercing gained a minimum of 2 damage per bullet (`Hit.minDamage`), Barrage now triggers on every 3rd attack, and the S6 design decisions were confirmed. The table is `src/data/upgrades.ts`; the rules as built, with every placeholder number, are in `02-gameplay.md` "Upgrade rules as built (S6)"; the choices the design left open are listed in `07-open-questions.md` ("Decided during S6") for Aidan to review.

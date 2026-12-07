@@ -35,6 +35,11 @@ const SHIELD_WINDOW = 8;
 const DAMAGE_WINDOW = 24;
 const DIE_WINDOW = 30;
 const XP_WINDOW = 24;
+const PROC_WINDOW = 24;
+/** Ticks a proc ring takes to reach its full radius. */
+const PROC_GROW_TICKS = 10;
+/** Ticks a status marker takes to pop in after its `since`. */
+const STATUS_POP_TICKS = 3;
 
 const MAX_SHOTS = 64;
 const TRAIL_DOTS = 4;
@@ -44,6 +49,9 @@ const MAX_NUMBERS = 160;
 const MAX_XP = 32;
 const MAX_CAPS = 16;
 const MAX_DOMES = 12;
+const MAX_PROC_RINGS = 12;
+const MAX_STATUS_FX = 160;
+const MAX_GOO = 16;
 
 // ---- pure helpers (exported for tests) -------------------------------------------------------
 
@@ -91,6 +99,37 @@ export function easeOut(u: number): number {
 export function lifeOpacity(age: number, life: number, from = 0.6): number {
   const u = age / life;
   return u <= from ? 1 : clamp01(1 - (u - from) / (1 - from));
+}
+
+/** Radius (tiles) of a proc ring `age` ticks after the proc: ~0.3 growing to radiusTiles with ease-out; 0 for radius 0. */
+export function procRingRadius(age: number, radiusTiles: number): number {
+  if (!(radiusTiles > 0)) return 0;
+  const start = Math.min(0.3, radiusTiles);
+  return start + (radiusTiles - start) * easeOut(age / PROC_GROW_TICKS);
+}
+
+/** Ring colour (0xRRGGBB) for an upgrade proc; white for unknown ids. */
+export function procColor(effectId: string): number {
+  switch (effectId) {
+    case 'earthquake':
+      return 0xc9a46a;
+    case 'reactive_armour':
+      return 0xff6b3d;
+    case 'emergency_repair':
+      return 0x7dff8a;
+    case 'afterimage':
+      return 0xbdeaff;
+    default:
+      return 0xffffff;
+  }
+}
+
+/** Point k of n evenly spaced on the unit circle at time t (ticks), turning with t. Written to `out` (x, z). */
+export function orbitOffset(t: number, k: number, n: number, out: { x: number; z: number } = { x: 0, z: 0 }): { x: number; z: number } {
+  const a = t * 0.3 + (k * Math.PI * 2) / Math.max(1, n);
+  out.x = Math.cos(a);
+  out.z = Math.sin(a);
+  return out;
 }
 
 // ---- textures ---------------------------------------------------------------------------------
@@ -348,6 +387,36 @@ export function createEffectsLayer(map: HeightMap): EffectsLayer {
     domes.push({ dome, ring });
   }
 
+  // Proc rings: outline + ring + faint disc on the ground, one set per slot.
+  const procRingGeo = new THREE.RingGeometry(0.94, 1, 64);
+  const procOutlineGeo = new THREE.RingGeometry(0.92, 1.035, 64);
+  const procMeshes: MarkerMeshes[] = [];
+  for (let i = 0; i < MAX_PROC_RINGS; i++) {
+    const mk = (geo: THREE.BufferGeometry, color: number, opacity: number, order: number): THREE.Mesh => {
+      const m = new THREE.Mesh(geo, markerMat(color, opacity, order));
+      m.rotation.x = -Math.PI / 2;
+      m.renderOrder = -0.8 + order * 0.01;
+      m.visible = false;
+      m.frustumCulled = false;
+      root.add(m);
+      return m;
+    };
+    procMeshes.push({ outline: mk(procOutlineGeo, NAVY, 0.8, 0), disc: mk(discGeo, 0xffffff, 0.2, 1), ring: mk(procRingGeo, 0xffffff, 1, 2) });
+  }
+  // Status markers: sprites (stars, drips) and flat goo discs under slowed units.
+  const statusFx = new SpritePool(root, MAX_STATUS_FX, dotTex, true, 5);
+  const gooMeshes: THREE.Mesh[] = [];
+  for (let i = 0; i < MAX_GOO; i++) {
+    const m = new THREE.Mesh(discGeo, markerMat(0x2fbf8f, 0.5, 1));
+    m.rotation.x = -Math.PI / 2;
+    m.renderOrder = -0.9;
+    m.visible = false;
+    m.frustumCulled = false;
+    root.add(m);
+    gooMeshes.push(m);
+  }
+  const orbit = { x: 0, z: 0 };
+
   // Per-timeline lookups (rebuilt only when the timeline object changes).
   let cachedTimeline: ReplayTimeline | null = null;
   const shotById = new Map<number, ReplayShot>();
@@ -388,7 +457,7 @@ export function createEffectsLayer(map: HeightMap): EffectsLayer {
     P.y = fy0 + (ty - fy0) * p + arc * 4 * p * (1 - p);
   }
 
-  function update(frame: EffectsFrame, _cameraYaw: number): void {
+  function update(frame: EffectsFrame, cameraYaw: number): void {
     const { t, timeline, units } = frame;
     prepare(timeline);
     stateById.clear();
@@ -398,6 +467,8 @@ export function createEffectsLayer(map: HeightMap): EffectsLayer {
     fx.begin();
     numbers.begin();
     xpStars.begin();
+    statusFx.begin();
+    let procCount = 0;
 
     // ---- shots and markers -----------------------------------------------------------------
     const shots = timeline.shotsAt(t);
@@ -477,7 +548,7 @@ export function createEffectsLayer(map: HeightMap): EffectsLayer {
     // ---- landing bursts ----------------------------------------------------------------------
     const lands = timeline.eventsIn(t - LAND_WINDOW, t);
     // ---- everything else reads from the longest window once ----------------------------------
-    const recent = timeline.eventsIn(t - Math.max(DAMAGE_WINDOW, DIE_WINDOW, XP_WINDOW), t);
+    const recent = timeline.eventsIn(t - Math.max(DAMAGE_WINDOW, DIE_WINDOW, XP_WINDOW, PROC_WINDOW), t);
 
     for (const e of lands) {
       if (e.type === 'land') {
@@ -599,6 +670,100 @@ export function createEffectsLayer(map: HeightMap): EffectsLayer {
         }
         continue;
       }
+      if (e.type === 'proc') {
+        if (age >= PROC_WINDOW) continue;
+        const carrier = stateById.get(e.id);
+        if (!carrier) continue;
+        placeUnit(carrier);
+        const ux = unitWorld.x;
+        const uy = unitWorld.y;
+        const uz = unitWorld.z;
+        const col = procColor(e.effectId);
+        const radiusTiles = e.radiusMilli / 1000;
+        const u = age / PROC_WINDOW;
+        const fade = lifeOpacity(age, PROC_WINDOW, 0.5);
+        if (radiusTiles > 0 && procCount < MAX_PROC_RINGS) {
+          const mk = procMeshes[procCount++]!;
+          const rw = procRingRadius(age, radiusTiles) * TILE_SIZE;
+          const y = uy + 0.04;
+          for (const m of [mk.outline, mk.ring, mk.disc]) {
+            m.visible = true;
+            m.position.set(ux, y, uz);
+          }
+          mk.outline.scale.setScalar(Math.max(0.001, rw));
+          mk.ring.scale.setScalar(Math.max(0.001, rw));
+          mk.disc.scale.setScalar(Math.max(0.001, rw * 0.97));
+          const rm = mk.ring.material as THREE.MeshBasicMaterial;
+          rm.color.setHex(col);
+          rm.opacity = fade;
+          (mk.outline.material as THREE.MeshBasicMaterial).opacity = 0.8 * fade;
+          const dm = mk.disc.material as THREE.MeshBasicMaterial;
+          dm.color.setHex(col);
+          dm.opacity = 0.22 * fade;
+        }
+        const rwNow = procRingRadius(age, radiusTiles) * TILE_SIZE;
+        switch (e.effectId) {
+          case 'earthquake': {
+            // Dust puffs kicked up around the edge of the ring.
+            for (let k = 0; k < 10; k++) {
+              const ang = (k / 10) * 6.283 + hash01(e.id, e.tick, k) * 0.6;
+              const d = rwNow * (0.85 + 0.15 * hash01(e.id, k, 5));
+              const sz = (0.14 + 0.14 * hash01(e.id, k, 11)) * (0.6 + 0.6 * easeOut(u * 1.5));
+              statusFx.take(dotTex, ux + Math.cos(ang) * d, uy + 0.12 + 0.35 * easeOut(u), uz + Math.sin(ang) * d, sz, sz, 0.85 * fade, 0xd8cbb0);
+            }
+            break;
+          }
+          case 'reactive_armour': {
+            const sz = 0.9 * (0.4 + 0.6 * easeOut(age / 8));
+            statusFx.take(starTex, ux, uy + 0.6, uz, sz, sz, lifeOpacity(age, 14, 0.3), 0xff6b3d, age * 0.25);
+            if (age < 14) {
+              const bu = age / 14;
+              for (let k = 0; k < 6; k++) {
+                const ang = (k / 6) * 6.283 + hash01(e.id, e.tick, 40 + k);
+                const d = 0.2 + 0.7 * easeOut(bu);
+                const s2 = 0.2 * (1 - bu * 0.6);
+                statusFx.take(starTex, ux + Math.cos(ang) * d, uy + 0.6 + 0.2 * bu, uz + Math.sin(ang) * d, s2, s2, 1 - bu * bu, k % 2 ? 0xffe45c : 0xff8a3d, age * 0.3);
+              }
+            }
+            break;
+          }
+          case 'emergency_repair': {
+            const tex = textTex('+', '#7dff8a');
+            for (let k = 0; k < 4; k++) {
+              const delay = k * 2;
+              const a2 = age - delay;
+              if (a2 < 0 || a2 >= 18) continue;
+              const ku = a2 / 18;
+              const ang = hash01(e.id, e.tick, 60 + k) * 6.283;
+              const d = 0.15 + 0.2 * hash01(e.id, k, 8);
+              const h = 0.24;
+              numbers.take(tex, ux + Math.cos(ang) * d, uy + 0.5 + 0.8 * easeOut(ku), uz + Math.sin(ang) * d, h * 2, h, lifeOpacity(a2, 18, 0.5), 0xffffff);
+            }
+            break;
+          }
+          case 'afterimage': {
+            if (age < 12) {
+              const gu = age / 12;
+              for (let k = 0; k < 3; k++) {
+                const side = (k - 1) * (0.25 + 0.45 * easeOut(gu));
+                const sz = 0.55 * (1 - gu * 0.3);
+                const tex = k === 1 ? starTex : dotTex;
+                statusFx.take(tex, ux + side, uy + 0.5, uz + side * 0.4, sz, sz, 0.55 * (1 - gu), k === 1 ? 0xffffff : 0xbdeaff, age * 0.2);
+              }
+            }
+            const h = 0.3;
+            numbers.take(textTex('MISS', '#bdeaff'), ux, uy + 1.05 + 0.6 * easeOut(age / PROC_WINDOW), uz, h * 2, h, lifeOpacity(age, PROC_WINDOW, 0.65), 0xffffff);
+            break;
+          }
+          default:
+            if (radiusTiles <= 0 && age < 10) {
+              const bu = age / 10;
+              const sz = 0.2 + 0.4 * easeOut(bu);
+              statusFx.take(starTex, ux, uy + 0.6, uz, sz, sz, 1 - bu, 0xffffff, age * 0.3);
+            }
+        }
+        continue;
+      }
       if (e.type === 'xp' && e.change === 'pending') {
         if (age >= XP_WINDOW) continue;
         const killer = stateById.get(e.id);
@@ -643,6 +808,64 @@ export function createEffectsLayer(map: HeightMap): EffectsLayer {
     numbers.end();
     xpStars.end();
 
+    // ---- proc rings: hide unused slots ---------------------------------------------------------
+    for (let i = procCount; i < MAX_PROC_RINGS; i++) {
+      const mk = procMeshes[i]!;
+      if (!mk.outline.visible) break;
+      mk.outline.visible = mk.ring.visible = mk.disc.visible = false;
+    }
+
+    // ---- status markers (alive units only) -----------------------------------------------------
+    let gooCount = 0;
+    const rx = -Math.cos(cameraYaw);
+    const rz = -Math.sin(cameraYaw);
+    for (const u of units) {
+      if (!u.alive || u.statuses.length === 0) continue;
+      placeUnit(u);
+      const ux = unitWorld.x;
+      const uy = unitWorld.y;
+      const uz = unitWorld.z;
+      for (const st of u.statuses) {
+        const pop = easeOut((t - st.since) / STATUS_POP_TICKS);
+        if (st.id === 'stunned') {
+          for (let k = 0; k < 3; k++) {
+            orbitOffset(t, k, 3, orbit);
+            const bob = 0.04 * Math.sin(t * 0.4 + k * 2.1);
+            const sz = 0.2 * pop;
+            statusFx.take(starTex, ux + orbit.x * 0.28, uy + 1.0 + bob, uz + orbit.z * 0.28, sz, sz, 1, 0xffe45c, t * 0.2 + k);
+          }
+        } else if (st.id === 'slowed') {
+          if (gooCount < MAX_GOO) {
+            const g = gooMeshes[gooCount++]!;
+            g.visible = true;
+            g.position.set(ux, uy + 0.035, uz);
+            g.scale.setScalar(Math.max(0.001, 0.5 * pop * (1 + 0.04 * Math.sin(t * 0.3))));
+            (g.material as THREE.MeshBasicMaterial).opacity = 0.5 * pop;
+          }
+          for (let k = 0; k < 4; k++) {
+            const ang = (k * Math.PI) / 2 + hash01(u.info.id, k, 3) * 0.8;
+            const drip = 0.5 + 0.5 * Math.sin(t * 0.3 + k * 1.7 + u.info.id);
+            const sz = (0.1 + 0.05 * drip) * pop;
+            statusFx.take(dotTex, ux + Math.cos(ang) * 0.3, uy + 0.1 + 0.2 * (1 - drip), uz + Math.sin(ang) * 0.3, sz, sz, 0.95, 0x5fe0b0);
+          }
+        } else if (st.id === 'spree') {
+          const n = Math.max(1, Math.min(3, st.stacks));
+          for (let k = 0; k < n; k++) {
+            const off = (k - (n - 1) / 2) * 0.17;
+            const flick = 1 + 0.12 * Math.sin(t * 0.7 + k * 2);
+            const sz = 0.19 * flick * pop;
+            statusFx.take(starTex, ux + rx * off, uy + 1.0 + 0.02 * Math.sin(t * 0.5 + k), uz + rz * off, sz, sz, 1, k === 2 ? 0xff3d2e : 0xff6a2a, 0);
+          }
+        }
+      }
+    }
+    for (let i = gooCount; i < MAX_GOO; i++) {
+      const g = gooMeshes[i]!;
+      if (!g.visible) break;
+      g.visible = false;
+    }
+    statusFx.end();
+
     // ---- shield bubbles ------------------------------------------------------------------------
     let domeCount = 0;
     for (const u of units) {
@@ -673,10 +896,19 @@ export function createEffectsLayer(map: HeightMap): EffectsLayer {
     fx.dispose();
     numbers.dispose();
     xpStars.dispose();
+    statusFx.dispose();
+    for (const mk of procMeshes) {
+      (mk.outline.material as THREE.Material).dispose();
+      (mk.ring.material as THREE.Material).dispose();
+      (mk.disc.material as THREE.Material).dispose();
+    }
+    for (const g of gooMeshes) (g.material as THREE.Material).dispose();
     trailGeo.dispose();
     trailMat.dispose();
     ringOutlineGeo.dispose();
     ringGeo.dispose();
+    procRingGeo.dispose();
+    procOutlineGeo.dispose();
     discGeo.dispose();
     capGeo.dispose();
     capMats.A.dispose();

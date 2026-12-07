@@ -18,11 +18,14 @@ import { createReplayPlayer } from '../render/replay/player';
 import type { ReplayPlayer } from '../render/replay/player';
 import { createSetupHud, kindLabel } from '../ui/setup-hud';
 import type { SetupCard, SetupHud } from '../ui/setup-hud';
+import { buildUnitPanel } from './unit-panel';
 import { createScreens } from '../ui/screens';
 import type { MatchEndInfo, Screens } from '../ui/screens';
 import { allocateUnitId, battleResult, deserializeMatch, newMatch, reduce, resumeMatch, serializeMatch } from '../game/match';
 import type { MatchAction } from '../game/match';
 import {
+  buyUpgrade,
+  cancelPurchase,
   canReady,
   deploymentCost,
   discardUnit,
@@ -40,6 +43,8 @@ import {
   repeatLastPlacements,
   setStance,
 } from '../game/rules';
+import { displayName, unitTitle } from '../game/progression';
+import { upgradeById } from '../game/upgrades';
 import type { SetupContext } from '../game/rules';
 import type { MatchState, SetupDraft, SetupError, SetupResult } from '../game/types';
 
@@ -63,6 +68,11 @@ const ERROR_TEXT: Record<SetupError, string> = {
   'over-deploy-limit': `At most ${ECONOMY.deployLimit} units on the board`,
   'garage-full': `Garage full (${ECONOMY.garageSize}): discard a unit first`,
   'no-units': 'Place at least one unit',
+  'no-offer': 'That unit has no upgrade offer',
+  'not-offered': 'Not in this unit’s offer',
+  'already-bought': 'One upgrade per offer: undo the other first',
+  'upgrade-blocked': 'Can’t combine with an upgrade it has',
+  'not-bought': 'Nothing to undo',
 };
 
 type Selection = { kind: 'card'; key: string } | { kind: 'unit'; unitId: number } | null;
@@ -208,6 +218,22 @@ export function startApp(root: HTMLElement): void {
     onCancel() {
       selection = null;
       message = '';
+      refreshSetup();
+    },
+    onBuyUpgrade(unitId, upgradeId) {
+      const s = setupCtx();
+      if (!s) return;
+      const unit = s.ctx.player.garage.find((u) => u.id === unitId);
+      if (applyDraftResult(buyUpgrade(s.ctx, s.draft, unitId, upgradeId), true) && unit) {
+        message = `Bought ${upgradeById(upgradeId)?.name ?? upgradeId} for ${unit.name} (paid when the battle starts)`;
+        refreshSetup();
+      }
+    },
+    onCancelPurchase(unitId) {
+      applyDraftResult(cancelPurchase(setupCtx()?.draft ?? emptyDraft('A'), unitId));
+    },
+    onClosePanel() {
+      selection = null;
       refreshSetup();
     },
   });
@@ -423,6 +449,13 @@ export function startApp(root: HTMLElement): void {
         key: `g:${u.id}`,
         kind: u.kind,
         name: u.name,
+        title: unitTitle(u.kills),
+        offer: s.draft.purchases.some((p) => p.unitId === u.id)
+          ? 'bought'
+          : s.ctx.player.garage.find((g) => g.id === u.id)?.offer
+            ? 'available'
+            : 'none',
+        upgrades: u.upgrades.reduce((n, r) => n + r.stacks, 0),
         level: u.level,
         xp: u.xp,
         cost,
@@ -439,6 +472,9 @@ export function startApp(root: HTMLElement): void {
         key: `t:${kind}`,
         kind,
         name: kindLabel(kind),
+        title: null,
+        offer: 'none',
+        upgrades: 0,
         level: 1,
         xp: 0,
         cost,
@@ -456,6 +492,8 @@ export function startApp(root: HTMLElement): void {
     }
     const selPlacement = selection?.kind === 'unit' ? findPlacement(s.draft, selection.unitId) : undefined;
     const selUnit = selPlacement ? units.find((u) => u.id === selPlacement.unitId) : undefined;
+    const selectedPanelId =
+      selection?.kind === 'unit' ? selection.unitId : selection?.kind === 'card' && selection.key.startsWith('g:') ? Number(selection.key.slice(2)) : null;
     const timeLeft = setupDeadline > 0 ? Math.max(0, Math.ceil((setupDeadline - performance.now()) / 1000)) : null;
     setupHud.setModel({
       round: match.round,
@@ -482,6 +520,8 @@ export function startApp(root: HTMLElement): void {
       timeLeft,
       timeTotal: setupDeadline > 0 && match.settings.setupSeconds > 0 ? match.settings.setupSeconds : null,
       message,
+      supplyLeft: budget.supplyLeft,
+      unitPanel: selectedPanelId === null ? null : buildUnitPanel(s.ctx.player, s.draft, selectedPanelId),
     });
     placement.setSelection(selPlacement ? { x: selPlacement.x, y: selPlacement.y } : null);
     syncSetupLayer();
@@ -552,7 +592,7 @@ export function startApp(root: HTMLElement): void {
       if (e.u.kills <= 0) continue;
       if (!best || e.u.kills > best.u.kills || (e.u.kills === best.u.kills && e.u.xp > best.u.xp)) best = e;
     }
-    if (best) top = { name: best.u.name, kind: kindLabel(best.u.kind), side: best.side, kills: best.u.kills };
+    if (best) top = { name: displayName(best.u), kind: kindLabel(best.u.kind), side: best.side, kills: best.u.kills };
     const kills = { A: 0, B: 0 };
     for (const r of m.history) for (const l of r.units) kills[l.side] += l.kills;
     return {
@@ -615,6 +655,8 @@ export function startApp(root: HTMLElement): void {
           setupDeadline = m.settings.setupSeconds > 0 ? performance.now() + m.settings.setupSeconds * 1000 : 0;
           placement?.setSide(side);
           setupHud.setVisible(true);
+          const offers = m.players[side].garage.filter((u) => u.offer !== null).length;
+          if (offers > 0) message = `${offers} ${offers === 1 ? 'unit has a level-up offer' : 'units have level-up offers'}: look for ⬆ on their cards`;
         }
         refreshSetup();
         return;
