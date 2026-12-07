@@ -1,6 +1,6 @@
 # 10 - Visual v2 handover: 3D unit meshes, Valley and Golden Hour maps
 
-Status: **approved direction, not built.** Decided by Aidan on 2026-12-07 after reviewing the style mock-ups.
+Status: **V1 (environment) and V2 (unit models) built behind `?style=v2`** on branch `claude/gifted-wright-l8am1p` (see "As built (V1 and V2)" below); V4 and V3 to come. Direction decided by Aidan on 2026-12-07 after reviewing the style mock-ups.
 Mock-up source (reference implementation of every model, the sky, lights and props): `docs/mockups/visual-v2.html`. It is a self-contained Three.js page (r170 from a CDN); open it in a browser to see the target look. Treat its code as a sketch to port, not as code to paste: it uses tile size 1 and its own height map.
 
 ## Decisions
@@ -8,7 +8,7 @@ Mock-up source (reference implementation of every model, the sky, lights and pro
 |---|---|
 | Units | **Real 3D low-poly meshes** replace the 2D canvas billboards. Same 8 units, stats and roles. |
 | Maps | Two environment themes: **Temperate Valley** and **Golden Hour**. Toy Diorama+ is dropped. |
-| Outlines | Keep inverted-hull outlines on units, but try **dark grey** instead of navy. Default `#2a2c31`; show Aidan navy (`#1d2342`) vs dark grey side by side in V2 and record the pick here. Outline colour is one constant. |
+| Outlines | Keep inverted-hull outlines on units in **dark grey `#2a2c31`** (picked by Aidan on 2026-12-07 from a side-by-side comparison with navy `#1d2342` in V2). Outline colour is one constant (`OUTLINE_COLOR`). |
 | Team colours | Unchanged: Sunny Orange `#ff8a3d`, Aqua Teal `#2fc4c4`; circle/diamond team markers unchanged. |
 | Scope | Render only. No changes under `src/sim/` or to gameplay data. |
 | Landscape props | Tiny houses, trees, rocks and other figures **on the playing area**, drawn as **2D sprites** so they read as scenery, clearly apart from the 3D units. About **half a tank's height**. Destructible by shell blasts and by units driving over them; **no gameplay effect**. Destruction **persists for the rest of the match**; destroyed props become rubble sprites. See "Landscape props" below and session V4. |
@@ -106,6 +106,28 @@ Done when: props render in both themes at both laptop sizes, they are clearly sm
 - Optional aiming: add an optional `aimYaw?: number` to `UnitPose` (set by the replay from the unit's current target, if the timeline exposes it), so turrets, gatling arms and pods turn toward targets. It is optional so nothing else breaks.
 - Explosion and impact restyle to fit the lit scene (keep the cartoon star bursts).
 - Aidan reviews; on approval, make v2 the default, remove the flag and the unit sprite code (not the helpers the prop sprites use), and update `01-visual-design.md` (Sprites, Board and the Camera "sprites are billboards" note) to describe the built result.
+
+## As built (V1 and V2, 2026-12-07)
+Built on branch `claude/gifted-wright-l8am1p`, behind `?style=v2`; the classic look is still the default and is pixel-identical to `main` (board and units preview pages compared with the clock frozen). Nothing under `src/sim/` or `src/net/`, no game rule, tuning number or golden hash changed. Where this differs from the plan above:
+- **Render context (`src/render/style.ts`):** the URL flags (`?style=v2`, `?theme=`, `?outline=`, `?quality=`) and the render-only module state (active theme, shadows, quality tier, outlines) live in one module, because `src/render/replay/player.ts` calls `createUnitLayer(map)` itself. None of it touches match state, so nothing reaches the state hash or `sync`.
+- **Stage (`src/render/stage.ts`):** `setupRenderer(renderer, scene)` and `createStage(scene, map, seed)` hold the renderer setup and the board plus environment for `app.ts`, `debug-main.ts` and the preview pages. Classic: `setupRenderer` does nothing and the stage is today's board.
+- **`ModelBuilder` takes an optional third argument** `opts?: { teamHex?: number; emissive?: number }` (the theme's team paint and unit self-light, the D11 levers).
+- **Kit:** instead of material sets per side, each moving group of a model is baked into one merged vertex-colour lit mesh, one unlit glow mesh and one inverted-hull outline mesh (`bakeRig`), with geometry cached per kind, side, Wrecked and team paint. Per instance: one lit material clone (hit flash, self-light uniform), muzzle flashes and scrolling tread lugs. Meshes per unit: Pip 9, Shelly 9, Zippy 11, Bruno 11, Sparky 11, Patch 14, Boomer 16, Stompy 16 (draw calls about the same; budget 20).
+- **D11 (Golden Hour teal):** `teamPaint.B = #14b8e4` and `unitEmissive = 0.12` for Golden Hour (Valley keeps `#2fc4c4` and 0). Hue probe (`npm run shots:v2`, `preview/hue.html`): lit teal top face 173 and sun-lit side 190 degrees in the high tier, 182 in the low tier (target 180 +- 15); Valley 177. Orange stays at 20-30 degrees.
+- **D10 (outline colour):** Aidan picked dark grey `#2a2c31` from the side-by-side comparison (`preview/units.html?style=v2&gallery=1&outline=compare`); `OUTLINE_COLOR` in `models/kit.ts`, `?outline=navy|grey` still overrides for previews.
+- **Quality tiers (`style.ts`, chosen once in `setupRenderer`):** `?quality=high|low` overrides; otherwise **low on a software WebGL renderer** (SwiftShader, llvmpipe: the `UNMASKED_RENDERER_WEBGL` string) and **high everywhere else**. High is the full look. Low keeps the same colours without the per-pixel cost: the board, water and unit paint (lit and glow parts merged into one mesh per moving group) are drawn unlit with the theme's light and the ACES curve baked into the vertex colours (`src/render/bake.ts`; units use the sun averaged over every heading, so the light does not turn with the model), tone mapping and fog off, no shadow map (units keep their blob shadow), no outlines, and no sky dome, ground plane, hills, clouds or scenery (a plain fog-coloured background). On SwiftShader the full look ran at about 7 fps; the costs were spread over shadows, the sky, lit materials, tone mapping and above all the large ground, hills, clouds and scenery (even a quarter of the scenery cost about 5 fps), so cutting only shadows and outlines was not enough.
+- **Frame rate (`npm run replay:fps`, SwiftShader, 24 units, this container):** measured back to back in one container whose speed varied during the session (classic itself measured 48 fps early and 40 fps late at 1366 x 768, seed 3), so compare tiers within one run, not against the old absolute floor.
+
+| `replay:fps`, fps | 1366 seed 3 | 1366 seed 11 | 1920 seed 3 | 1920 seed 11 | draw calls |
+|---|---|---|---|---|---|
+| classic (run A) | 48.3 | 48.1 | 29.5 | 27.3 | 165-246 |
+| v2 low, Valley (run A) | 42.5 | 38.0 | 25.4 | 24.6 | 222-354 |
+| v2 low, Golden Hour (run A) | 42.1 | 37.2 | 27.4 | 24.9 | 217-355 |
+| classic (run B, slower container) | 39.8 | 37.6 | 23.6 | 23.0 | 161-247 |
+| v2 low, Valley (run B, lit and glow merged) | 38.6 | 36.5 | 25.5 | 23.1 | 205-323 |
+| v2 high (full look) | about 7 | | about 4 | | 360-600 |
+
+So the low tier runs within about 1-4 fps of classic on the software renderer (in run B, equal or better at 1920 x 1080), and the full look is for real GPUs. Draw calls in the debug battle (`npm run shots:v2`): high tier 730-770 per frame including the shadow-map pass, low tier 490-520 (both include markers, bars, effects and the debug overlay). Real-laptop numbers are still to come from Aidan.
 
 ## Landscape props (decided 2026-12-07)
 Scenery on the board itself, on top of the trees and hills around it that V1 adds. The mock-up (`docs/mockups/visual-v2.html`, functions `drawProp`, `genProps`, `knock`, `shellAt`) shows the sprites, sizes, rubble frames, a shell blast and a run-over; port from it.
