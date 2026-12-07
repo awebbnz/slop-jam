@@ -30,7 +30,7 @@ Ranked from hardest. "Why" is what makes it hard for an agent, not just how much
 
 ## Status and handoff
 
-**S1 to S5 are complete and on `main`** (S5, the hot-seat match loop and first playable, was merged on 2026-12-07). **S6 (M4a upgrade mechanics) was built on 2026-12-07 on branch `claude/elegant-dijkstra-k29v4u`, waiting for Aidan's review and merge.** Next: **S7 (progression loop and UI, Opus)**, which needs S6 on `main`.
+**S1 to S6 are complete and on `main`.** S6 (M4a upgrade mechanics) was built and merged on 2026-12-07 (awebbnz/slop-jam#7). Next: **S7 (progression loop and UI, Opus)**; everything it depends on is on `main`.
 
 ### What S6 added (upgrade mechanics)
 - **Every upgrade in `04-progression.md` works in the sim** (36 upgrades; Lead has three ranks). After Aidan's review of S6 five rare upgrades were added so every unit has one (Killing Spree, Emergency Repair, Recharge, Iron Will, Mega Bomb), Cluster Shot and Barrage became mutually exclusive, Armour Piercing gained a minimum of 2 damage per bullet (`Hit.minDamage`), Barrage now triggers on every 3rd attack, and the S6 design decisions were confirmed. The table is `src/data/upgrades.ts`; the rules as built, with every placeholder number, are in `02-gameplay.md` "Upgrade rules as built (S6)"; the choices the design left open are listed in `07-open-questions.md` ("Decided during S6") for Aidan to review.
