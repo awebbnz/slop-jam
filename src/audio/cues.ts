@@ -9,11 +9,11 @@ const MERGE_BOOST = 0.04;
 
 /** Fixed output order: by id in this order, then loudest first. */
 const ID_ORDER: readonly SoundId[] = [
-  'mg', 'missile', 'bomb', 'artillery', 'land', 'hit', 'shield', 'heal', 'proc', 'die', 'step',
+  'mg', 'melee', 'missile', 'bomb', 'artillery', 'land', 'hit', 'shield', 'heal', 'proc', 'die', 'step',
 ];
 
-const FIRE_VOLUME: Record<WeaponKind, number> = { mg: 0.45, missile: 0.65, bomb: 0.65, artillery: 0.85 };
-const LAND_VOLUME: Record<WeaponKind, number> = { mg: 0, missile: 0.55, bomb: 0.75, artillery: 0.9 };
+const FIRE_VOLUME: Record<WeaponKind, number> = { mg: 0.45, missile: 0.65, bomb: 0.65, artillery: 0.85, melee: 0.45 };
+const LAND_VOLUME: Record<WeaponKind, number> = { mg: 0, missile: 0.55, bomb: 0.75, artillery: 0.9, melee: 0 };
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -35,7 +35,7 @@ export const replayCues: ReplayCueFn = (events, fromTick, toTick) => {
         add(e.weapon, FIRE_VOLUME[e.weapon] * (e.gen > 0 ? 0.5 : 1));
         break;
       case 'land':
-        if (e.weapon !== 'mg') add('land', LAND_VOLUME[e.weapon]);
+        if (e.weapon !== 'mg' && e.weapon !== 'melee') add('land', LAND_VOLUME[e.weapon]);
         break;
       case 'damage':
         add('hit', e.weapon === 'effect' ? 0.3 : e.splash ? 0.45 : 0.7);

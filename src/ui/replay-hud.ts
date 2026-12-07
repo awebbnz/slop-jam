@@ -4,12 +4,14 @@ export interface ReplayHudState {
   readonly t: number;
   readonly endTick: number;
   readonly playing: boolean;
-  readonly speed: 1 | 2;
+  readonly speed: 1 | 2 | 4;
   /** Living units and total hp per side at t. */
   readonly aliveA: number;
   readonly aliveB: number;
   readonly hpA: number;
   readonly hpB: number;
+  /** Tick of the Defensive-release event (S8b), or -1 if the battle had none. A short note shows once t reaches it. */
+  readonly releaseTick?: number;
   /** Banner text once the replay reached the end (e.g. "Orange wins!"), else null. */
   readonly result: string | null;
 }
@@ -74,6 +76,7 @@ font:700 12px/1.2 ui-rounded,"Arial Rounded MT Bold","Nunito","Trebuchet MS",sys
 .rhud .track{position:relative;flex:1 1 auto;height:18px;box-sizing:border-box;border:3px solid ${NAVY};border-radius:9px;background:#e8e2cc;cursor:pointer;touch-action:none}
 .rhud .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:${YELLOW};border-radius:6px 0 0 6px}
 .rhud .time{flex:0 0 auto;min-width:88px;text-align:right;font-size:13px;font-variant-numeric:tabular-nums}
+.rhud .note{top:70px;left:50%;transform:translateX(-50%);padding:3px 12px;font-size:12px;pointer-events:none}
 .rhud .banner{top:15%;left:50%;transform:translateX(-50%);padding:14px 36px 10px;text-align:center;border-width:5px}
 .rhud .banner .big{font-size:38px;line-height:1.1;letter-spacing:.02em}
 .rhud .banner .hint{margin-top:6px;font-size:12px;font-weight:600;opacity:.7}
@@ -99,6 +102,7 @@ export function createReplayHud(root: HTMLElement, callbacks: ReplayHudCallbacks
       <div class="side b"><div class="head"><span class="shape diamond"></span><span>Teal</span><span class="count" data-id="cntB">0</span></div>
         <div class="hpbar"><div class="hpfill" data-id="hpB"></div></div></div>
     </div>
+    <div class="panel note" data-id="note" style="display:none">Defensive units advance</div>
     <div class="panel banner" data-id="banner" style="display:none"><div class="big" data-id="result"></div><div class="hint">Backspace: restart</div></div>
     <div class="panel bar">
       <div class="controls">
@@ -118,6 +122,7 @@ export function createReplayHud(root: HTMLElement, callbacks: ReplayHudCallbacks
   const hpAEl = q('hpA');
   const hpBEl = q('hpB');
   const banner = q('banner');
+  const note = q('note');
   const resultEl = q('result');
   const playBtn = q('play');
   const speedBtn = q('speed');
@@ -144,6 +149,7 @@ export function createReplayHud(root: HTMLElement, callbacks: ReplayHudCallbacks
   let lastFill = '';
   let lastPlaying: boolean | undefined;
   let lastSpeed: number | undefined;
+  let lastNote: boolean | undefined;
   let lastResult: string | null | undefined;
   // HP bars: each side's hp relative to the largest hp that side has had so far.
   let maxA = 0;
@@ -257,6 +263,11 @@ export function createReplayHud(root: HTMLElement, callbacks: ReplayHudCallbacks
       if (s.speed !== lastSpeed) {
         lastSpeed = s.speed;
         speedBtn.textContent = `${s.speed}x`;
+      }
+      const showNote = s.releaseTick !== undefined && s.releaseTick >= 0 && s.t >= s.releaseTick && s.result === null;
+      if (showNote !== lastNote) {
+        lastNote = showNote;
+        note.style.display = showNote ? '' : 'none';
       }
       if (s.result !== lastResult) {
         lastResult = s.result;

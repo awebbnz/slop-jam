@@ -143,6 +143,11 @@ const SOUNDS: Record<SoundId, SoundFn> = {
       noiseBurst(v, t + i * 0.05, 0.03, 'highpass', 4000, 4000, 1, 0.12);
     }
   },
+  melee: (v, t) => {
+    tone(v, t, 0.07, 900, 520, 0.4, { type: 'square' });
+    tone(v, t, 0.12, 1480, 1320, 0.18, { type: 'triangle' });
+    noiseBurst(v, t, 0.04, 'bandpass', 2500, 2500, 1.5, 0.2);
+  },
   missile: (v, t) => noiseBurst(v, t, 0.5, 'bandpass', 400, 2600, 2, 1.2),
   bomb: (v, t) => tone(v, t, 0.4, 1200, 280, 0.5, { vibHz: 14, vibDepth: 25 }),
   artillery: (v, t) => {

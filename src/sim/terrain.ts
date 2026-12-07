@@ -155,12 +155,12 @@ export function validateTerrain(map: HeightMap): string[] {
 function rawField(rng: Prng): Int8Array {
   const { width: W, height: H, minHeight, maxHeight } = TERRAIN;
   const field = new Int32Array(W * H);
-  const features = rng.range(8, 12);
+  const features = rng.range(TERRAIN.featuresMin, TERRAIN.featuresMax);
   for (let f = 0; f < features; f++) {
     const cx = rng.int(W);
     const cy = rng.int(H);
     const amp = rng.range(3, maxHeight);
-    const radius = amp + rng.range(1, 3);
+    const radius = (amp + rng.range(TERRAIN.radiusExtraMin, TERRAIN.radiusExtraMax)) * TERRAIN.radiusScale;
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
         const dx = x > cx ? x - cx : cx - x;

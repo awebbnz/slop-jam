@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { UNITS, WEAPONS } from '../src/data/units';
 import { UNIT_KINDS, type WeaponKind } from '../src/sim/types';
 
-const WEAPON_KINDS: readonly WeaponKind[] = ['mg', 'missile', 'bomb', 'artillery'];
+const WEAPON_KINDS: readonly WeaponKind[] = ['mg', 'missile', 'bomb', 'artillery', 'melee'];
 
 /** Collects every numeric leaf of a value, walking objects and arrays recursively. */
 function numbersIn(value: unknown, path = 'root'): Array<[string, number]> {
@@ -76,7 +76,7 @@ describe('UNITS', () => {
 describe('spot checks', () => {
   it('matches known values from docs/02-gameplay.md', () => {
     expect(UNITS.zippy.speed).toBe(320);
-    expect(UNITS.stompy.maxHp).toBe(325); // S8: 260 + 25%
+    expect(UNITS.stompy.maxHp).toBe(423); // S8: 260 + 25%, S8b: +30%
     expect(UNITS.bruno.primary?.salvo).toBe(3);
     expect(WEAPONS.artillery.minRange).toBe(6);
   });

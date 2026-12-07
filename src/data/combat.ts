@@ -3,8 +3,16 @@
 import type { CombatTuning } from '../sim/types';
 
 export const COMBAT: CombatTuning = {
-  /** Battle cap: 90 s at 20 ticks per second. */
-  maxTicks: 1800,
+  /**
+   * Safety cap (S8b): 300 s at 20 ticks per second. Reaching it is a draw ('timeout'); there is no
+   * HP tiebreak. Battles should end by elimination long before this.
+   */
+  maxTicks: 6000,
+  /**
+   * Defensive release (S8b anti-stalemate): once no unit on either side has fired for this many
+   * ticks, every Defensive unit acts as Balanced for the rest of the battle (20 s).
+   */
+  defensiveReleaseTicks: 400,
   /** Every unit occupies a footprint x footprint block of tiles. */
   footprint: 2,
   /** Extra movement cost per step climbed, in basis points of the step (5000 = +50%). Downhill is free. */

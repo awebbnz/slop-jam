@@ -30,7 +30,38 @@ Ranked from hardest. "Why" is what makes it hard for an agent, not just how much
 
 ## Status and handoff
 
-**S1 to S8 are complete and on `main`.** S8 (M5 polish and deploy, the first release) was merged on 2026-12-07 from branch `claude/dreamy-gauss-es7mt7`. Pushes to `main` publish the game to GitHub Pages once Pages is set to "GitHub Actions" in the repository settings. Next: **S8b (bigger board and battle pacing, Opus)**, decided by Aidan after S8 (see the S8b section below), then **S9 (two-device mode, Fable)**. Aidan confirmed the S7 decisions and chose the S8 tuning changes (`07-open-questions.md`, "Decided at the start of S8").
+**S1 to S8 are complete and on `main`.** S8 (M5 polish and deploy, the first release) was merged on 2026-12-07 from branch `claude/dreamy-gauss-es7mt7`. Pushes to `main` publish the game to GitHub Pages once Pages is set to "GitHub Actions" in the repository settings. **S8b (bigger board and battle pacing, Opus) is done and merged to `main`** from branch `claude/great-brahmagupta-5p94tq` (see "What S8b added" below). **Next: S9 (two-device mode, Fable)**, kickoff prompt "S9 (Fable)" under Kickoff prompts. Visual v2 V1 (environment) can now start too, and V2 (unit models) any time (`10-visual-v2-handover.md`); they are render only and touch different files from S9. Before or alongside S9, Aidan to playtest on a real laptop (battle length with real setups, unit size at whole-board views, frame rate) and answer the S8b findings. Aidan confirmed the S7 decisions and chose the S8 tuning changes (`07-open-questions.md`, "Decided at the start of S8").
+
+### What S8b added (bigger board and battle pacing)
+Built on branch `claude/great-brahmagupta-5p94tq` over two sittings (paused once at the account's spend limit; the second sitting reviewed and finished the unreviewed WIP).
+- **Board 72 x 48** (halves 72 x 24) from `TERRAIN.width/height` in `src/data/terrain.ts`; hill knobs in data (10-16 features, radius scale 2). Generation stays fast (50 seeds in about 0.1 s).
+- **End rule:** safety cap 6000 ticks (300 s) ending in a draw, no HP tiebreak. **Defensive release:** after 20 s with **no hit landed** on any unit, Defensive units act as Balanced (Aidan chose hits over shots during S8b; see Findings).
+- **Tuning (Aidan's choice):** +30% HP for every unit. **Patch's melee wrench** (Aidan's request): 8 damage every 20 ticks, reach 3, heal first and never chase.
+- **Pathfinding:** A* rewritten for speed with identical paths apart from the octile heuristic (scratch buffers with generation stamps, decrease-key heap on an exact packed key, cached block heights). `scripts/path-bench.mjs`: 20.2 s -> about 4.5 s (4-4.7x); `battle:stats` about 0.5 s per battle.
+- **Camera:** fitted distances (setup: the player's whole half and the midline, clear of the card tray and the side panel; replay presets: the whole board between the bars), refit on resize, setup pan along x (A/D, arrows, middle or Alt drag), Home recentres. Fixed a fit bug (unnormalised right vector) in the WIP.
+- **Replay:** 4x speed (S cycles 1x/2x/4x), "Draw! (time up)" banner, "Defensive units advance" note; a step starting on the last tick no longer jumps.
+- **Save version 3:** pre-S8b saves are refused.
+- **Checks by the director:** `npm test` (723 tests), `npm run build`, `npm run test:browser` (Chromium matches Node for all 60 battles); Playwright screenshots at 1366 x 768 and 1920 x 1080 of setup A and B and the replay; a full hot-seat match from title to match end at both sizes against the production build (Sonnet-driven, 4 rounds each, no page errors; the only console output is SwiftShader's "GPU stall due to ReadPixels" warning). Setup message line 20 px above the tray (6.6 px once garage cards make the tray taller), no overlap.
+
+**Measurements** (`npm run battle:stats 100`, final rules):
+
+| Battles | Median | p10 | p90 | Draws at cap |
+|---|---|---|---|---|
+| 12 v 12, no upgrades | 74 s | 43 s | 147 s | 0 |
+| 12 v 12, random upgrades | 74 s | 44 s | 140 s | 0 |
+| 4-8 a side | 66 s | 34 s | 121 s | 2 |
+
+Before S8b tuning (board change only): medians 68 / 66 / 53 s with 10 / 14 / 8 draws.
+
+`npm run replay:fps` (SwiftShader, so a floor): 39-41 fps at 1366 x 768 and 26 fps at 1920 x 1080 with the replay update at 0.2-0.3 ms per frame. Below S4's recorded 42-49 / 27, but `main` (36 x 24) measured 34-36 / 21-23 in the same container on the same day, so the container is slower than S4's and the big board is not slower than the old one. Still to do: Aidan on a real laptop.
+
+### Findings for Aidan (after S8b)
+- **Battles are still below the 90 s target on scripted setups** (median 74 s). HP has diminishing returns (+40% gave 77 s). Scripted squads start anywhere in their half, often at the midline (first shot at about 0 s), so real setups placed further back will run longer: check in playtesting before tuning further. Other levers need your go-ahead: lower damage, or slower fights at range.
+- **Why the release counts hits, not shots:** with shots, 10-14 of 100 battles ran to the cap because artillery kept shelling a lone unit that dodged every shell (often an unarmed Patch).
+- **Patch's wrench rarely decides fights:** every enemy weapon reaches 4 tiles or more and units stop at their own range, so Patch mostly hits units walking past (about half of the battles with a Patch see a swing; 14 kills in 100 battles). If you want it to matter more: more reach, or "fight when alone".
+- **Units are small at the whole-board views** (about 25-35 px at 1366 x 768); zoom and the setup pan help. Worth a look on a real laptop.
+- **Match length** (the S8 economy finding) was left alone as agreed: the full hot-seat matches in testing ended in 4 rounds.
+- The draw at the safety cap reading of "remove the tiebreak" is still the director's, for you to confirm (`07-open-questions.md`).
 
 ### What S8 added (polish, deploy, tuning)
 - **Art pass:** procedural sprites get a stamped outer outline, cheeks and smiles; **Wrecked** units are dented, cracked, sooty and taped, with angry brows, smoke puffs and an angry-face icon (in setup and in the replay). **Portraits** of every unit on the setup cards, the upgrade panel, the results rows, the MVP block and the match end.
@@ -54,6 +85,8 @@ Ranked from hardest. "Why" is what makes it hard for an agent, not just how much
 - `src/audio/` and the screens are DOM-only and need no change for two devices; the replay's `onAdvance` hook drives sound from events, so a networked replay gets sound for free.
 - The setup message line still sits at `bottom:186px` above the tray; recheck if the cards change size.
 - Still no kill feed.
+- **After S8b:** the board is 72 x 48, so a placement message carries bigger coordinates (still small: up to 12 units x position, kind, stance, upgrades); terrain is still regenerated from the seed, not sent. A battle can run up to 6000 ticks (the safety cap), so hash exchange and desync checks should not assume 90 s. Save version is 3.
+- Open S8b findings that may change rules before S9 is tested: battle length tuning, Patch's wrench reach, the draw-at-cap reading (see "Findings for Aidan (after S8b)").
 
 ### What S7 added (progression loop)
 - **Offers and buying:** a unit that levels up gets an offer of up to 3 upgrades (`drawOffer`, seeded by round, unit and level). The owner buys one in their own setup from an upgrade panel (select the unit); the purchase sits in `SetupDraft.purchases`, is paid when the battle starts (so the opponent cannot read it off the supply meter), can be undone until Ready, and does not count against the deployment cap. The offer stays until used or replaced by the next level-up. `buildBattleInput` gives the sim `wrecked` first, then the canonical upgrades. Decisions the design left open are in `07-open-questions.md` "Decided during S7" for Aidan to review.
@@ -294,6 +327,12 @@ Paste into a new session with the named model selected.
 
 **S2, S3, S6, S9 (Fable):** (if S1 has not been merged to `main` yet, start S2 from branch `claude/wizardly-davinci-e54my9`)
 > Read CLAUDE.md, docs/08-build-workflow.md and docs/09-implementation-plan.md, then run session S<n>. You are the director on Fable. Design and write the interfaces and the tick-order or protocol rules yourself before spawning anything. Sub-agents run on Sonnet (Haiku for mechanical tasks only), never Opus or Fable. Verify every diff, run the determinism tests, commit and push to a `claude/` branch.
+
+**S9 (Fable), latest handover after S8b:**
+> Read CLAUDE.md, docs/05-networking.md, docs/08-build-workflow.md and docs/09-implementation-plan.md, then run session S9 (two-device mode). Work from main on a new claude/ branch. You are the director on Fable. Start from the S9 section, "Notes for S9" and "What S8b added" (72 x 48 board, safety cap 6000 ticks ending in a draw, hit-based Defensive release, save version 3). Begin with the QR/SDP size spike and report its result before building the rest. Design and write the protocol, message types and phase rules yourself before spawning anything. Sub-agents run on Sonnet (Haiku for mechanical tasks only), never Opus or Fable. Hot-seat must keep working unchanged. Ask me before changing any game rule or tuning number. Verify every diff, run npm test, npm run build, npm run test:browser and the determinism tests, take Playwright screenshots at 1366x768 and 1920x1080, then commit and push to that branch. List what needs real-device testing by me.
+
+**S8b continue (Opus), after the pause on 2026-12-07 (used; S8b is done):**
+> Read CLAUDE.md, docs/08-build-workflow.md and docs/09-implementation-plan.md, then continue session S8b from the "S8b in progress (handoff, 2026-12-07)" section. Check out branch claude/great-brahmagupta-5p94tq (not main) and keep working on it. You are the director on Opus. Sub-agents run on Sonnet (Haiku for mechanical tasks only), never Opus or Fable. First review the unreviewed WIP commit a96ca55 (pathfinding speed-up and camera retune) and finish it, then work through the remaining tasks in order. Ask me before tuning anything beyond the numbers the S8b section names. Verify each result (read the diff, run npm test, npm run build, npm run test:browser, npm run battle:stats, and Playwright screenshots at 1366x768 and 1920x1080), commit and push to that branch.
 
 **S8b (Opus):**
 > Read CLAUDE.md, docs/08-build-workflow.md and docs/09-implementation-plan.md, then run session S8b (bigger board and battle pacing). You are the director on Opus. Sub-agents run on Sonnet (Haiku for mechanical tasks only), never Opus or Fable. Start from the S8b section and the "Findings for Aidan (after the S8 tuning)" in docs/09-implementation-plan.md. Write the board constants, the end rule and the Defensive anti-stalemate rule yourself before spawning anything, and ask me before tuning anything beyond the numbers the S8b section names. Verify each result (read the diff, run npm test, npm run build, npm run test:browser, npm run battle:stats, and Playwright screenshots at 1366x768 and 1920x1080), commit and push to a claude/ branch.

@@ -50,6 +50,13 @@ describe('timeline movement', () => {
     expect([a.fromX, a.toX, a.stepT]).toEqual([3, 3, 0]);
     close(tl.unitsAt(20)[0]!.cx, 3.5);
   });
+  it('a step that starts on the last tick does not play (no jump at the end)', () => {
+    const tl = buildTimeline([spawn(1, 2, 3), move(30, 1, 2, 3, 1, 3, 0, 35, 3), end(30)]);
+    close(tl.unitsAt(29)[0]!.cx, 2.5);
+    const last = tl.unitsAt(30)[0]!;
+    close(last.cx, 2.5);
+    expect(last.moving).toBe(false);
+  });
   it('re-timed step', () => {
     const tl = buildTimeline([spawn(1, 0, 0), move(10, 1, 0, 0, 1, 0, 2000, 15), move(12, 1, 0, 0, 1, 0, 6000, 14), end(30)]);
     close(tl.unitsAt(10)[0]!.cx, 0.7);

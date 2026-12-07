@@ -4,7 +4,7 @@
 - **Fallen units return** each round as Wrecked: slightly more damage, more fragile, half the XP they banked in that battle; levels and earlier XP are never lost. Wrecked lasts until the unit survives a battle. (`02-gameplay.md`)
 - **Repair fee:** a Wrecked unit costs a little extra to deploy (draft +1).
 - **XP banking:** kill XP is pending for 10 s; dying earlier loses it; pending XP banks at battle end if the killer is alive. (`04-progression.md`)
-- **Round win condition:** a round ends when one side has no units left (90 s cap as a safety).
+- **Round win condition:** a round ends when one side has no units left (a safety cap, 300 s since S8b, ends a stalled battle in a draw).
 - **One supply pool**, not zero-sum: both players earn income each round, the winner more than the loser. Upgrades are paid from the same pool.
 - **Deployment cap** per round, and **veteran upkeep** (cost rises with level and XP).
 - **Garage:** 20 units total, at most 12 deployed at a time.
@@ -21,7 +21,7 @@
 - **Setup order** alternates each round.
 - **Unit footprint:** 2x2 tiles; all tile-based numbers (ranges, speeds, splash, leash, high-ground bonuses) doubled for the finer grid.
 - **No 1x1 orphan tiles** in terrain (no single-tile peaks, holes or steps).
-- **Board:** 36 wide x 24 deep tiles (small tiles for smooth hills), halves of 36 x 12. **No pits:** terrain is hills from 0 (flat) to +5 (peak).
+- **Board:** 36 wide x 24 deep tiles (small tiles for smooth hills), halves of 36 x 12 (superseded in S8b: 72 x 48, halves of 72 x 24, see below). **No pits:** terrain is hills from 0 (flat) to +5 (peak).
 - **Determinism:** **Whole numbers only in the simulation.** Every value in sim state is an integer: positions as tile coordinates plus integer sub-tile progress (1/1000 tile), HP and damage as integers, percentages and multipliers as integer basis points (10000 = 100%), times in ticks. Distances use grid metrics or an integer square root, never `Math.sqrt`. Division rounds down explicitly (`Math.floor` or `| 0` on safe ranges). No `Math.random`, no trig or other transcendental functions, no floats in anything that is hashed. Floats are fine in `src/render/` and `src/ui/`.
 
 - **Line of sight is symmetric:** a tile blocks when it is two or more steps above the higher of the two units (S2). Units do not block sight.
@@ -82,6 +82,11 @@ Decided after S8 (2026-12-07, Aidan), to build in **S8b** (`09-implementation-pl
 - **Bigger board:** 72 x 48 tiles (each half 72 x 24), double each side, with units still 2x2 tiles and the same size on screen relative to a tile. Chosen over doubling the area (about 50 x 34). Reason: with up to 24 units the 36 x 24 board is crowded and battles resolve too fast.
 - **Battle pacing target:** battles should resolve around **90 s** (median); that is the signal that the balance is right.
 - **No HP tiebreak:** a battle is decided by elimination. A long safety cap stays only so a stalemate cannot run forever (placeholder 300 s); reaching it is a **draw** (Aidan said "remove the tiebreak"; the draw-at-safety-cap reading is the director's, to confirm). Stalemates should be made rare by unit behaviour, not by the cap.
+- **Defensive release (S8b, director's design; trigger chosen by Aidan during S8b):** once **no hit has landed** on any unit for 20 s (placeholder), every Defensive unit acts as Balanced for the rest of the battle (no leash, no fall back). One battle-wide switch, never undone; the replay shows "Defensive units advance". The first version counted shots fired instead of hits; artillery that kept missing a dodging unit (often an unarmed Patch) then held the release off and 10-14 of 100 battles ended at the safety cap. Counting hits brought that to 0-2 per 100. Chosen over keeping "no shot fired" or a shorter delay. Still to confirm: the draw-at-safety-cap reading above.
+
+Decided during S8b (2026-12-07, Aidan):
+- **Patch melee:** Patch gets a light melee wrench (8 damage every 20 ticks, reach 3 tiles) as its secondary weapon. Behaviour: heal first, never chase (it hits only enemies within reach and holds when alone). Chosen over "fight when alone" and "fighter that also heals", and over medium (15) or heavy (30) hits.
+- **Battle length:** +30% HP for every unit (rounded half up; on top of S8's +25%). Measured over 100 random scripted battles: median 75 s for 12 v 12 (68 s before), 74 s with upgrades, 66 s for 4-8 a side. HP has diminishing returns (+40% gave 77 s). Chosen over +40%, measuring with deeper setups first, or also lowering damage. Scripted squads start anywhere in their half (often at the midline), so real setups placed further back should run longer; check in playtesting.
 
 ## Before we build
 Needed to start the first milestones (M0 board and camera, M1 deterministic sim):

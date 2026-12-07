@@ -21,7 +21,7 @@ const f = (v, d = 1) => (Number.isFinite(v) ? v.toFixed(d) : 'n/a');
 // Runs in the page.
 async function measure(wallMs) {
   const r = window.__replay;
-  if (r.clock.speed === 1) r.clock.toggleSpeed();
+  while (r.clock.speed !== 2) r.clock.toggleSpeed(); // cycles 1 -> 2 -> 4 -> 1
   const frames = [];
   const upd = [];
   const orig = r.update;

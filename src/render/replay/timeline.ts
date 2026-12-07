@@ -300,6 +300,12 @@ export function buildTimeline(events: readonly SimEvent[]): ReplayTimeline {
         const u = byId.get(e.id);
         if (!u) break;
         const T = e.tick;
+        // A step that starts on the battle's last tick never plays out: the unit stays put
+        // (clamping its arrival to the end tick would make it jump a whole tile).
+        if (T >= endTick && e.arriveTick > T) {
+          setFacing(u, T, e.facing);
+          break;
+        }
         const A = Math.min(Math.max(e.arriveTick, T), Math.max(endTick, T));
         const p = e.progressBp / 10000;
         const fx = e.fromX + 0.5;

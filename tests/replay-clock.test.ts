@@ -42,4 +42,18 @@ describe('replay clock', () => {
     expect(c.t).toBe(0);
     expect(c.playing).toBe(true);
   });
+  it('cycles speed 1 -> 2 -> 4 -> 1 and 4x runs 80 ticks per second', () => {
+    const c = createReplayClock(6000);
+    expect(c.speed).toBe(1);
+    c.toggleSpeed();
+    expect(c.speed).toBe(2);
+    c.toggleSpeed();
+    expect(c.speed).toBe(4);
+    c.advance(0.05);
+    expect(c.t).toBeCloseTo(4);
+    c.advance(5); // clamped to MAX_FRAME_SECONDS (0.1 s = 8 ticks at 4x)
+    expect(c.t).toBeCloseTo(12);
+    c.toggleSpeed();
+    expect(c.speed).toBe(1);
+  });
 });

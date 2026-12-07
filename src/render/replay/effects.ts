@@ -59,6 +59,7 @@ const MAX_GOO = 16;
 export function arcHeightFor(weapon: WeaponKind): number {
   switch (weapon) {
     case 'mg':
+    case 'melee':
       return 0;
     case 'missile':
       return 0.6;
@@ -490,7 +491,7 @@ export function createEffectsLayer(map: HeightMap): EffectsLayer {
       const teamCol = TEAM_COLOR[shot.side];
 
       // Marker.
-      if (shot.weapon !== 'mg' && t >= shot.fireTick && t < shot.landTick && markerCount < MAX_MARKERS) {
+      if (shot.weapon !== 'mg' && shot.weapon !== 'melee' && t >= shot.fireTick && t < shot.landTick && markerCount < MAX_MARKERS) {
         const mk = markers[markerCount++]!;
         const radius = (shot.splashRadius > 0 ? shot.splashRadius : 0.4) * TILE_SIZE;
         const pulse = 1 + 0.03 * Math.sin((t - shot.fireTick) * 0.7);
@@ -510,6 +511,7 @@ export function createEffectsLayer(map: HeightMap): EffectsLayer {
       }
 
       // Head and trail.
+      if (shot.weapon === 'melee') continue; // drawn as a swing burst from the 'land' event below
       const headSize = shot.weapon === 'mg' ? 0.15 : shot.weapon === 'missile' ? 0.2 : shot.weapon === 'bomb' ? 0.26 : 0.3;
       const headColor =
         shot.weapon === 'mg' ? 0xfff3a8 : shot.weapon === 'missile' ? 0xffb347 : shot.weapon === 'bomb' ? 0x8a9bd8 : 0xffd23f;
@@ -558,6 +560,24 @@ export function createEffectsLayer(map: HeightMap): EffectsLayer {
         const wx = tileCenterX(map, milliToTile(e.milliX));
         const wz = tileCenterZ(map, milliToTile(e.milliY));
         const wy = groundYAt(map, milliToTile(e.milliX), milliToTile(e.milliY)) + 0.15;
+        if (e.weapon === 'melee') {
+          // Wrench swing: a warm star bonk with a few flung sparks, ~0.3 s (6 ticks).
+          const life = 6;
+          if (age < life) {
+            const u = age / life;
+            const sz = 0.3 + 0.35 * easeOut(u);
+            fx.take(starTex, wx, wy + 0.5, wz, sz, sz, 1 - u * u, 0xffc247, age * 0.5);
+            const inner = sz * 0.55;
+            fx.take(starTex, wx, wy + 0.5, wz, inner, inner, 1 - u, 0xffffff, -age * 0.6);
+            const baseAng = hash01(e.projectileId, e.tick, 3) * 6.283;
+            for (let k = 0; k < 4; k++) {
+              const ang = baseAng + (k * Math.PI) / 2;
+              const d = 0.15 + 0.4 * easeOut(u);
+              fx.take(dotTex, wx + Math.cos(ang) * d, wy + 0.5 + 0.15 * u, wz + Math.sin(ang) * d, 0.1, 0.1, 1 - u, 0xffa13d);
+            }
+          }
+          continue;
+        }
         if (e.weapon === 'mg' || rt <= 0) {
           const life = 5;
           if (age < life) {
