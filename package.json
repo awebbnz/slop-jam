@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "golden:update": "node scripts/update-golden.mjs",
     "test:browser": "node scripts/determinism-browser.mjs",
+    "test:net": "node scripts/net-e2e.mjs",
     "battle:stats": "node scripts/battle-stats.mjs",
     "replay:fps": "node scripts/replay-fps.mjs"
   },
