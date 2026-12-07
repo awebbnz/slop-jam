@@ -12,7 +12,7 @@ Mock-up source (reference implementation of every model, the sky, lights and pro
 | Team colours | Unchanged: Sunny Orange `#ff8a3d`, Aqua Teal `#2fc4c4`; circle/diamond team markers unchanged. |
 | Scope | Render only. No changes under `src/sim/` or to gameplay data. |
 
-Open for Aidan (ask at the start of V1, do not guess): **how a match picks its theme.** Recommended default: from the map seed (`seed % 2`), so both players see the same theme and it costs nothing in the sim. Alternatives: alternate per round, or a setting on the title screen.
+**Theme choice (decided by Aidan, 2026-12-07): from the map seed.** A small pure function `themeForSeed(seed)` in `src/render/` (for example an even/odd split on a non-negative remainder of the seed) picks Valley or Golden Hour, so both players always see the same theme and the sim is untouched. Add a unit test (deterministic; both themes reachable; negative seeds handled). A `?theme=valley|golden` URL override is allowed for previews and debugging.
 
 ## The look (from the mock-up)
 - **Units:** flat-shaded `MeshStandardMaterial`, chamfered boxes (`ExtrudeGeometry` with a one-segment bevel) and 6-10 sided cylinders. Team colour is the main paint plus a 72% darker shade; shared gunmetal `#8a93a8`, dark `#3a3f52`, light `#e8ebf1`; one emissive accent per unit (visor `#5df2ff`, Sparky's eye `#ff3d9a`, lights `#ffe27a`, heal `#7dff9b`).
@@ -79,7 +79,7 @@ Done when: with `?style=v2`, setup and replay show the 3D units on the current b
 1. `src/data/themes.ts`: the two themes as plain data (colours, light angles and intensities, fog distances, prop palette). Numbers are placeholders like all others.
 2. `src/render/environment.ts`: `createEnvironment(map, theme): { object; update(t); dispose() }` with the sky dome shader, hemisphere and sun lights (shadow camera fitted to the map), fog, ground plane, distant hills, clouds, and instanced props (trees, rocks) outside the board edge. Seeded placement with a render-only PRNG (any seeded function; not the sim PRNG).
 3. `src/render/board.ts`: switch to a lit material (`MeshStandardMaterial`, flat shading, vertex colours) so it takes shadows; theme colours for tops, sides by height, and sand at the river; per-tile jitter from a hash of (x, y), so it is stable; drop the navy slab and edge lines in v2 (keep them for the old style); a dirt border under the board edge. Keep the `BoardView` interface and the merged single mesh from S8b. Replace the flat river strip with a lightly animated water strip plus stepping stones.
-4. `app.ts` and `debug-main.ts`: renderer tone mapping, colour space and shadows; theme chosen by the rule Aidan picks; remove the flat background when v2 is on.
+4. `app.ts` and `debug-main.ts`: renderer tone mapping, colour space and shadows; theme from `themeForSeed(mapSeed)` (with the `?theme=` override); remove the flat background when v2 is on.
 5. Fix the Golden Hour team-colour issue above.
 
 Done when: both themes render on the 72 x 48 board in setup and replay at 1366 x 768 and 1920 x 1080, the camera's presets never show the edge of the world (fog, hills and the ground plane hide it), units cast shadows onto the terrain, the team halves and the river still read at a glance, and the frame rate holds.
