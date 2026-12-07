@@ -8,6 +8,7 @@ import { UNITS } from '../../data/units';
 import type { HeightMap, WeaponKind } from '../../sim/types';
 import { TILE_SIZE, groundYAt, milliToTile, tileCenterX, tileCenterZ } from '../layout';
 import { unitGroundY } from './pose';
+import { shotAimAt } from './types';
 import type { ReplayShot, ReplayTimeline, ReplayUnitInfo, ReplayUnitState } from './types';
 
 export interface EffectsFrame {
@@ -371,6 +372,7 @@ export function createEffectsLayer(map: HeightMap): EffectsLayer {
 
   // Scratch for the shot path.
   const P = { x: 0, y: 0, z: 0 };
+  const AIM = { x: 0, y: 0 };
   function shotPoint(
     fx0: number,
     fy0: number,
@@ -407,9 +409,11 @@ export function createEffectsLayer(map: HeightMap): EffectsLayer {
       const fromX = tileCenterX(map, shot.fromX);
       const fromZ = tileCenterZ(map, shot.fromY);
       const fromY = groundYAt(map, shot.fromX, shot.fromY) + 0.35;
-      const toX = tileCenterX(map, shot.toX);
-      const toZ = tileCenterZ(map, shot.toY);
-      const toGround = groundYAt(map, shot.toX, shot.toY);
+      // The landing point moves while a homing missile is re-aimed ('aim' events).
+      shotAimAt(shot, t, AIM);
+      const toX = tileCenterX(map, AIM.x);
+      const toZ = tileCenterZ(map, AIM.y);
+      const toGround = groundYAt(map, AIM.x, AIM.y);
       const arc = arcHeightFor(shot.weapon);
       const tracer = flight <= 1;
       const teamCol = TEAM_COLOR[shot.side];

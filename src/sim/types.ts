@@ -213,6 +213,15 @@ export interface CombatTuning {
  * Abilities:
  *  - evadeDelay: ticks before reacting to a landing marker. tauntRange: tiles (0 = none).
  *    shield: shield pool at battle start. heal: HP per heal pulse (0 = not a healer).
+ *    healTargets: allies healed per pulse (1 for a healer, 0 otherwise).
+ * Added for upgrades (S6); all are 0 without an effect:
+ *  - highRange: extra range in tiles for the primary weapon while the shooter stands above its
+ *    target, on top of the normal high-ground bonus and its cap (Spotter).
+ *  - retreatHpBp: below this share of max hp the unit walks back to its starting block
+ *    (TICK ORDER 4.b.ii, Hit and Run). 0 = never.
+ *  - stun: while > 0 the unit does not fire or heal (TICK ORDER 5). The core does not stop a
+ *    stunned unit from moving: a stun effect must also carry a speed modifier of -100%, which
+ *    freezes a step in progress and re-times it for the replay (see 'stunned', data/effects.ts).
  */
 export type StatKey =
   | 'maxHp'
@@ -233,7 +242,11 @@ export type StatKey =
   | 'evadeDelay'
   | 'tauntRange'
   | 'shield'
-  | 'heal';
+  | 'heal'
+  | 'healTargets'
+  | 'highRange'
+  | 'retreatHpBp'
+  | 'stun';
 
 export const STAT_KEYS: readonly StatKey[] = [
   'maxHp',
@@ -255,6 +268,10 @@ export const STAT_KEYS: readonly StatKey[] = [
   'tauntRange',
   'shield',
   'heal',
+  'healTargets',
+  'highRange',
+  'retreatHpBp',
+  'stun',
 ];
 
 export type UnitStats = Record<StatKey, number>;
@@ -294,8 +311,8 @@ export interface EffectInstance {
 }
 
 /**
- * A hit being resolved. Hooks may change amount, dealtBp, takenBp, armour and cancelled.
- * final = max(1, floor(floor(amount * dealtBp / BP) * takenBp / BP) - armour); 0 if cancelled.
+ * A hit being resolved. Hooks may change amount, dealtBp, takenBp, armour, minDamage and cancelled.
+ * final = max(minDamage, floor(floor(amount * dealtBp / BP) * takenBp / BP) - armour); 0 if cancelled.
  */
 export interface Hit {
   /** Attacking unit id, 0 if none (environment). */
@@ -312,6 +329,8 @@ export interface Hit {
   dealtBp: number;
   takenBp: number;
   armour: number;
+  /** Least damage the hit does after armour: 1, unless a hook raises it (Armour Piercing). */
+  minDamage: number;
   cancelled: boolean;
   /** Filled in by the core after the modify hooks have run. */
   final: number;
@@ -417,7 +436,10 @@ export interface EffectHooks {
   onExpire?(ctx: SimContext, self: UnitState, fx: EffectInstance): void;
   /** Before self's attack spawns its projectiles. May edit plan.shots. */
   onFire?(ctx: SimContext, self: UnitState, fx: EffectInstance, plan: ShotPlan): void;
-  /** Each tick for each of self's projectiles in flight (homing). May edit toX / toY / landTick. */
+  /**
+   * Each tick for each of self's projectiles in flight (homing). May edit toX / toY / landTick;
+   * the core clamps the point to the board and emits an 'aim' event if anything changed.
+   */
   onProjectileTick?(ctx: SimContext, self: UnitState, fx: EffectInstance, proj: Projectile): void;
   /** When one of self's projectiles lands, after its damage has been resolved. */
   onLand?(ctx: SimContext, self: UnitState, fx: EffectInstance, proj: Projectile): void;
@@ -448,7 +470,33 @@ export interface EffectDef {
   readonly periodTicks?: number;
   /** Effect ids that may not be on the same unit (guard rails). Checked when the battle is built. */
   readonly excludes?: readonly string[];
+  /**
+   * Unit kinds that may carry the effect in the battle input (upgrades belong to a class).
+   * Omitted = any kind. Checked when the battle is built, not by applyEffect during a battle.
+   */
+  readonly kinds?: readonly UnitKind[];
   readonly hooks?: EffectHooks;
+}
+
+export type UpgradeTier = 'common' | 'class' | 'rare';
+
+/**
+ * One upgrade a unit can buy (src/data/upgrades.ts). In a battle it is the effect `effect`
+ * (same id), carried in UnitSetup.effects with stacks = the rank owned. The sim reads only
+ * `effect`; name, text, tier, minLevel and prices are for the match loop and the UI (S7).
+ */
+export interface UpgradeDef {
+  readonly id: string;
+  readonly name: string;
+  /** One line for the card. */
+  readonly text: string;
+  readonly tier: UpgradeTier;
+  /** Unit level needed before the upgrade can be offered (rare: 3). */
+  readonly minLevel: number;
+  /** Supply price of rank 1, 2, ...; its length is the highest rank (= effect.maxStacks). */
+  readonly prices: readonly number[];
+  /** effect.id === id, effect.kinds lists the unit kinds that can own it. */
+  readonly effect: EffectDef;
 }
 
 /** Everything constant that the sim reads besides the battle input. */
@@ -618,6 +666,11 @@ export type SimEvent =
       targetId: number;
       gen: number;
     }
+  /**
+   * A projectile in flight was re-aimed by an onProjectileTick hook (Homing): its landing marker
+   * and landing point move to (toMilliX, toMilliY), landing in landTick.
+   */
+  | { type: 'aim'; tick: number; projectileId: number; toMilliX: number; toMilliY: number; landTick: number }
   | { type: 'land'; tick: number; projectileId: number; ownerId: number; weapon: WeaponKind; milliX: number; milliY: number }
   | {
       type: 'damage';
@@ -631,6 +684,11 @@ export type SimEvent =
     }
   | { type: 'heal'; tick: number; targetId: number; sourceId: number; amount: number; hp: number }
   | { type: 'effect'; tick: number; id: number; effectId: string; stacks: number; change: 'applied' | 'removed' }
+  /**
+   * An ability of unit `id` triggered (Earthquake, Reactive Armour, Afterimage): for the replay
+   * to show. radiusMilli is the area around the unit's centre it affected, 0 if it has no area.
+   */
+  | { type: 'proc'; tick: number; id: number; effectId: string; radiusMilli: number }
   | { type: 'die'; tick: number; id: number; killerId: number }
   /** A shield bubble absorbed part of a hit on targetId; `shield` is the pool left on carrier `id`. */
   | { type: 'shield'; tick: number; id: number; targetId: number; absorbed: number; shield: number }

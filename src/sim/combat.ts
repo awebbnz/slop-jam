@@ -71,14 +71,14 @@ export function slotRange(rules: SimRules, u: UnitState, slot: WeaponSlot): numb
 /**
  * Could `u`, standing with its block origin at (x, y), attack a target at (tx, ty)?
  * slot = weaponSlotFor(rules, u, distSq(x, y, tx, ty)); false if null. Then true iff
- * inRange(map, tuning, slotRange(slot), x, y, tx, ty) and, if the slot's weapon kind needsLos,
+ * inRange(map, tuning, slotRange(slot), x, y, tx, ty, primary ? u.stats.highRange : 0) and, if the slot's weapon kind needsLos,
  * hasLineOfSight(map, tuning, x, y, tx, ty).
  * Cooldown, plant and moving are NOT checked here (FIRING checks them).
  */
 export function canAttackFrom(map: HeightMap, rules: SimRules, u: UnitState, x: number, y: number, tx: number, ty: number): boolean {
   const slot = weaponSlotFor(rules, u, distSq(x, y, tx, ty));
   if (slot === null) return false;
-  if (!inRange(map, rules.tuning, slotRange(rules, u, slot), x, y, tx, ty)) return false;
+  if (!inRange(map, rules.tuning, slotRange(rules, u, slot), x, y, tx, ty, slot === 'primary' ? u.stats.highRange : 0)) return false;
   if (rules.weapons[mountOf(rules, u, slot).weapon].needsLos) return hasLineOfSight(map, rules.tuning, x, y, tx, ty);
   return true;
 }

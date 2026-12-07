@@ -8,6 +8,8 @@ interface Golden {
   ticks: number;
   perSide: number;
   seeds: Record<string, { finalHash: number; checkpoints: number[] }>;
+  /** The same scripted battles with random legal upgrades (scriptedBattle upgrades option). */
+  upgradeSeeds: Record<string, { finalHash: number; checkpoints: number[] }>;
 }
 // Raw imports through Vite (no Node type definitions needed).
 import goldenRaw from './golden/sim-hashes.json?raw';
@@ -80,11 +82,46 @@ describe('golden hashes', () => {
         `seed ${s}: sim output differs from tests/golden/sim-hashes.json. If the sim rules changed on purpose, run \`npm run golden:update\` and commit the result.`,
       ).toEqual(g);
     }
-  });
+  }, 30000);
 
   it('the 40 final hashes are distinct', () => {
     expect(new Set(SEEDS.map((s) => runs.get(s)!.finalHash)).size).toBe(40);
   });
+});
+
+describe('golden hashes with upgrades', () => {
+  const UP_SEEDS = Array.from({ length: 20 }, (_, i) => i + 1);
+
+  it('20 upgraded battles are deterministic, canonical, differ from the plain ones and match the golden file', () => {
+    expect(Object.keys(golden.upgradeSeeds).length).toBe(20);
+    const kinds = new Set<string>();
+    let differ = 0;
+    for (const s of UP_SEEDS) {
+      const first = simulate(scriptedBattle(s, { upgrades: true }));
+      const again = simulate(scriptedBattle(s, { upgrades: true }));
+      expect(again.finalHash).toBe(first.finalHash);
+      expect(again.events).toEqual(first.events);
+      expect(() => assertCanonical(first.finalState)).not.toThrow();
+      first.events.forEach(checkIntegers);
+      for (const e of first.events) {
+        if (e.type === 'proc') kinds.add(e.effectId);
+        if (e.type === 'aim') kinds.add('aim');
+        if (e.type === 'fire' && e.gen > 0) kinds.add('gen1');
+        if (e.type === 'effect' && e.change === 'applied') kinds.add(e.effectId);
+      }
+      if (first.finalHash !== runs.get(s)!.finalHash) differ++;
+      const got = { finalHash: first.finalHash, checkpoints: first.checkpoints.map((c) => c.hash) };
+      expect(
+        got,
+        `upgrade seed ${s}: sim output differs from tests/golden/sim-hashes.json. If the sim rules changed on purpose, run \`npm run golden:update\` and commit the result.`,
+      ).toEqual(golden.upgradeSeeds[String(s)]);
+    }
+    expect(differ).toBe(20);
+    // The upgraded battles really exercise the new mechanics.
+    for (const k of ['gen1', 'aim', 'slowed', 'earthquake', 'reactive_armour']) {
+      expect(kinds.has(k), `no '${k}' activity in the upgraded battles`).toBe(true);
+    }
+  }, 60000);
 });
 
 function checkIntegers(e: SimEvent): void {

@@ -104,14 +104,16 @@ export function chooseTarget(map: HeightMap, rules: SimRules, units: readonly Un
  * a.id !== u.id and a.hp < a.stats.maxHp (and, if rangeTiles > 0, distSq(u, a) <= rangeTiles^2),
  * the one with the lowest hp / maxHp. Compare without division: a beats b if
  * a.hp * b.stats.maxHp < b.hp * a.stats.maxHp. Ties: the nearer, then the lower id.
- * rangeTiles 0 means no range limit (used to choose where to walk).
+ * rangeTiles 0 means no range limit (used to choose where to walk). Ids in `exclude` are
+ * skipped (Group Hug: the second ally healed in one pulse).
  */
-export function chooseHealTarget(units: readonly UnitState[], u: UnitState, rangeTiles: number): number {
+export function chooseHealTarget(units: readonly UnitState[], u: UnitState, rangeTiles: number, exclude: readonly number[] = []): number {
   let best: UnitState | null = null;
   let bestD = 0;
   for (let i = 0; i < units.length; i++) {
     const a = units[i]!;
     if (a.side !== u.side || a.id === u.id || !a.alive || a.hp <= 0 || a.hp >= a.stats.maxHp) continue;
+    if (exclude.length > 0 && exclude.includes(a.id)) continue;
     const d = distSq(u.x, u.y, a.x, a.y);
     if (rangeTiles > 0 && d > rangeTiles * rangeTiles) continue;
     if (best === null) {

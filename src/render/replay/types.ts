@@ -72,6 +72,49 @@ export interface ReplayShot {
   /** Splash radius in tiles (0 for direct shots). */
   readonly splashRadius: number;
   readonly targetId: number;
+  /** 0 for a shot fired by a weapon, 1+ for one an upgrade created (cluster part, follow-up, re-explosion). */
+  readonly gen: number;
+  /**
+   * Re-aims from 'aim' events (Homing), ascending tick; empty for almost every shot. From the
+   * end of tick aims[i].tick the landing point is (toX, toY) of that entry; before the first
+   * entry it is the shot's own toX, toY. Use shotAimAt().
+   */
+  readonly aims: readonly ShotAim[];
+}
+
+export interface ShotAim {
+  readonly tick: number;
+  /** Tile-centre coordinates. */
+  readonly toX: number;
+  readonly toY: number;
+}
+
+/**
+ * Landing point of `shot` at playback time t (ticks, fractional), written to `out`. With no
+ * aims it is (shot.toX, shot.toY). Otherwise the point moves in a straight line between
+ * consecutive aim points: it is at the shot's own point until aims[0].tick - 1, reaches aims[i]
+ * at aims[i].tick, and stays at the last one afterwards (so a marker slides instead of jumping).
+ */
+export function shotAimAt(shot: ReplayShot, t: number, out: { x: number; y: number }): void {
+  let px = shot.toX;
+  let py = shot.toY;
+  for (let i = 0; i < shot.aims.length; i++) {
+    const a = shot.aims[i]!;
+    if (t >= a.tick) {
+      px = a.toX;
+      py = a.toY;
+      continue;
+    }
+    const start = a.tick - 1;
+    if (t > start) {
+      const k = t - start;
+      px += (a.toX - px) * k;
+      py += (a.toY - py) * k;
+    }
+    break;
+  }
+  out.x = px;
+  out.y = py;
 }
 
 export interface ReplayTimeline {

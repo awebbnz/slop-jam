@@ -7,7 +7,7 @@ import { UNITS } from '../../data/units';
 import type { EndReason, Facing, SimEvent, Side, Winner } from '../../sim/types';
 import { facingToYaw, milliToTile } from '../layout';
 import { MIN_SHOT_TICKS, TURN_TICKS } from './types';
-import type { ReplayShot, ReplayTimeline, ReplayUnitInfo, ReplayUnitState } from './types';
+import type { ReplayShot, ShotAim, ReplayTimeline, ReplayUnitInfo, ReplayUnitState } from './types';
 
 /** A series of (tick, value) pairs, ascending tick. Lookup = last entry with tick <= x. */
 interface Series {
@@ -231,6 +231,8 @@ function pushSeries(s: Series, tick: number, v: number): void {
   s.v.push(v);
 }
 
+const NO_AIMS: readonly ShotAim[] = [];
+
 export function buildTimeline(events: readonly SimEvent[]): ReplayTimeline {
   // Battle end first (needed to clamp arrival ticks).
   let endTick = 0;
@@ -362,6 +364,13 @@ export function buildTimeline(events: readonly SimEvent[]): ReplayTimeline {
 
   // Shots.
   const shots: ReplayShot[] = [];
+  const aimsById = new Map<number, ShotAim[]>();
+  for (const e of events) {
+    if (e.type !== 'aim') continue;
+    let list = aimsById.get(e.projectileId);
+    if (!list) aimsById.set(e.projectileId, (list = []));
+    list.push({ tick: e.tick, toX: milliToTile(e.toMilliX), toY: milliToTile(e.toMilliY) });
+  }
   for (const e of events) {
     if (e.type !== 'fire') continue;
     const side: Side = byId.get(e.ownerId)?.info.side ?? 'A';
@@ -378,6 +387,8 @@ export function buildTimeline(events: readonly SimEvent[]): ReplayTimeline {
       landTick: e.landTick,
       splashRadius: e.splashRadiusMilli / 1000,
       targetId: e.targetId,
+      gen: e.gen,
+      aims: aimsById.get(e.projectileId) ?? NO_AIMS,
     });
   }
   shots.sort((a, b) => a.fireTick - b.fireTick || a.projectileId - b.projectileId);

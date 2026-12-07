@@ -28,7 +28,8 @@
 //   of the other side sees it, else 0. Dead units neither see nor are seen.
 //
 // EFFECTIVE RANGE (effectiveRange): range + min(tuning.highGroundRangeMax,
-//   tuning.highGroundRangePerStep * max(0, shooterHeight - targetHeight)). No uphill penalty.
+//   tuning.highGroundRangePerStep * max(0, shooterHeight - targetHeight)), plus highRange (the
+//   Spotter upgrade, stats.highRange) when shooterHeight > targetHeight. No uphill penalty.
 import { SUB, absInt, distSq, divFloor } from './fixed';
 import { blockHeight, heightAt } from './types';
 import type { CombatTuning, HeightMap, UnitState } from './types';
@@ -98,17 +99,18 @@ export function computeVisibility(map: HeightMap, tuning: CombatTuning, units: r
 }
 
 /** Range in tiles of a weapon with base `range` fired from height shooterHeight at targetHeight. */
-export function effectiveRange(tuning: CombatTuning, range: number, shooterHeight: number, targetHeight: number): number {
+export function effectiveRange(tuning: CombatTuning, range: number, shooterHeight: number, targetHeight: number, highRange = 0): number {
   const diff = shooterHeight - targetHeight;
   const bonus = Math.min(tuning.highGroundRangeMax, tuning.highGroundRangePerStep * (diff > 0 ? diff : 0));
-  return range + bonus;
+  return range + bonus + (diff > 0 ? highRange : 0);
 }
 
 /**
  * True if a shooter whose block origin is (sx, sy) has a target at (tx, ty) within `range`
- * tiles after the high-ground bonus: distSq <= effectiveRange squared.
+ * tiles after the high-ground bonus: distSq <= effectiveRange squared. highRange as in
+ * effectiveRange (0 for anything but a primary weapon).
  */
-export function inRange(map: HeightMap, tuning: CombatTuning, range: number, sx: number, sy: number, tx: number, ty: number): boolean {
-  const r = effectiveRange(tuning, range, blockHeight(map, sx, sy), blockHeight(map, tx, ty));
+export function inRange(map: HeightMap, tuning: CombatTuning, range: number, sx: number, sy: number, tx: number, ty: number, highRange = 0): boolean {
+  const r = effectiveRange(tuning, range, blockHeight(map, sx, sy), blockHeight(map, tx, ty), highRange);
   return distSq(sx, sy, tx, ty) <= r * r;
 }
