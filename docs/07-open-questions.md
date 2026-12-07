@@ -51,7 +51,7 @@ Decided at the start of S5 (2026-12-07):
 - **Placement controls (23):** click a tray or garage card, then click a tile; click a placed unit to select it (move, stance, remove). Keys: Enter Ready, T cycle stance, Z undo, Delete/X remove, Esc cancel. Drag-to-place is an extra for later.
 - **Setup timer (new):** optional, off by default; the title screen offers Off / 60 s / 90 s, and expiry auto-Readies.
 - **Results MVP (new):** most kills, then most damage dealt, then survived, then lowest unit id, over both sides.
-- **Hosting (28) and reload (29):** GitHub Pages (deploy in S8); the match is saved to `localStorage` after every phase change, and a reload during a setup resumes at that player's hand-over cover.
+- **Hosting (28) and reload (29):** GitHub Pages (deploy in S8); the match is saved to `localStorage` after every change, and a reload during a setup resumes at that player's hand-over cover with their placements kept.
 
 ## Before we build
 Needed to start the first milestones (M0 board and camera, M1 deterministic sim):

@@ -1,5 +1,7 @@
 # Handoff: session S5 (M2 hot-seat match loop, first playable)
 
+> **Done (2026-12-07).** S5 was built from this handoff; see `09-implementation-plan.md` "What S5 added". Kept for reference.
+
 Written at the end of S4 (2026-12-06). S1-S4 are merged to `main` (S4 in awebbnz/slop-jam#4). This doc is the starting point for S5; the design docs stay the source of truth.
 
 ## Kickoff
