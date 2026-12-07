@@ -101,13 +101,13 @@ Done when: props render in both themes at both laptop sizes, they are clearly sm
 - Aidan reviews; on approval, make v2 the default, remove the flag and the unit sprite code (not the helpers the prop sprites use), and update `01-visual-design.md` (Sprites, Board and the Camera "sprites are billboards" note) to describe the built result.
 
 ## Landscape props (decided 2026-12-07)
-Scenery on the board itself, on top of the trees and hills around it that V1 adds.
+Scenery on the board itself, on top of the trees and hills around it that V1 adds. The mock-up (`docs/mockups/visual-v2.html`, functions `drawProp`, `genProps`, `knock`, `shellAt`) shows the sprites, sizes, rubble frames, a shell blast and a run-over; port from it.
 
 **Look**
 - **2D billboard sprites**, deliberately unlike the 3D units: flat cel colour, one shade and one highlight, a thin outline in the outline colour. They are the old cartoon sprite style, so the drawing helpers in `src/render/sprites.ts` (`Tone`, rounded rects and ellipses, outline pass) can be moved into a prop module and reused instead of deleted in V3.
 - **Scale:** a tree or a house is about **half the height of a tank** (Pip or Bruno), and fits inside one tile (units stand on 2x2 blocks). Units must read as giants walking through a toy village.
 - **Kinds** (placeholders, each with an intact and a rubble frame): pine tree, round tree, bush, flower patch, small rock, boulder, cottage, hut or barn, haystack, fence segment, well, signpost. Rubble: stump with a few logs, ruined walls with a scorched roof, cracked rock pieces, scattered hay, broken planks.
-- **Theme variants:** Golden Hour uses autumn leaf colours and warmer roofs; Valley uses greens. Same shapes.
+- **Theme variants:** Golden Hour uses autumn leaf colours and warmer roofs; Valley uses greens. Same shapes. Watch readability: in the mock-up, orange autumn trees compete with the Orange team; keep autumn props toward yellow, red and brown (not `#ff8a3d`-like oranges), and keep them small and flat-shaded so the lit 3D units always stand out.
 - **Drawing:** procedural canvas placeholders packed into one texture atlas (as all placeholder art today); a hand-drawn atlas can replace it later.
 - A small flat blob shadow under each prop (sprites do not cast real shadows well).
 
