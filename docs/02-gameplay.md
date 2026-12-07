@@ -97,6 +97,7 @@ Each deployed unit is given a stance before the round starts. Stances are part o
 - **Line of sight:** a tile between two units that is two or more steps above **the higher of the two** blocks sight and direct-fire weapons (machine guns, missiles) between them. The rule is symmetric: if A sees B, B sees A. A unit on a hill and a unit below it see each other over anything lower than the hill plus two steps, so a unit at height 4 or 5 is never blocked. Units do not block line of sight. Artillery and bombs arc over terrain.
 - **Slopes:** moving up a step costs extra movement time (placeholder +50% per step), going down is free.
 - Terrain is part of the deterministic simulation inputs (the match seed only), so the same seed always builds the same height map.
+- **Landscape props** (planned, visual v2): small houses, trees and rocks on the board are **decoration only**. They do not block movement, line of sight, placement or targeting, and they are not part of the simulation. Shell blasts and units driving over them turn them to rubble, which lasts for the rest of the match (`10-visual-v2-handover.md`).
 
 ## Unit roster (MVP, reviewed against the combat philosophy)
 Stats (HP raised 25% in the S8 tuning pass and another 30% in S8b): HP, Damage per shot or salvo (DMG), attack interval in ticks (ATK), range in tiles (RNG), move speed in tiles/s (SPD). Ranges and speeds are in tiles (the same numbers on the 72 x 48 board as on the earlier 36 x 24 one). Costs are base deployment costs (see Economy).

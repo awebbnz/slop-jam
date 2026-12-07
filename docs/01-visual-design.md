@@ -20,7 +20,7 @@ Cute, chunky, fully animated tanks and mechs: deliberately **not realistic**. Pr
 - Checker pattern in two soft tones (mint/light-green, sand/cream). Each player's half has a slight tint toward their team colour.
 - **Midline:** a shallow river with stepping-stone bridges (decorative; no gameplay effect in MVP) so the split reads clearly. Placement highlight shows only the legal half.
 - Edges: raised chunky "toy diorama" border with a cartoon sky backdrop; the board floats above a gradient void.
-- Props (trees, rocks, flowers) are billboard sprites placed outside the playable area, or on blocking tiles in later maps.
+- Props (trees, rocks, flowers) are billboard sprites placed outside the playable area, or on blocking tiles in later maps. (Visual v2 adds destructible, non-blocking props on the playing area: see `10-visual-v2-handover.md`, Landscape props.)
 
 ## Camera
 - Perspective camera, orbiting the board centre, default tilt about 50 degrees from horizontal.
@@ -47,4 +47,4 @@ Cute, chunky, fully animated tanks and mechs: deliberately **not realistic**. Pr
 - **As built (S8):** all sound is synthesised in the browser (no audio files). A speaker button in the top-left corner says "Click to enable sound" until the first click or key press; it then mutes and unmutes (also the M key), and the choice is remembered. Calm loop on the title, hand-over, setup and results screens, driving loop in the battle; jingles for a round win, a draw and a level-up.
 
 ## Visual v2 (approved 2026-12-07, not built yet)
-Aidan approved a higher-fidelity look: real 3D low-poly unit meshes instead of billboards, two environment themes (Temperate Valley and Golden Hour) with lighting, shadows, sky and props, and unit outlines possibly in dark grey instead of navy. The sections above describe the current build until v2 replaces it. Plan, look and sessions: `10-visual-v2-handover.md`; mock-up: `mockups/visual-v2.html`.
+Aidan approved a higher-fidelity look: real 3D low-poly unit meshes instead of billboards, two environment themes (Temperate Valley and Golden Hour) with lighting, shadows, sky and props, unit outlines possibly in dark grey instead of navy, and tiny destructible landscape props (houses, trees, rocks) on the playing area drawn as 2D sprites at about half a tank's height, with no gameplay effect. The sections above describe the current build until v2 replaces it. Plan, look and sessions: `10-visual-v2-handover.md`; mock-up: `mockups/visual-v2.html`.
