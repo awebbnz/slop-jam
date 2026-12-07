@@ -16,7 +16,7 @@ Title -> Match start
 
 ## 2. Setup phase (one player at a time, about 60-90 s each, optional timer)
 - Which player sets up first **alternates each round**. Player A goes first in round 1.
-- The camera is locked to the 180 degree arc behind the active player's side.
+- The camera is locked to the 180 degree arc behind the active player's side. It starts fitted so the player's whole half and the midline are visible above the card tray and left of the side panel; A/D (or the arrow keys, or a middle-button or Alt drag) pans along the half, Home recentres (S8b).
 - The active player sees only their own half; the enemy half is hidden.
 - Level-ups from the previous round are resolved first (pick 1 of 3 upgrades per levelled unit).
 - The player chooses which garage units to deploy (paying each unit's deployment cost, up to the per-round deployment cap), drags or clicks them onto their half, and can move, undeploy (refund within the same setup phase) and upgrade them.
@@ -32,9 +32,9 @@ Title -> Match start
 
 ## 4. Battle replay (30-60 s)
 - The battle is simulated in full from both placements and the round seed, then played back as a replay that both players watch together.
-- The camera starts at a **neutral side view** and swings between six preset views (four corner isometric views, left and right side views); tilt and zoom stay adjustable and a key resets it.
+- The camera starts at a **neutral side view** and swings between six preset views (four corner isometric views, left and right side views), each fitted to show the whole board between the top bar and the transport bar; tilt and zoom stay adjustable and a key resets it.
 - **No fog of war is drawn**: both players see the whole board, every unit and every landing marker.
-- Controls: play/pause, speed 1x/2x, restart replay, skip to result.
+- Controls: play/pause, speed 1x/2x/4x (S cycles), restart replay, skip to result.
 - Health bars, damage numbers, XP stars as kills occur.
 
 ## 5. Results
@@ -52,4 +52,4 @@ Title -> Match start
 
 ## Edge cases
 - **Page reload:** the match state is saved to `localStorage` after each phase so a reload resumes the match. A reload during a setup goes back to that player's hand-over cover, keeping their placements so far (the game saves on every change, not only at phase changes).
-- **Timeout/stalemate:** 90 s battle cap, then total-HP tiebreak. (Changing in S8b: battles aim for about 90 s, no HP tiebreak, a long safety cap ends in a draw.)
+- **Timeout/stalemate (S8b):** no HP tiebreak. A safety cap (placeholder 300 s) ends a stalled battle in a draw (income `incomeDraw`, no battle damage); the Defensive release (`02-gameplay.md`, combat rules as built) keeps this rare. The replay banner reads "Draw! (time up)".
