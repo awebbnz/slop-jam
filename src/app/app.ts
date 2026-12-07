@@ -9,7 +9,7 @@ import { UNIT_KINDS } from '../sim/types';
 import type { HeightMap, Side, Stance, UnitKind } from '../sim/types';
 import { createBoard } from '../render/board';
 import type { BoardView } from '../render/board';
-import { createCameraController } from '../render/camera';
+import { SETUP_VIEW_SHIFT, SETUP_VIEW_SHIFT_X, createCameraController } from '../render/camera';
 import { createUnitLayer } from '../render/units';
 import type { UnitLayer } from '../render/units';
 import { createPlacementController } from '../render/placement';
@@ -61,8 +61,6 @@ const STEP_SOUND_GAP_S = 0.3;
 /** After the replay reaches its end, wait this long before the results screen. */
 const RESULTS_DELAY_S = 2.5;
 const STANCES: readonly Stance[] = ['aggressive', 'balanced', 'defensive'];
-/** In setup, shift the picture up by this share of the screen height so the near rows clear the card tray. */
-const SETUP_VIEW_SHIFT = 0.13;
 
 const ERROR_TEXT: Record<SetupError, string> = {
   'wrong-phase': 'Not now',
@@ -648,7 +646,9 @@ export function startApp(root: HTMLElement): void {
   function applyViewOffset(): void {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    if (match?.phase === 'setup') camera.setViewOffset(w, h, 0, Math.round(h * SETUP_VIEW_SHIFT), w, h);
+    // Setup: shift the picture up (clear of the card tray) and left (clear of the side panel); the
+    // camera's setup fit accounts for both (src/render/camera.ts).
+    if (match?.phase === 'setup') camera.setViewOffset(w, h, Math.round(w * SETUP_VIEW_SHIFT_X), Math.round(h * SETUP_VIEW_SHIFT), w, h);
     else camera.clearViewOffset();
   }
 

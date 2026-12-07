@@ -50,14 +50,23 @@ const FOV_DEG = 35;
 const PRESET_ASPECT = 16 / 9;
 /** Share of screen height (setup) the app shifts the picture up by so the near rows clear the card tray. */
 export const SETUP_VIEW_SHIFT = 0.13;
+/**
+ * Share of screen width the setup side panel (stance buttons, Ready) covers at 1366 px (about 184 px).
+ * The app shifts the setup picture left by half of it, and the half is fitted into the remaining
+ * width, so the panel does not cover the right end of the player's half.
+ */
+export const SETUP_PANEL_SHARE = 0.14;
+/** Share of screen width (setup) the app shifts the picture left by. */
+export const SETUP_VIEW_SHIFT_X = SETUP_PANEL_SHARE / 2;
 /** Fit margins in NDC (-1..1): horizontal limit, and the vertical band of the *screen* the board must stay inside. */
 const FIT_X = 0.95;
 /** Setup: the nearest row must stay above the message line (186 px + ~35 px from the bottom, ~29% of 768). */
 const SETUP_FIT_Y_MIN = -0.4;
 const SETUP_FIT_Y_MAX = 0.9;
 /** Replay: leave room for the top bar and the transport bar. */
-const REPLAY_FIT_Y_MIN = -0.8;
-const REPLAY_FIT_Y_MAX = 0.88;
+// Transport bar about 103 px (0.27 of half the height at 768 px), top bar about 68 px; margins included.
+const REPLAY_FIT_Y_MIN = -0.68;
+const REPLAY_FIT_Y_MAX = 0.8;
 /** Extra world units shown past the midline in the setup view, and the tallest terrain (height 5 * 0.2). */
 const SETUP_MIDLINE_EXTRA = 1;
 const TERRAIN_TOP = 1;
@@ -125,8 +134,9 @@ export function fitDistance(
   const cp = Math.cos(pitch);
   const sp = Math.sin(pitch);
   const f = [-cp * Math.sin(yaw), -sp, cp * Math.cos(yaw)] as const;
-  const r = [-f[2], 0, f[0]] as const; // forward x up
-  const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]] as const; // right x forward
+  // forward x up, normalised (its length is cos(pitch)); then up = right x forward is unit length too.
+  const r = [-f[2] / cp, 0, f[0] / cp] as const;
+  const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]] as const;
   const tanV = Math.tan((fovDeg * DEG) / 2);
   const tanH = tanV * aspect;
   let d = 0;
@@ -171,7 +181,8 @@ export function setupLook(board: BoardSize, side: Side, pan = 0): { x: number; y
 export function setupFitDistance(board: BoardSize, side: Side, aspect: number, fovDeg = FOV_DEG): number {
   const shift2 = 2 * SETUP_VIEW_SHIFT; // the app moves the picture up by this much NDC
   return fitDistance(halfPoints(board, side), setupLook(board, side), setupCentre(side), DEFAULT_PITCH, aspect, fovDeg, {
-    xLimit: FIT_X,
+    // Free width is NDC [-1, 1 - 2 * share]; the app centres the picture in it (SETUP_VIEW_SHIFT_X).
+    xLimit: FIT_X * (1 - SETUP_PANEL_SHARE),
     yMin: SETUP_FIT_Y_MIN - shift2,
     yMax: SETUP_FIT_Y_MAX - shift2,
   });
