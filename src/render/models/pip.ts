@@ -39,11 +39,10 @@ export const buildPip: ModelBuilder = (side, wrecked, opts) => {
     object: baked.object,
     footprint: 1.05,
     update(dt, t, s): void {
-      if (!wrecked) {
-        if (s.moving) baked.scrollTreads(dt * 1.2);
-        body.position.y = Math.abs(Math.sin(t * 7)) * 0.015;
-        turret.rotation.y = Math.sin(t * 0.6 + 1) * 0.35;
-      }
+      // Wrecked units still fight and drive: they animate like the others (the tilt stays in rest x/z).
+      if (s.moving) baked.scrollTreads(dt * 1.2);
+      body.position.y = Math.abs(Math.sin(t * 7)) * 0.015;
+      turret.rotation.y = Math.sin(t * 0.6 + 1) * 0.35;
       gun.position.x = gunX - Math.max(0, s.recoil - 0.4) * 0.12;
       baked.setMuzzles(s.recoil);
       baked.setFlash(s.flash);
