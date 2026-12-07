@@ -102,7 +102,7 @@ export function matchEndReason(info: MatchEndInfo): string {
 }
 
 const CSS = `
-.scr{position:absolute;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;box-sizing:border-box;color:${NAVY};
+.scr{position:absolute;inset:0;z-index:50;pointer-events:auto;display:flex;align-items:center;justify-content:center;box-sizing:border-box;color:${NAVY};
 font:700 14px/1.25 ui-rounded,"Arial Rounded MT Bold","Nunito","Trebuchet MS",system-ui,sans-serif;user-select:none;overflow:hidden}
 .scr *{box-sizing:border-box}
 .scr.solid{background:${NAVY};background-image:radial-gradient(circle at 20% 30%,rgba(255,255,255,.07) 0 6px,transparent 7px),radial-gradient(circle at 70% 70%,rgba(255,255,255,.07) 0 10px,transparent 11px);background-size:90px 90px,140px 140px}
