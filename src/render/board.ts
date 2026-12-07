@@ -4,12 +4,22 @@ import * as THREE from 'three';
 import type { HeightMap } from '../sim/types';
 import { heightAt, sideOfRow } from '../sim/types';
 import { BOARD_FLOOR_Y, STEP_HEIGHT, TILE_SIZE, tileCenterX, tileCenterZ, tileTopY } from './layout';
+import type { ThemeDef } from '../data/themes';
+import type { RenderStyle } from './style';
 
 export interface BoardView {
   /** Add this to the scene. Board centred on the origin, per layout.ts. */
   readonly object: THREE.Group;
+  /** Per frame (visual v2 only: animated water). t = wall-clock seconds. */
+  update?(t: number): void;
   /** Free geometries and materials. */
   dispose(): void;
+}
+
+export interface BoardOptions {
+  /** 'classic' (default): today's unlit toy board. 'v2': lit, themed board (requires `theme`). */
+  readonly style?: RenderStyle;
+  readonly theme?: ThemeDef;
 }
 
 // ---- Tunable constants ----
@@ -83,7 +93,18 @@ function scaled(c: THREE.Color, k: number): THREE.Color {
   return c.clone().multiplyScalar(k);
 }
 
-export function createBoard(map: HeightMap): BoardView {
+export function createBoard(map: HeightMap, opts: BoardOptions = {}): BoardView {
+  if (opts.style === 'v2' && opts.theme) return createBoardV2(map, opts.theme);
+  return createClassicBoard(map);
+}
+
+/** STUB (director): visual v2 board. Sub-agent E2 replaces the body. */
+function createBoardV2(map: HeightMap, theme: ThemeDef): BoardView {
+  void theme;
+  return createClassicBoard(map);
+}
+
+function createClassicBoard(map: HeightMap): BoardView {
   const { width, height } = map;
   const mesh = new MeshBuilder();
   const lines: number[] = [];
