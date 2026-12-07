@@ -28,11 +28,11 @@ Placeholder prices: common 2, class 3, rare 4 (level 3 only). Upgrades do not co
 - **Artillery (Boomer, Stompy):** *Faster Shells* (-20% flight time, harder to dodge), *Wide Blast* (+1 splash radius), *Quick Plant* (-50% plant time), *Spotter* (+2 range on high ground), *Cluster Shot* (shell splits into 3 small ones).
 - **Bombs (Sparky):** *Big Bang* (+1 splash radius), *Run and Gun* (full fire rate while moving), *Delayed Fuse* (bomb lingers 1 s and re-explodes), *Sticky Bomb* (target is slowed).
 - **Missiles (Bruno):** *Extra Missile* (+1 per salvo), *Homing* (missiles bend slightly toward a moving target), *Loud Horn* (taunt range +2), *Reactive Armour* (shock-wave when HP drops below 30%).
-- **Machine gun (Zippy, Pip, Shelly, Stompy backup):** *Hot Rounds* (+25% damage), *Armour Piercing* (halves the penalty vs Heavy), *Squad Spirit* (Pip: +10% damage per adjacent Pip), *Hit and Run* (Zippy: retreats at 30% HP), *Thick Bubble* (Shelly: +40 shield).
+- **Machine gun (Zippy, Pip, Shelly, Stompy backup):** *Hot Rounds* (+25% damage), *Armour Piercing* (halves the penalty vs Heavy, and at least 2 damage per bullet), *Squad Spirit* (Pip: +10% damage per adjacent Pip), *Hit and Run* (Zippy: retreats at 30% HP), *Thick Bubble* (Shelly: +40 shield).
 - **Support (Patch):** *Group Hug* (heal 2 allies), *Repair Bot* (heals 50% faster).
-- **Rare (level 3 only):** a signature ability, e.g. *Stompy* "Earthquake" (stuns nearby enemies for 1 s every 10 s), *Zippy* "Afterimage" (first shell aimed at it each battle misses), *Boomer* "Barrage" (fires 3 shells in a row at one spot).
+- **Rare (level 3 only):** one signature ability per unit: *Stompy* "Earthquake" (stuns nearby enemies for 1 s every 10 s), *Zippy* "Afterimage" (first shell aimed at it each battle misses), *Boomer* "Barrage" (every 3rd attack fires 3 shells in a row at one spot), *Pip* "Killing Spree" (+20% damage per kill, up to 3), *Patch* "Emergency Repair" (heals every nearby ally 15 HP every 10 s), *Shelly* "Recharge" (the bubble regains 20 shield every 5 s), *Bruno* "Iron Will" (30% less damage taken below 50% HP), *Sparky* "Mega Bomb" (every 3rd bomb is double damage with a bigger blast).
 
-Guard rails: homing, faster-shell and fire-while-moving upgrades are strong against dodging, so they are mutually exclusive on one unit (placeholder) to keep timing and movement meaningful.
+Guard rails: homing, faster-shell and fire-while-moving upgrades are strong against dodging, so they are mutually exclusive on one unit (placeholder) to keep timing and movement meaningful. Cluster Shot and Barrage are also mutually exclusive (Boomer), because together Barrage would do nothing.
 
 ## Names and identity
 Each unit gets a random name from a list ("Pip the Brave" appears once a unit earns a title such as *Slayer* at 5 kills). Names appear in the unit card and kill feed to build attachment.

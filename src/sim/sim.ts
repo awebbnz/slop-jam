@@ -107,7 +107,8 @@
 // damageTakenBp (x splashTakenBp for splash hits). If the target is inside a live shield bubble
 // (combat.ts shelterOf) and the weapon is not a machine gun or an effect, takenBp is multiplied
 // by shieldShellBp. Then the modify hooks run, then
-//   final = max(1, floor(floor(amount * dealtBp) * takenBp) - armour)
+//   final = max(minDamage, floor(floor(amount * dealtBp) * takenBp) - armour)
+// (minDamage is 1 unless a modify hook raised it: Armour Piercing)
 // and the bubble (if any, and still up) absorbs min(final, shield) of it ('shield' event). If
 // nothing is left the hit ends there (no 'damage' event, no damage hooks). Damage reported in
 // 'damage' events and returned by damage() is the hit after armour and shield; it is not capped
@@ -273,6 +274,7 @@ class Runtime implements SimContext {
       dealtBp: source !== undefined ? source.stats.damageBp : BP,
       takenBp: splash ? mulBp(target.stats.damageTakenBp, target.stats.splashTakenBp) : target.stats.damageTakenBp,
       armour: target.stats.armour,
+      minDamage: 1,
       cancelled: false,
       final: 0,
     };
@@ -289,7 +291,8 @@ class Runtime implements SimContext {
       }
       if (hit.cancelled || hit.amount <= 0) return 0;
       let final = mulBp(mulBp(hit.amount, hit.dealtBp), hit.takenBp) - hit.armour;
-      if (final < 1) final = 1;
+      const least = hit.minDamage > 1 ? hit.minDamage : 1;
+      if (final < least) final = least;
       if (shelter !== undefined && shelter.shield > 0) {
         const absorbed = final < shelter.shield ? final : shelter.shield;
         shelter.shield -= absorbed;

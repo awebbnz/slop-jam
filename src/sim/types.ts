@@ -311,8 +311,8 @@ export interface EffectInstance {
 }
 
 /**
- * A hit being resolved. Hooks may change amount, dealtBp, takenBp, armour and cancelled.
- * final = max(1, floor(floor(amount * dealtBp / BP) * takenBp / BP) - armour); 0 if cancelled.
+ * A hit being resolved. Hooks may change amount, dealtBp, takenBp, armour, minDamage and cancelled.
+ * final = max(minDamage, floor(floor(amount * dealtBp / BP) * takenBp / BP) - armour); 0 if cancelled.
  */
 export interface Hit {
   /** Attacking unit id, 0 if none (environment). */
@@ -329,6 +329,8 @@ export interface Hit {
   dealtBp: number;
   takenBp: number;
   armour: number;
+  /** Least damage the hit does after armour: 1, unless a hook raises it (Armour Piercing). */
+  minDamage: number;
   cancelled: boolean;
   /** Filled in by the core after the modify hooks have run. */
   final: number;

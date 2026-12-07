@@ -53,12 +53,16 @@ Decided at the start of S5 (2026-12-07):
 - **Results MVP (new):** most kills, then most damage dealt, then survived, then lowest unit id, over both sides.
 - **Hosting (28) and reload (29):** GitHub Pages (deploy in S8); the match is saved to `localStorage` after every change, and a reload during a setup resumes at that player's hand-over cover with their placements kept.
 
-Decided during S6 (2026-12-07) by the director, as placeholders for Aidan to review (details in `02-gameplay.md` "Upgrade rules as built (S6)"):
+Decided during S6 (2026-12-07) by the director and **confirmed by Aidan the same day** ("keep all the design decisions in"); the numbers are still placeholders for tuning (details in `02-gameplay.md` "Upgrade rules as built (S6)"):
 - **Upgrade numbers and shapes** the design left open: Cluster Shot (3 x 45% damage, 75% radius), Barrage (2 follow-ups at 50%, every attack), Delayed Fuse (second blast at 50%), Sticky Bomb (-40% speed for 2 s), Homing (0.08 tiles per tick), Reactive Armour (25 damage within 3 tiles, once), Squad Spirit (within 3 tiles, up to 4 Pips), Earthquake (6 tiles), Spotter (+2 whenever above the target).
 - **Hit and Run** retreats to the unit's starting block.
 - **Afterimage** cancels the first aimed shell that would actually hit, not the first one fired.
 - **"+2 range" and "+1 splash radius"** in `04-progression.md` are used as written (not doubled for the fine grid).
 - **Which units get which upgrades:** common ones for every unit (damage not for Patch); machine-gun upgrades for Zippy, Pip, Shelly and Stompy's backup gun, as listed in `04-progression.md` (not for the backup guns of Bruno, Sparky and Boomer).
+- **Every unit has a rare upgrade (Aidan, 2026-12-07):** added Killing Spree (Pip), Emergency Repair (Patch), Recharge (Shelly), Iron Will (Bruno) and Mega Bomb (Sparky). The designs and numbers are the director's placeholders.
+- **Cluster Shot and Barrage are mutually exclusive (Aidan, 2026-12-07).**
+- **Armour Piercing (Aidan, 2026-12-07):** besides halving armour, a machine-gun bullet with it does at least 2 damage instead of 1. Chosen over ignoring armour completely, a flat +1, damage in tenths, or not offering it to Zippy.
+- **Barrage (Aidan, 2026-12-07):** only every 3rd attack is a barrage (two follow-ups at 50%). Chosen over weaker or fewer follow-ups, a longer reload, scattered follow-ups, or a higher price.
 
 ## Before we build
 Needed to start the first milestones (M0 board and camera, M1 deterministic sim):
@@ -81,9 +85,7 @@ Risk spikes worth doing first: cross-browser determinism of the sim; frame rate 
 3. **Bruno dodges artillery (S3 finding):** at 1.6 tiles/s Bruno can just step 2 tiles out of an artillery blast in the ~28 ticks it has after reacting, so in a 1 v 1 a Stompy or Boomer never hits a Balanced Bruno and loses (an Aggressive Bruno does get hit). This works against "heavy artillery beats slow armour". Options: shorter artillery flight time, a bigger splash radius, a longer reaction delay, slower Bruno, or accept it (Lead upgrades and mixed squads change it).
 4. **Battle length (S3 finding):** over 100 scripted 12 v 12 battles (random placement, `npm run battle:stats`) the median is about 30 s, a tenth end before 19 s, and a tenth hit the 90 s cap. The 30-60 s target is met by about 40%; most of the rest are shorter. Revisit with real placements in S5.
 
-5. **Rare upgrades for the other five units (S6):** only Stompy, Zippy and Boomer have a level-3 signature. Pip, Patch, Shelly, Bruno and Sparky need one each, or level 3 offers them class cards only.
-6. **Barrage strength (S6):** two extra shells at 50% on every attack doubles a Boomer's damage against anything that does not move. Fine for a rare, or should it be every second attack?
-7. **Cluster Shot with Barrage (S6):** allowed together; the cluster wins and Barrage then does nothing. Make them exclusive instead?
+5. **+15% damage does nothing for a lone Zippy or Pip (S6 finding):** 3 and 4 damage round back down. It only helps together with another bonus (Hot Rounds, Squad Spirit, Wrecked, Killing Spree). Options: +1 damage for machine guns instead, a bigger percentage, tracking small-gun damage in tenths, or not offering it to them.
 
 ## To settle on the economy numbers
 8. **Income amounts:** draft is winner +8, loser +5.

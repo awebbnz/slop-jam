@@ -87,11 +87,15 @@ export interface BarrageParams {
   readonly gapTicks: number;
   /** Follow-up damage as a share of the original shot's damage. */
   readonly damageBp: number;
+  /** Only every `every`-th attack with the weapon is a barrage (3 = the 3rd, 6th, ...). Default 1: every attack. */
+  readonly every?: number;
 }
 
 /**
- * Barrage: every shell is followed by more shells on the same spot.
- * onFire(ctx, self, fx, plan): if plan.slot !== 'primary' do nothing. Otherwise, for each
+ * Barrage: a shell is followed by more shells on the same spot.
+ * onFire(ctx, self, fx, plan): if plan.slot !== 'primary' do nothing. If `every` is above 1:
+ * do nothing if the plan has no qualifying shot; otherwise fx.counter += 1 and do nothing more
+ * unless fx.counter % every === 0. Then, for each
  * qualifying shot s of the plan as it was when the hook started, in order, and for
  * k = 1 .. extraShells, append to the end of plan.shots:
  *   { ...s, flightTicks: s.flightTicks + k * gapTicks, damage: mulBp(s.damage, damageBp),
@@ -100,8 +104,14 @@ export interface BarrageParams {
  */
 export function barrage(params: BarrageParams): EffectHooks {
   return {
-    onFire(_ctx, _self, _fx, plan) {
+    onFire(_ctx, _self, fx, plan) {
       if (plan.slot !== 'primary') return;
+      const every = params.every ?? 1;
+      if (every > 1) {
+        if (!plan.shots.some((s) => qualifies(s, params.weapon))) return;
+        fx.counter += 1;
+        if (fx.counter % every !== 0) return;
+      }
       const originals = plan.shots.slice();
       for (const s of originals) {
         if (!qualifies(s, params.weapon)) continue;
@@ -194,6 +204,43 @@ export function homing(params: HomingParams): EffectHooks {
       } else {
         proj.toX += divFloor(dx * params.turnMilli, d);
         proj.toY += divFloor(dy * params.turnMilli, d);
+      }
+    },
+  };
+}
+
+// ---- Rare upgrades added after S6 review ------------------------------------------------------
+
+export interface EveryNthShotParams {
+  readonly weapon: WeaponKind;
+  /** Every `every`-th attack with the weapon is the big one (3 = the 3rd, 6th, ...). */
+  readonly every: number;
+  /** Damage of the big shot as a share of the normal damage. */
+  readonly damageBp: number;
+  /** Added to the big shot's splash radius, in millitiles. */
+  readonly radiusAdd: number;
+}
+
+/**
+ * Mega Bomb: every Nth attack is bigger.
+ * onFire(ctx, self, fx, plan): if plan.slot !== 'primary', or the plan has no qualifying shot
+ * (shared rules: weapon === params.weapon and gen 0), do nothing. Otherwise fx.counter += 1, and
+ * if fx.counter % every === 0, every qualifying shot is changed in place:
+ *   damage = mulBp(damage, damageBp), splashRadius += radiusAdd.
+ * The shots stay gen 0 (they are still the weapon's own shots, so Delayed Fuse re-explodes a
+ * mega bomb at half of its doubled damage). No PRNG draw.
+ */
+export function everyNthShot(params: EveryNthShotParams): EffectHooks {
+  return {
+    onFire(_ctx, _self, fx, plan) {
+      if (plan.slot !== 'primary') return;
+      if (!plan.shots.some((s) => qualifies(s, params.weapon))) return;
+      fx.counter += 1;
+      if (fx.counter % params.every !== 0) return;
+      for (const s of plan.shots) {
+        if (!qualifies(s, params.weapon)) continue;
+        s.damage = mulBp(s.damage, params.damageBp);
+        s.splashRadius += params.radiusAdd;
       }
     },
   };

@@ -51,6 +51,11 @@ describe('upgradePool', () => {
     expect(upgradePool('zippy', 3).map((u) => u.id)).toContain('afterimage');
     expect(upgradePool('stompy', 3).map((u) => u.id)).toContain('earthquake');
   });
+  it('every unit kind has exactly one rare upgrade at level 3', () => {
+    for (const k of UNIT_KINDS) {
+      expect(upgradePool(k, 3).filter((u) => u.tier === 'rare').length, k).toBe(1);
+    }
+  });
   it('patch gets no damage upgrades', () => {
     const ids = upgradePool('patch', 3).map((u) => u.id);
     expect(ids).not.toContain('damage_up');
@@ -152,6 +157,12 @@ describe('guard rails', () => {
       }
     }
   });
+  it('cluster_shot and barrage exclude each other', () => {
+    expect(ex('cluster_shot')).toContain('barrage');
+    expect(ex('barrage')).toContain('cluster_shot');
+    expect(buyBlock('boomer', 3, [ref('cluster_shot')], 'barrage')).toBe('excluded');
+    expect(buyBlock('boomer', 3, [ref('barrage')], 'cluster_shot')).toBe('excluded');
+  });
   it('lead and homing exclude each other', () => {
     expect(ex('lead')).toContain('homing');
     expect(ex('homing')).toContain('lead');
@@ -196,7 +207,7 @@ describe('data table sanity', () => {
   });
   it('rare upgrades need level 3, others level 1', () => {
     for (const u of UPGRADES) expect(u.minLevel, u.id).toBe(u.tier === 'rare' ? 3 : 1);
-    expect(UPGRADES.filter((u) => u.tier === 'rare').map((u) => u.id)).toEqual(['earthquake', 'afterimage', 'barrage']);
+    expect(UPGRADES.filter((u) => u.tier === 'rare').map((u) => u.id)).toEqual(['earthquake', 'afterimage', 'barrage', 'killing_spree', 'emergency_repair', 'recharge', 'iron_will', 'mega_bomb']);
   });
   it('every upgrade has at least one kind, and every stat mod value is an integer', () => {
     for (const u of UPGRADES) {
@@ -210,14 +221,15 @@ describe('data table sanity', () => {
   });
   it('DEFAULT_RULES.effects holds every upgrade and the statuses', () => {
     for (const u of UPGRADES) expect(DEFAULT_RULES.effects[u.id], u.id).toBe(u.effect);
-    for (const id of ['wrecked', 'slowed', 'stunned']) expect(DEFAULT_RULES.effects[id], id).toBeDefined();
+    for (const id of ['wrecked', 'slowed', 'stunned', 'spree']) expect(DEFAULT_RULES.effects[id], id).toBeDefined();
   });
-  it('every upgrade of docs/04-progression.md exists', () => {
+  it('every upgrade of the table exists (docs/04-progression.md plus the later rare ones)', () => {
     const wanted = [
       'hp_up', 'damage_up', 'speed_up', 'range_up', 'damage_reduction', 'quick_reflexes', 'tough_plating', 'lead',
       'faster_shells', 'wide_blast', 'quick_plant', 'spotter', 'cluster_shot', 'big_bang', 'run_and_gun', 'delayed_fuse',
       'sticky_bomb', 'extra_missile', 'homing', 'loud_horn', 'reactive_armour', 'hot_rounds', 'armour_piercing',
       'squad_spirit', 'hit_and_run', 'thick_bubble', 'group_hug', 'repair_bot', 'earthquake', 'afterimage', 'barrage',
+      'killing_spree', 'emergency_repair', 'recharge', 'iron_will', 'mega_bomb',
     ];
     for (const id of wanted) expect(upgradeById(id), id).toBeDefined();
     expect(UPGRADES.length).toBe(wanted.length);

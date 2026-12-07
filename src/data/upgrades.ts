@@ -2,8 +2,20 @@
 // An upgrade is an effect in the battle: stat modifiers (basis points, tiles, millitiles, ticks)
 // and, for the ones that add a mechanic, hooks built by src/sim/upgrades/ from the numbers here.
 // The order of this table is the canonical order of a unit's upgrades in UnitSetup.effects.
-import { armourPiercing, afterimage, earthquake, reactiveArmour, squadSpirit, stickyBomb, weaponDamage } from '../sim/upgrades/reactive';
-import { barrage, clusterShot, delayedFuse, homing } from '../sim/upgrades/projectiles';
+import {
+  afterimage,
+  armourPiercing,
+  earthquake,
+  killStack,
+  lowHpGuard,
+  pulseHeal,
+  reactiveArmour,
+  shieldRecharge,
+  squadSpirit,
+  stickyBomb,
+  weaponDamage,
+} from '../sim/upgrades/reactive';
+import { barrage, clusterShot, delayedFuse, everyNthShot, homing } from '../sim/upgrades/projectiles';
 import { UNIT_KINDS } from '../sim/types';
 import type { EffectDef, UnitKind, UpgradeDef, UpgradeTier } from '../sim/types';
 
@@ -93,6 +105,8 @@ export const UPGRADES: readonly UpgradeDef[] = [
       damageBp: 4500,
       radiusBp: 7500,
     }),
+    /** Guard rail: a cluster leaves Barrage nothing to follow up, so a Boomer takes one or the other. */
+    excludes: ['barrage'],
   }),
 
   // ---- Bombs (Sparky) --------------------------------------------------------------------------
@@ -119,7 +133,9 @@ export const UPGRADES: readonly UpgradeDef[] = [
 
   // ---- Machine guns ----------------------------------------------------------------------------
   up('class', 'hot_rounds', 'Hot Rounds', '+25% machine-gun damage', GUNNERS, { hooks: weaponDamage({ weapon: 'mg', addBp: 2500 }) }),
-  up('class', 'armour_piercing', 'Armour Piercing', 'Machine guns ignore half the armour', GUNNERS, { hooks: armourPiercing({ weapon: 'mg' }) }),
+  up('class', 'armour_piercing', 'Armour Piercing', 'Machine guns ignore half the armour and always do at least 2', GUNNERS, {
+    hooks: armourPiercing({ weapon: 'mg', minDamage: 2 }),
+  }),
   up('class', 'squad_spirit', 'Squad Spirit', '+10% damage per Pip next to it (up to 4)', ['pip'], {
     hooks: squadSpirit({ radius: 3, perAllyBp: 1000, maxAllies: 4 }),
   }),
@@ -136,8 +152,26 @@ export const UPGRADES: readonly UpgradeDef[] = [
     hooks: earthquake({ id: 'earthquake', radiusMilli: 6000, statusId: 'stunned', durationTicks: 20 }),
   }),
   up('rare', 'afterimage', 'Afterimage', 'The first shell aimed at it each battle misses', ['zippy'], { hooks: afterimage({ id: 'afterimage' }) }),
-  up('rare', 'barrage', 'Barrage', 'Each shell is followed by 2 more on the same spot at half damage', ['boomer'], {
-    hooks: barrage({ id: 'barrage', weapon: 'artillery', extraShells: 2, gapTicks: 8, damageBp: 5000 }),
+  up('rare', 'barrage', 'Barrage', 'Every 3rd shell is followed by 2 more on the same spot at half damage', ['boomer'], {
+    hooks: barrage({ id: 'barrage', weapon: 'artillery', extraShells: 2, gapTicks: 8, damageBp: 5000, every: 3 }),
+    excludes: ['cluster_shot'],
+  }),
+  up('rare', 'killing_spree', 'Killing Spree', 'Each kill: +20% damage for the rest of the battle (up to 3 times)', ['pip'], {
+    hooks: killStack({ statusId: 'spree' }),
+  }),
+  up('rare', 'emergency_repair', 'Emergency Repair', 'Every 10 s, heals every ally within 6 tiles for 15 HP', ['patch'], {
+    periodTicks: 200,
+    hooks: pulseHeal({ id: 'emergency_repair', radiusMilli: 6000, amount: 15 }),
+  }),
+  up('rare', 'recharge', 'Recharge', 'The bubble regains 20 shield every 5 s', ['shelly'], {
+    periodTicks: 100,
+    hooks: shieldRecharge({ amount: 20 }),
+  }),
+  up('rare', 'iron_will', 'Iron Will', 'Below 50% HP: 30% less damage taken', ['bruno'], {
+    hooks: lowHpGuard({ hpBp: 5000, takenAddBp: -3000 }),
+  }),
+  up('rare', 'mega_bomb', 'Mega Bomb', 'Every 3rd bomb: double damage and +1 splash radius', ['sparky'], {
+    hooks: everyNthShot({ weapon: 'bomb', every: 3, damageBp: 20000, radiusAdd: 1000 }),
   }),
 ];
 

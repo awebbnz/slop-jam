@@ -154,20 +154,27 @@ Upgrades are effects on a unit in the battle input: stat changes, plus hooks for
 - **Spotter:** +2 range whenever the shooter stands above its target, on top of the normal high-ground bonus and its cap.
 - **Wide Blast / Big Bang:** +1 tile of splash radius (2 to 3).
 - **Cluster Shot:** each shell becomes 3 shells at 45% damage and 75% radius, landing on a triangle 0.9 tiles around the aim point (turned by a seeded quarter turn). About the same damage at the centre, a wider area, worse against armour. Each has its own landing marker.
-- **Barrage:** each shell is followed by 2 more on the same spot, 8 and 16 ticks later, at 50% damage. The marker stays until the last one lands.
+- **Barrage:** every 3rd shell is followed by 2 more on the same spot, 8 and 16 ticks later, at 50% damage (about +33% damage against a target that stands still). The marker stays until the last one lands.
 - **Delayed Fuse:** a bomb explodes again on the same spot 20 ticks later at 50% damage, with a landing marker for the second blast.
 - **Sticky Bomb:** every unit a bomb damages moves 40% slower for 2 s (refreshed by another hit, not stacked).
 - **Run and Gun:** bombs fired mid-step reload at the normal rate.
 - **Homing:** while its target is mid-step, a missile's landing point moves up to 0.08 tiles per tick toward the target (0.8 tiles over a full flight). The marker moves with it.
 - **Reactive Armour:** once per battle, when a hit leaves Bruno below 30% HP (and alive), every enemy within 3 tiles takes 25 damage (before armour).
-- **Hot Rounds / Armour Piercing** change machine-gun hits only (on Stompy that is the backup gun). Armour Piercing halves the armour, rounding what is left up (3 to 2, 2 to 1, 1 to 1).
+- **Hot Rounds / Armour Piercing** change machine-gun hits only (on Stompy that is the backup gun). Armour Piercing halves the armour, rounding what is left up (3 to 2, 2 to 1, 1 to 1), and a machine-gun bullet with it always does at least 2 damage instead of 1, so it is worth having on every gun (Zippy against Stompy: 1 to 2).
 - **Squad Spirit:** +10% damage per other living Pip within 3 tiles (block corners, king-move distance), up to 4.
 - **Hit and Run:** below 30% HP Zippy drives back to its starting block and holds there, still shooting at anything in range. If healed above 30% it attacks again.
 - **Thick Bubble:** shield pool 60 to 100. **Group Hug:** two different allies per heal pulse. **Repair Bot:** 3 HP per pulse instead of 2.
 - **Earthquake:** every 200 ticks (first at 10 s) every enemy within 6 tiles of Stompy cannot move, fire or heal for 20 ticks.
 - **Afterimage:** the first shell, bomb or missile aimed at this Zippy that would damage it does nothing. Splash from a shell aimed at someone else still hurts, and so do the other missiles of the same salvo.
-- **Guard rails:** Faster Shells, Run and Gun and Homing exclude each other; Lead and Homing exclude each other. Each upgrade lists the unit types that can own it. A battle input that breaks either rule is rejected.
-- **Stacking order:** a unit's upgrades act in the order of the upgrade table. Cluster Shot comes before Barrage there, so a Boomer with both fires three small shells and no follow-ups (placeholder; could be made exclusive).
+- **Guard rails:** Faster Shells, Run and Gun and Homing exclude each other; Lead and Homing exclude each other; Cluster Shot and Barrage exclude each other. Each upgrade lists the unit types that can own it. A battle input that breaks either rule is rejected.
+- **Rare upgrades for the other five units** (added after the S6 review, placeholders):
+  - **Pip, Killing Spree:** each kill gives +20% damage for the rest of the battle, up to 3 kills.
+  - **Patch, Emergency Repair:** every 200 ticks (first at 10 s) every ally within 6 tiles is healed 15 HP, on top of the normal heal.
+  - **Shelly, Recharge:** every 100 ticks the bubble regains 20 shield, up to its full pool, even from empty.
+  - **Bruno, Iron Will:** while below 50% HP (before the hit) Bruno takes 30% less damage.
+  - **Sparky, Mega Bomb:** every 3rd bomb deals double damage with +1 tile of splash radius. With Delayed Fuse the second blast of a mega bomb is half of the doubled damage.
+- **Cluster Shot and Barrage exclude each other** (decided by Aidan): a cluster leaves Barrage nothing to follow up, so a Boomer takes one or the other. Stompy has no Barrage, so nothing changes for it.
+- **Stacking order:** a unit's upgrades act in the order of the upgrade table.
 
 ## Synergy ideas (post-MVP)
 Squad bonuses for fielding 3+ of a class, mixed "combo" pairs (Patch next to Bruno boosts heal), terrain tiles (mud slows, hills extend range).

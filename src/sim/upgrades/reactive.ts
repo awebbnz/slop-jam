@@ -36,17 +36,22 @@ export function weaponDamage(params: WeaponDamageParams): EffectHooks {
 
 export interface ArmourPiercingParams {
   readonly weapon: WeaponKind;
+  /** Least damage a hit with the weapon does after armour (default 1, the normal minimum). */
+  readonly minDamage?: number;
 }
 
 /**
  * Armour Piercing: halves the armour penalty for one weapon kind, rounding the armour left up.
  * modifyDamageDealt: if hit.weapon === weapon, hit.armour -= divFloor(hit.armour, 2)
- * (armour 3 -> 2, 2 -> 1, 1 -> 1, 0 -> 0).
+ * (armour 3 -> 2, 2 -> 1, 1 -> 1, 0 -> 0), and if minDamage is given and above hit.minDamage,
+ * hit.minDamage = minDamage (so a 3-damage bullet still does 2 to armour 3).
  */
 export function armourPiercing(params: ArmourPiercingParams): EffectHooks {
   return {
     modifyDamageDealt(_ctx, _self, _fx, hit) {
-      if (hit.weapon === params.weapon) hit.armour -= divFloor(hit.armour, 2);
+      if (hit.weapon !== params.weapon) return;
+      hit.armour -= divFloor(hit.armour, 2);
+      if (params.minDamage !== undefined && params.minDamage > hit.minDamage) hit.minDamage = params.minDamage;
     },
   };
 }
@@ -188,6 +193,101 @@ export function afterimage(params: AfterimageParams): EffectHooks {
       fx.counter = 1;
       hit.cancelled = true;
       ctx.emit({ type: 'proc', tick: ctx.state.tick, id: self.id, effectId: params.id, radiusMilli: 0 });
+    },
+  };
+}
+
+// ---- Rare upgrades added after S6 review ------------------------------------------------------
+
+export interface KillStackParams {
+  /** Effect given to the carrier on each kill (one more stack, up to that effect's maxStacks). */
+  readonly statusId: string;
+}
+
+/**
+ * Killing Spree: every kill makes the carrier stronger for the rest of the battle.
+ * onKill(ctx, self, fx, victim): if self is active, ctx.applyEffect(self.id, statusId, 1).
+ * The status is permanent (no duration) and its own maxStacks caps it.
+ */
+export function killStack(params: KillStackParams): EffectHooks {
+  return {
+    onKill(ctx, self) {
+      if (!isActive(self)) return;
+      ctx.applyEffect(self.id, params.statusId, 1);
+    },
+  };
+}
+
+export interface PulseHealParams {
+  readonly id: string;
+  readonly radiusMilli: number;
+  /** HP restored to each ally in the area. */
+  readonly amount: number;
+}
+
+/**
+ * Emergency Repair: a periodic heal for every ally nearby. The period is EffectDef.periodTicks.
+ * onPeriodic(ctx, self, fx): emit the 'proc' event (radiusMilli), even if nobody is healed, then
+ * for each active unit a with a.side === self.side and a.id !== self.id whose centre is inside
+ * radiusMilli of self's centre: ctx.heal(a.id, amount, self.id). (ctx.heal emits nothing for a
+ * unit at full hp.)
+ */
+export function pulseHeal(params: PulseHealParams): EffectHooks {
+  return {
+    onPeriodic(ctx, self) {
+      ctx.emit({ type: 'proc', tick: ctx.state.tick, id: self.id, effectId: params.id, radiusMilli: params.radiusMilli });
+      const c = unitCenter(self);
+      for (const a of ctx.state.units) {
+        if (!isActive(a) || a.side !== self.side || a.id === self.id) continue;
+        const ac = unitCenter(a);
+        if (!inBlast(c.x, c.y, params.radiusMilli, ac.x, ac.y)) continue;
+        ctx.heal(a.id, params.amount, self.id);
+      }
+    },
+  };
+}
+
+export interface ShieldRechargeParams {
+  /** Shield points restored per period. */
+  readonly amount: number;
+}
+
+/**
+ * Recharge: the shield bubble refills over time, even from empty. The period is
+ * EffectDef.periodTicks.
+ * onPeriodic(ctx, self, fx): if self.shield < self.stats.shield, self.shield becomes
+ * min(self.stats.shield, self.shield + amount) and a
+ *   { type: 'shield', tick: ctx.state.tick, id: self.id, targetId: self.id, absorbed: 0, shield: self.shield }
+ * event is emitted (the replay reads the pool from it). Otherwise nothing.
+ */
+export function shieldRecharge(params: ShieldRechargeParams): EffectHooks {
+  return {
+    onPeriodic(ctx, self) {
+      if (self.shield >= self.stats.shield) return;
+      self.shield = Math.min(self.stats.shield, self.shield + params.amount);
+      ctx.emit({ type: 'shield', tick: ctx.state.tick, id: self.id, targetId: self.id, absorbed: 0, shield: self.shield });
+    },
+  };
+}
+
+export interface LowHpGuardParams {
+  /** Active while hp is below this share of max hp. */
+  readonly hpBp: number;
+  /** Added to the hit's takenBp (negative = less damage; additive with the other reductions). */
+  readonly takenAddBp: number;
+}
+
+/**
+ * Iron Will: less damage taken while badly hurt.
+ * modifyDamageTaken(ctx, self, fx, hit): if self.hp * BP < self.stats.maxHp * hpBp (hp before
+ * this hit), hit.takenBp += takenAddBp, not below 0.
+ */
+export function lowHpGuard(params: LowHpGuardParams): EffectHooks {
+  return {
+    modifyDamageTaken(_ctx, self, _fx, hit) {
+      if (self.hp * BP < self.stats.maxHp * params.hpBp) {
+        hit.takenBp = Math.max(0, hit.takenBp + params.takenAddBp);
+      }
     },
   };
 }
