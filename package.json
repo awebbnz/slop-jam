@@ -12,7 +12,8 @@
     "test:net": "node scripts/net-e2e.mjs",
     "test:hotseat": "node scripts/hotseat-e2e.mjs",
     "battle:stats": "node scripts/battle-stats.mjs",
-    "replay:fps": "node scripts/replay-fps.mjs"
+    "replay:fps": "node scripts/replay-fps.mjs",
+    "shots:v2": "node scripts/v2-shots.mjs"
   },
   "dependencies": {
     "jsqr": "^1.4.0",
