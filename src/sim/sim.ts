@@ -37,29 +37,40 @@
 //                          May evade: speed > 0; not planting or planted (plantTicks > 0 and
 //                          plant > 0); not inside a live shield bubble; and if Aggressive, only
 //                          below aggressiveEvadeHpBp of max hp or when one marker's damage >= hp.
-//                     ii.  HEAL. A healer holds if healTargetId is within stats.range (no line
+//                     ii.  RETREAT. A unit with stats.retreatHpBp > 0 and hp below that share
+//                          of max hp (hp * BP < maxHp * retreatHpBp) goes home: it holds if its
+//                          block is within 1 tile (Chebyshev) of its starting block, turning to
+//                          face its target if it has one; otherwise it plans with A* toward such
+//                          a block. It still fires in FIRING if its weapon allows. Healed above
+//                          the threshold, it follows the rules below again.
+//                     iii. HEAL. A healer holds if healTargetId is within stats.range (no line
 //                          of sight needed), otherwise walks toward it.
-//                     iii. FALL BACK. A Defensive unit whose target is inside its primary
+//                     iv.  FALL BACK. A Defensive unit whose target is inside its primary
 //                          weapon's minimum range steps to the free neighbouring block inside
 //                          its leash that is farthest from the target, if that is farther than
 //                          now (ties to the lower tile index); otherwise it holds.
-//                     iv.  ENGAGED. If canAttackFrom its block (combat.ts: the weapon it would
+//                     v.   ENGAGED. If canAttackFrom its block (combat.ts: the weapon it would
 //                          use, its range with the high-ground bonus, line of sight if needed),
 //                          it holds and turns to face the target.
-//                     v.   ADVANCE. It plans with A* toward a block from which it can attack its
+//                     vi.  ADVANCE. It plans with A* toward a block from which it can attack its
 //                          target, or toward the nearest active enemy if it has no target (then
 //                          the goal also needs its own line of sight). A Defensive unit outside
 //                          its leash plans back into it instead.
-//                     Steps from ii, iii and v are only started if (1) for a Defensive unit, the
+//                     Steps from ii, iii, iv and vi are only started if (1) for a Defensive unit, the
 //                     destination is inside the leash or nearer home than now, and (2) for a unit
 //                     that may evade, the destination's centre is not inside a known blast;
 //                     otherwise the unit holds this tick. A started step reserves its block at
-//                     once, so no two units ever overlap. If ii or v finds no step it waits
-//                     repathWaitTicks.
+//                     once, so no two units ever overlap. If ii, iii or vi finds no step
+//                     it waits repathWaitTicks.
+//                  A unit with speed 0 (a stun or root effect) makes no progress on a step and
+//                  starts none; rule b still turns it to face its target.
 //  5. FIRING       Each active unit: plant = 0 if mid-step, else plant + 1 (capped at
-//                  stats.plantTicks). Then:
+//                  stats.plantTicks). A stunned unit (stats.stun > 0) does nothing more; its
+//                  cooldowns keep running. Otherwise:
 //                  - A healer whose heal is ready (primaryReadyAt <= T) heals the most damaged
-//                    ally within stats.range by stats.heal, and waits heal.interval.
+//                    ally within stats.range by stats.heal, then the next most damaged, up to
+//                    stats.healTargets different allies, and waits heal.interval (if it healed
+//                    at least one).
 //                  - A unit with an active target picks its weapon (weaponSlotFor: the primary,
 //                    or the secondary when the target is inside the primary's minimum range)
 //                    and fires if canAttackFrom its block, the slot is ready, it is not mid-step
@@ -70,12 +81,15 @@
 //                    spawned ('fire' event = landing marker). The slot waits its interval
 //                    (x moveFireBp / BP if fired mid-step). A unit not mid-step turns to face
 //                    its target.
-//  6. PROJECTILES  For each projectile that existed when the phase began: onProjectileTick,
-//                  then if landTick <= T it lands: 'land' event, then damage: a direct shot
+//  6. PROJECTILES  For each projectile that existed when the phase began: onProjectileTick
+//                  (if a hook moved its landing point or time, the point is clamped to the
+//                  board, landTick to >= T, and an 'aim' event is emitted; evading units read the
+//                  new marker from the next tick's MOVEMENT), then if landTick <= T it lands: 'land' event, then damage: a direct shot
 //                  (splashRadius 0) hits its target if it is still active; a blast hits every
 //                  active enemy whose centre is inside it, with splash falloff
 //                  (combat.ts splashAmount) and splash = true. Then onLand, and it is removed.
-//                  Projectiles spawned during this phase wait for tick T + 1.
+//                  Projectiles spawned during this phase (by onLand hooks: Delayed Fuse) wait for
+//                  tick T + 1 and get no onProjectileTick this tick.
 //  7. DEATHS       Each unit that is alive with hp <= 0 dies: its tiles are released, 'die' is
 //                  emitted, its pending XP is lost ('xp' lost), its onDeath runs, then the
 //                  killer is credited: kills + 1, and if the killer is still active it gains
@@ -99,12 +113,25 @@
 // 'damage' events and returned by damage() is the hit after armour and shield; it is not capped
 // at the target's remaining hp (the event's hp field is).
 //
+// UPGRADES (S6) are effects: stat modifiers plus the hooks in src/sim/upgrades/, with the numbers
+// in src/data/upgrades.ts. Rules they rely on:
+//  - Hooks that reshape an attack (Cluster Shot, Barrage, Delayed Fuse, Homing) act only on
+//    projectiles of the unit's primary weapon kind with gen 0, and mark what they create with
+//    gen 1 and source = their effect id, so they never feed each other or themselves.
+//  - A unit's effects run in list order. With both Cluster Shot and Barrage the earlier one in
+//    the list shapes the plan first and the later one sees only the gen-0 shots that are left.
+//    The match loop passes upgrades in the canonical order of the upgrade table.
+//  - Damage from an ability (Reactive Armour) is a hit with weapon 'effect': it goes through the
+//    full pipeline (armour, hooks) but not through a shield bubble's halving.
+//  - Statuses applied in battle ('slowed', 'stunned') are timed effects: applying one again
+//    refreshes its duration. They are removed in the EFFECTS phase of the tick they expire in.
+//
 // HOOKS run inside the phases above and act through SimContext. A hook that deals damage can
 // trigger more hooks; beyond tuning.maxHookDepth nested levels the damage still applies but
 // hooks are skipped. Hooks see a snapshot of the unit's effect list taken before the first call.
 // =================================================================================================
 import { computeStats, effectDef, makeEffectInstance, validateEffectRefs } from './effects';
-import { BP, SUB, distSq, isqrt, mulBp, ticksToCover } from './fixed';
+import { BP, SUB, chebyshev, clampInt, distSq, isqrt, mulBp, ticksToCover } from './fixed';
 import {
   canAttackFrom,
   inBlast,
@@ -566,7 +593,7 @@ class Runtime implements SimContext {
     return true;
   }
 
-  /** Plan with A* and take the first step (4.b ii and v). */
+  /** Plan with A* and take the first step (4.b ii, iii and vi). */
   pathStep(
     u: UnitState,
     carry: number,
@@ -636,7 +663,20 @@ class Runtime implements SimContext {
       if (steps !== null && steps.length > 0 && this.tryStep(u, steps[0]!, carry, known, canEvade, true)) return;
     }
 
-    // ii. HEAL
+    // ii. RETREAT
+    if (u.stats.retreatHpBp > 0 && u.hp * BP < u.stats.maxHp * u.stats.retreatHpBp) {
+      if (chebyshev(u.x, u.y, u.homeX, u.homeY) <= 1) {
+        const t = u.targetId !== 0 ? this.unit(u.targetId) : undefined;
+        if (t !== undefined && isActive(t)) this.faceToward(u, t.x, t.y);
+        return;
+      }
+      const hx = u.homeX;
+      const hy = u.homeY;
+      this.pathStep(u, carry, hx, hy, 1, (x, y) => chebyshev(x, y, hx, hy) <= 1, known, canEvade);
+      return;
+    }
+
+    // iii. HEAL
     if (this.isHealer(u)) {
       const ally = u.healTargetId !== 0 ? this.unit(u.healTargetId) : undefined;
       if (ally === undefined || !isActive(ally)) return;
@@ -651,7 +691,7 @@ class Runtime implements SimContext {
     const target = u.targetId !== 0 ? this.unit(u.targetId) : undefined;
     const engagedTarget = target !== undefined && isActive(target) ? target : undefined;
 
-    // iii. FALL BACK
+    // iv. FALL BACK
     const primary = this.rules.units[u.kind].primary;
     if (u.stance === 'defensive' && engagedTarget !== undefined && primary !== null) {
       const minR = this.rules.weapons[primary.weapon].minRange;
@@ -683,13 +723,13 @@ class Runtime implements SimContext {
       }
     }
 
-    // iv. ENGAGED
+    // v. ENGAGED
     if (engagedTarget !== undefined && canAttackFrom(this.map, this.rules, u, u.x, u.y, engagedTarget.x, engagedTarget.y)) {
       this.faceToward(u, engagedTarget.x, engagedTarget.y);
       return;
     }
 
-    // v. ADVANCE (or back into the leash)
+    // vi. ADVANCE (or back into the leash)
     if (u.stance === 'defensive' && !this.insideLeash(u, u.x, u.y)) {
       const r = tuning.leashTiles;
       this.pathStep(u, carry, u.homeX, u.homeY, r, (x, y) => this.insideLeash(u, x, y), known, canEvade);
@@ -705,7 +745,7 @@ class Runtime implements SimContext {
       carry,
       gx,
       gy,
-      u.stats.range + tuning.highGroundRangeMax,
+      u.stats.range + tuning.highGroundRangeMax + u.stats.highRange,
       (x, y) =>
         canAttackFrom(this.map, this.rules, u, x, y, gx, gy) && (!blind || hasLineOfSight(this.map, tuning, x, y, gx, gy)),
       known,
@@ -722,14 +762,19 @@ class Runtime implements SimContext {
       if (moving) u.plant = 0;
       else if (u.plant < u.stats.plantTicks) u.plant++;
 
+      if (u.stats.stun > 0) continue;
+
       const def = this.rules.units[u.kind];
       if (this.isHealer(u)) {
         if (u.stats.heal > 0 && def.heal !== null && u.primaryReadyAt <= tick) {
-          const id = chooseHealTarget(units, u, u.stats.range);
-          if (id !== 0) {
+          const healed: number[] = [];
+          while (healed.length < u.stats.healTargets) {
+            const id = chooseHealTarget(units, u, u.stats.range, healed);
+            if (id === 0) break;
             this.heal(id, u.stats.heal, u.id);
-            u.primaryReadyAt = tick + def.heal.interval;
+            healed.push(id);
           }
+          if (healed.length > 0) u.primaryReadyAt = tick + def.heal.interval;
         }
         continue;
       }
@@ -791,7 +836,18 @@ class Runtime implements SimContext {
     for (let i = 0; i < count; i++) {
       const p = list[i]!;
       const owner = this.unit(p.ownerId);
-      if (owner !== undefined) this.runHooks(owner, 'onProjectileTick', p);
+      if (owner !== undefined && owner.effects.length > 0) {
+        const oldX = p.toX;
+        const oldY = p.toY;
+        const oldLand = p.landTick;
+        this.runHooks(owner, 'onProjectileTick', p);
+        if (p.toX !== oldX || p.toY !== oldY || p.landTick !== oldLand) {
+          p.toX = clampInt(p.toX, 0, this.map.width * SUB - 1);
+          p.toY = clampInt(p.toY, 0, this.map.height * SUB - 1);
+          if (p.landTick < tick) p.landTick = tick;
+          this.events.push({ type: 'aim', tick, projectileId: p.id, toMilliX: p.toX, toMilliY: p.toY, landTick: p.landTick });
+        }
+      }
       if (p.landTick > tick) {
         landed.push(false);
         continue;
@@ -919,7 +975,7 @@ export function createBattle(input: SimInput, rules: SimRules = DEFAULT_RULES): 
         taken[t] = s.id;
       }
     }
-    validateEffectRefs(s.effects, rules, who);
+    validateEffectRefs(s.effects, rules, who, s.kind);
     const effects = s.effects.map((ref) => makeEffectInstance(effectDef(rules, ref.id), ref.stacks, 0, 0));
     const stats = computeStats(def, effects, rules);
     units.push({

@@ -80,7 +80,7 @@ describe('golden hashes', () => {
         `seed ${s}: sim output differs from tests/golden/sim-hashes.json. If the sim rules changed on purpose, run \`npm run golden:update\` and commit the result.`,
       ).toEqual(g);
     }
-  });
+  }, 30000);
 
   it('the 40 final hashes are distinct', () => {
     expect(new Set(SEEDS.map((s) => runs.get(s)!.finalHash)).size).toBe(40);

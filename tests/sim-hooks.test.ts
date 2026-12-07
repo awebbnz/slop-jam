@@ -151,6 +151,10 @@ describe('stat mods', () => {
       tauntRange: 0,
       shield: 0,
       heal: 0,
+      healTargets: 0,
+      highRange: 0,
+      retreatHpBp: 0,
+      stun: 0,
     });
   });
   it('a +speed effect makes a unit arrive sooner', () => {

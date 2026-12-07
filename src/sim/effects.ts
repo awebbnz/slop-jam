@@ -9,6 +9,7 @@ import {
   type EffectRef,
   type SimRules,
   type UnitDef,
+  type UnitKind,
   type UnitStats,
 } from './types';
 
@@ -37,6 +38,10 @@ export function baseStats(def: UnitDef, tuning: CombatTuning, weapons: SimRules[
     tauntRange: def.tauntRange,
     shield: def.shield,
     heal: def.heal !== null ? def.heal.amount : 0,
+    healTargets: def.heal !== null ? 1 : 0,
+    highRange: 0,
+    retreatHpBp: 0,
+    stun: 0,
   };
 }
 
@@ -78,11 +83,17 @@ export function computeStats(def: UnitDef, effects: readonly EffectInstance[], r
   return stats;
 }
 
-/** Throws if a unit's effect list names an unknown effect, a bad stack count, a duplicate or an excluded pair. */
-export function validateEffectRefs(refs: readonly EffectRef[], rules: SimRules, who: string): void {
+/**
+ * Throws if a unit's effect list names an unknown effect, a bad stack count, a duplicate, an
+ * excluded pair (in either direction) or, when `kind` is given, an effect its kind may not carry.
+ */
+export function validateEffectRefs(refs: readonly EffectRef[], rules: SimRules, who: string, kind?: UnitKind): void {
   for (let i = 0; i < refs.length; i++) {
     const ref = refs[i]!;
     const def = effectDef(rules, ref.id);
+    if (kind !== undefined && def.kinds !== undefined && !def.kinds.includes(kind)) {
+      throw new Error(`${who}: effect '${ref.id}' cannot be carried by a ${kind}`);
+    }
     if (!Number.isInteger(ref.stacks) || ref.stacks < 1 || ref.stacks > (def.maxStacks ?? 1)) {
       throw new Error(`${who}: effect '${ref.id}' has invalid stacks ${ref.stacks}`);
     }
