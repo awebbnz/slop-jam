@@ -1,3 +1,4 @@
+// Debug page (open with ?debug=1, or ?seed=N&battle=1 for a scripted battle replay).
 import * as THREE from 'three';
 import { generateTerrain } from './sim/terrain';
 import { UNIT_KINDS } from './sim/types';

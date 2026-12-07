@@ -1,0 +1,720 @@
+// Game app: wires the match state machine (src/game/) to the board, camera, setup HUD, placement
+// controller, battle replay and screens. Render and DOM side: floats and the browser are fine here,
+// but every value that feeds the match state is a whole number.
+import * as THREE from 'three';
+import { ECONOMY } from '../data/economy';
+import { UNITS } from '../data/units';
+import { generateTerrain } from '../sim/terrain';
+import { UNIT_KINDS } from '../sim/types';
+import type { HeightMap, Side, Stance, UnitKind } from '../sim/types';
+import { createBoard } from '../render/board';
+import type { BoardView } from '../render/board';
+import { createCameraController } from '../render/camera';
+import { createUnitLayer } from '../render/units';
+import type { UnitLayer } from '../render/units';
+import { createPlacementController } from '../render/placement';
+import type { BlockPick, PlacementController } from '../render/placement';
+import { createReplayPlayer } from '../render/replay/player';
+import type { ReplayPlayer } from '../render/replay/player';
+import { createSetupHud, kindLabel } from '../ui/setup-hud';
+import type { SetupCard, SetupHud } from '../ui/setup-hud';
+import { createScreens } from '../ui/screens';
+import type { MatchEndInfo, Screens } from '../ui/screens';
+import { allocateUnitId, battleResult, deserializeMatch, newMatch, reduce, resumeMatch, serializeMatch } from '../game/match';
+import type { MatchAction } from '../game/match';
+import {
+  canReady,
+  deploymentCost,
+  discardUnit,
+  draftBudget,
+  draftUnits,
+  emptyDraft,
+  findPlacement,
+  moveUnit,
+  pickName,
+  placeUnit,
+  placementAtTile,
+  recruitAndPlace,
+  recruitCost,
+  removePlacement,
+  repeatLastPlacements,
+  setStance,
+} from '../game/rules';
+import type { SetupContext } from '../game/rules';
+import type { MatchState, SetupDraft, SetupError, SetupResult } from '../game/types';
+
+const SAVE_KEY = 'tiny-tanks-tactics.match';
+const PREFS_KEY = 'tiny-tanks-tactics.prefs';
+/** After the replay reaches its end, wait this long before the results screen. */
+const RESULTS_DELAY_S = 2.5;
+const STANCES: readonly Stance[] = ['aggressive', 'balanced', 'defensive'];
+
+const ERROR_TEXT: Record<SetupError, string> = {
+  'wrong-phase': 'Not now',
+  'unknown-unit': 'Unknown unit',
+  'already-placed': 'That unit is already on the board',
+  'not-placed': 'That unit is not on the board',
+  'out-of-half': 'Place units on your own half',
+  overlap: 'Too close to another unit',
+  'over-cap': 'Over this round’s deployment cap',
+  'over-supply': 'Not enough supply',
+  'over-deploy-limit': `At most ${ECONOMY.deployLimit} units on the board`,
+  'garage-full': `Garage full (${ECONOMY.garageSize}): discard a unit first`,
+  'no-units': 'Place at least one unit',
+};
+
+type Selection = { kind: 'card'; key: string } | { kind: 'unit'; unitId: number } | null;
+
+interface Prefs {
+  names: Record<Side, string>;
+  setupSeconds: number;
+}
+
+function randomSeed(): number {
+  const a = new Uint32Array(1);
+  crypto.getRandomValues(a);
+  return a[0]! % 1000000;
+}
+
+function loadPrefs(): Prefs {
+  try {
+    const p = JSON.parse(localStorage.getItem(PREFS_KEY) ?? 'null') as Partial<Prefs> | null;
+    if (p && p.names && typeof p.names.A === 'string' && typeof p.names.B === 'string') {
+      return { names: { A: p.names.A, B: p.names.B }, setupSeconds: Number(p.setupSeconds) || 0 };
+    }
+  } catch {
+    /* ignore */
+  }
+  return { names: { A: '', B: '' }, setupSeconds: ECONOMY.setupTimerChoices[0] ?? 0 };
+}
+
+// Card stat bars: fractions of the roster maximum.
+function primaryDps(kind: UnitKind): number {
+  const p = UNITS[kind].primary;
+  return p ? (p.damage * p.salvo * 20) / p.interval : 0;
+}
+const MAX_HP = Math.max(...UNIT_KINDS.map((k) => UNITS[k].maxHp));
+const MAX_DPS = Math.max(...UNIT_KINDS.map(primaryDps));
+const MAX_RANGE = Math.max(...UNIT_KINDS.map((k) => UNITS[k].range));
+const MAX_SPEED = Math.max(...UNIT_KINDS.map((k) => UNITS[k].speed));
+function cardStats(kind: UnitKind): SetupCard['stats'] {
+  const u = UNITS[kind];
+  return { hp: u.maxHp / MAX_HP, damage: primaryDps(kind) / MAX_DPS, range: u.range / MAX_RANGE, speed: u.speed / MAX_SPEED };
+}
+
+export function startApp(root: HTMLElement): void {
+  root.style.position = 'relative';
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  root.appendChild(renderer.domElement);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#8fd3ff');
+  const camera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerHeight, 0.1, 200);
+  const controller = createCameraController(camera, renderer.domElement);
+
+  const uiRoot = document.createElement('div');
+  uiRoot.style.cssText = 'position:absolute;inset:0;pointer-events:none';
+  root.appendChild(uiRoot);
+  const screens: Screens = createScreens(uiRoot);
+
+  let match: MatchState | null = null;
+  let map: HeightMap | null = null;
+  let mapSeed = -1;
+  let board: BoardView | null = null;
+  let setupLayer: UnitLayer | null = null;
+  let placement: PlacementController | null = null;
+  let replay: ReplayPlayer | null = null;
+  let replayBattle: unknown = null;
+  let replayEndedFor = 0;
+
+  // Setup-only UI state (not saved).
+  let selection: Selection = null;
+  let nextStance: Stance = 'balanced';
+  let undoStack: SetupDraft[] = [];
+  let message = '';
+  let hover: BlockPick | null = null;
+  let setupDeadline = 0; // performance.now() ms; 0 = no timer
+  let shownKey = ''; // phase + side + round the screens/HUD were last set up for
+
+  const setupHud: SetupHud = createSetupHud(uiRoot, {
+    onSelectCard: selectCard,
+    onDiscard(unitId) {
+      const s = setupCtx();
+      if (!s) return;
+      applyDraftResult(discardUnit(s.ctx.player, s.draft, unitId));
+    },
+    onStance(stance) {
+      const s = setupCtx();
+      if (!s) return;
+      if (selection?.kind === 'unit') applyDraftResult(setStance(s.draft, selection.unitId, stance));
+      else {
+        nextStance = stance;
+        refreshSetup();
+      }
+    },
+    onCycleStance() {
+      const s = setupCtx();
+      if (!s) return;
+      const cur = selection?.kind === 'unit' ? findPlacement(s.draft, selection.unitId)?.stance ?? nextStance : nextStance;
+      const next = STANCES[(STANCES.indexOf(cur) + 1) % STANCES.length]!;
+      if (selection?.kind === 'unit') applyDraftResult(setStance(s.draft, selection.unitId, next));
+      else {
+        nextStance = next;
+        refreshSetup();
+      }
+    },
+    onRemoveSelected() {
+      const s = setupCtx();
+      if (!s || selection?.kind !== 'unit') return;
+      const id = selection.unitId;
+      selection = null;
+      applyDraftResult(removePlacement(s.draft, id));
+    },
+    onUndo() {
+      const prev = undoStack.pop();
+      if (!prev) return;
+      selection = null;
+      message = '';
+      dispatch({ type: 'updateDraft', draft: prev });
+    },
+    onRepeatLast() {
+      const s = setupCtx();
+      if (!s) return;
+      const d = repeatLastPlacements(s.ctx, s.draft);
+      if (d.placements.length === s.draft.placements.length) {
+        message = 'None of last round’s units fit this time';
+        refreshSetup();
+        return;
+      }
+      undoStack.push(s.draft);
+      selection = null;
+      message = '';
+      dispatch({ type: 'updateDraft', draft: d });
+    },
+    onReady() {
+      const s = setupCtx();
+      if (!s) return;
+      const err = canReady(s.draft);
+      if (err) {
+        message = ERROR_TEXT[err];
+        refreshSetup();
+        return;
+      }
+      dispatch({ type: 'ready' });
+    },
+    onCancel() {
+      selection = null;
+      message = '';
+      refreshSetup();
+    },
+  });
+  setupHud.setVisible(false);
+
+  // ---- state ---------------------------------------------------------------------------------
+
+  function save(): void {
+    try {
+      if (match) localStorage.setItem(SAVE_KEY, serializeMatch(match));
+    } catch {
+      /* storage full or disabled: the match still runs */
+    }
+  }
+
+  function dispatch(action: MatchAction): boolean {
+    if (!match) return false;
+    const r = reduce(match, action);
+    if (!r.ok) {
+      console.warn('match action refused', action.type, r.error);
+      return false;
+    }
+    match = r.state;
+    save();
+    render();
+    return true;
+  }
+
+  function setupCtx(): { ctx: SetupContext; draft: SetupDraft; side: Side } | null {
+    if (!match || match.phase !== 'setup' || !match.activeSide || !map) return null;
+    const side = match.activeSide;
+    const draft = match.drafts[side] ?? emptyDraft(side);
+    return { ctx: { map, round: match.round, player: match.players[side] }, draft, side };
+  }
+
+  function applyDraftResult(r: SetupResult, keepMessage = false): boolean {
+    const s = setupCtx();
+    if (!s) return false;
+    if (!r.ok) {
+      message = ERROR_TEXT[r.error];
+      refreshSetup();
+      return false;
+    }
+    undoStack.push(s.draft);
+    if (!keepMessage) message = '';
+    dispatch({ type: 'updateDraft', draft: r.draft });
+    return true;
+  }
+
+  // ---- scene ---------------------------------------------------------------------------------
+
+  function ensureBoard(seed: number): void {
+    if (mapSeed === seed && map) return;
+    disposeReplay();
+    if (board) {
+      scene.remove(board.object);
+      board.dispose();
+    }
+    if (setupLayer) {
+      scene.remove(setupLayer.object);
+      setupLayer.dispose();
+    }
+    if (placement) {
+      scene.remove(placement.object);
+      placement.dispose();
+    }
+    map = generateTerrain(seed);
+    mapSeed = seed;
+    board = createBoard(map);
+    setupLayer = createUnitLayer(map);
+    placement = createPlacementController(map, camera, renderer.domElement, {
+      onClick: onBoardClick,
+      onHover(pick) {
+        hover = pick;
+        updateCursor();
+      },
+      onCancel() {
+        selection = null;
+        message = '';
+        refreshSetup();
+      },
+    });
+    scene.add(board.object, setupLayer.object, placement.object);
+  }
+
+  function disposeReplay(): void {
+    if (!replay) return;
+    replay.dispose();
+    replay = null;
+    replayBattle = null;
+    (window as unknown as { __replay?: ReplayPlayer }).__replay = undefined;
+  }
+
+  function ensureReplay(): void {
+    if (!match || !match.battle || !map) return;
+    if (replay && replayBattle === match.battle) return;
+    disposeReplay();
+    replay = createReplayPlayer(scene, map, battleResult(match).events, uiRoot);
+    replayBattle = match.battle;
+    (window as unknown as { __replay?: ReplayPlayer }).__replay = replay;
+  }
+
+  function syncSetupLayer(): void {
+    if (!setupLayer) return;
+    setupLayer.clear();
+    const s = setupCtx();
+    if (!s) return;
+    const units = draftUnits(s.ctx.player, s.draft);
+    for (const p of s.draft.placements) {
+      const u = units.find((r) => r.id === p.unitId);
+      if (u) setupLayer.add({ id: u.id, kind: u.kind, side: s.side, x: p.x, y: p.y, facing: s.side === 'A' ? 0 : 2 });
+    }
+  }
+
+  // ---- setup interactions --------------------------------------------------------------------
+
+  function selectCard(key: string): void {
+    const s = setupCtx();
+    if (!s) return;
+    message = '';
+    if (selection?.kind === 'card' && selection.key === key) {
+      selection = null;
+    } else if (key.startsWith('g:')) {
+      const id = Number(key.slice(2));
+      const unit = draftUnits(s.ctx.player, s.draft).find((u) => u.id === id);
+      if (findPlacement(s.draft, id)) selection = { kind: 'unit', unitId: id };
+      else {
+        selection = { kind: 'card', key };
+        if (unit) nextStance = unit.stance;
+      }
+    } else selection = { kind: 'card', key };
+    refreshSetup();
+  }
+
+  /** Try the selected card at a block without committing (for the hover cursor), or commit it. */
+  function tryCard(key: string, x: number, y: number, commit: boolean): SetupResult | null {
+    const s = setupCtx();
+    if (!s || !match) return null;
+    if (key.startsWith('g:')) return placeUnit(s.ctx, s.draft, Number(key.slice(2)), x, y, nextStance);
+    const kind = key.slice(2) as UnitKind;
+    if (!commit) return recruitAndPlace(s.ctx, s.draft, kind, match.nextUnitId, '', x, y);
+    const alloc = allocateUnitId(match);
+    const used = draftUnits(s.ctx.player, s.draft).map((u) => u.name);
+    const name = pickName(match.seed, alloc.id, used);
+    const r = recruitAndPlace(s.ctx, s.draft, kind, alloc.id, name, x, y);
+    if (!r.ok) return r;
+    match = alloc.state;
+    const placed = setStance(r.draft, alloc.id, nextStance);
+    return placed.ok ? placed : r;
+  }
+
+  function onBoardClick(pick: BlockPick): void {
+    const s = setupCtx();
+    if (!s) return;
+    const at = placementAtTile(s.draft, pick.tileX, pick.tileY);
+    if (selection?.kind === 'card') {
+      if (at) {
+        selection = { kind: 'unit', unitId: at.unitId };
+        message = '';
+        refreshSetup();
+        return;
+      }
+      const key = selection.key;
+      const r = tryCard(key, pick.x, pick.y, true);
+      if (r && applyDraftResult(r) && key.startsWith('g:')) {
+        selection = null;
+        refreshSetup();
+      }
+      return;
+    }
+    if (at) {
+      selection = selection?.kind === 'unit' && selection.unitId === at.unitId ? null : { kind: 'unit', unitId: at.unitId };
+      message = '';
+      refreshSetup();
+      return;
+    }
+    if (selection?.kind === 'unit') {
+      applyDraftResult(moveUnit(s.ctx, s.draft, selection.unitId, pick.x, pick.y));
+      return;
+    }
+    message = 'Pick a unit card first';
+    refreshSetup();
+  }
+
+  function updateCursor(): void {
+    if (!placement) return;
+    const s = setupCtx();
+    if (!s || !hover) {
+      placement.setCursor(0, 0, 'hidden');
+      return;
+    }
+    const at = placementAtTile(s.draft, hover.tileX, hover.tileY);
+    if (selection?.kind === 'card' && !at) {
+      const r = tryCard(selection.key, hover.x, hover.y, false);
+      placement.setCursor(hover.x, hover.y, r?.ok ? 'valid' : 'invalid');
+    } else if (selection?.kind === 'unit' && !at) {
+      const r = moveUnit(s.ctx, s.draft, selection.unitId, hover.x, hover.y);
+      placement.setCursor(hover.x, hover.y, r.ok ? 'valid' : 'invalid');
+    } else placement.setCursor(0, 0, 'hidden');
+  }
+
+  function refreshSetup(): void {
+    const s = setupCtx();
+    if (!s || !match || !placement) return;
+    const opp = s.side === 'A' ? 'B' : 'A';
+    const budget = draftBudget(s.ctx, s.draft);
+    const units = draftUnits(s.ctx.player, s.draft);
+    const recruitIds = new Set(s.draft.recruits.map((r) => r.id));
+    const garage: SetupCard[] = units.map((u) => {
+      const deployed = !!findPlacement(s.draft, u.id);
+      const cost = deploymentCost(u);
+      return {
+        key: `g:${u.id}`,
+        kind: u.kind,
+        name: u.name,
+        level: u.level,
+        xp: u.xp,
+        cost,
+        wrecked: u.wrecked,
+        deployed,
+        affordable: deployed || cost <= budget.left,
+        discardable: !deployed && !recruitIds.has(u.id),
+        stats: cardStats(u.kind),
+      };
+    });
+    const tray: SetupCard[] = UNIT_KINDS.map((kind) => {
+      const cost = recruitCost(kind);
+      return {
+        key: `t:${kind}`,
+        kind,
+        name: kindLabel(kind),
+        level: 1,
+        xp: 0,
+        cost,
+        wrecked: false,
+        deployed: false,
+        affordable: cost <= budget.left && budget.garageCount < budget.garageSize,
+        discardable: false,
+        stats: cardStats(kind),
+      };
+    });
+    if (selection?.kind === 'unit' && !findPlacement(s.draft, selection.unitId)) selection = null;
+    if (selection?.kind === 'card') {
+      const k = selection.key;
+      if (k.startsWith('g:') && !units.some((u) => `g:${u.id}` === k)) selection = null;
+    }
+    const selPlacement = selection?.kind === 'unit' ? findPlacement(s.draft, selection.unitId) : undefined;
+    const selUnit = selPlacement ? units.find((u) => u.id === selPlacement.unitId) : undefined;
+    const timeLeft = setupDeadline > 0 ? Math.max(0, Math.ceil((setupDeadline - performance.now()) / 1000)) : null;
+    setupHud.setModel({
+      round: match.round,
+      side: s.side,
+      playerName: s.ctx.player.name,
+      opponentName: match.players[opp].name,
+      supply: s.ctx.player.supply,
+      opponentSupply: match.players[opp].supply,
+      spent: budget.spent,
+      cap: budget.cap,
+      left: budget.left,
+      deployed: budget.deployed,
+      deployLimit: budget.deployLimit,
+      garageCount: budget.garageCount,
+      garageSize: budget.garageSize,
+      garage,
+      tray,
+      selectedKey: selection?.kind === 'card' ? selection.key : selUnit ? `g:${selUnit.id}` : null,
+      selectedUnit: selPlacement && selUnit ? { name: selUnit.name, stance: selPlacement.stance } : null,
+      nextStance,
+      canReady: canReady(s.draft) === null,
+      canUndo: undoStack.length > 0,
+      canRepeatLast: s.ctx.player.lastPlacements.length > 0 && s.draft.placements.length === 0,
+      timeLeft,
+      timeTotal: setupDeadline > 0 && match.settings.setupSeconds > 0 ? match.settings.setupSeconds : null,
+      message,
+    });
+    placement.setSelection(selPlacement ? { x: selPlacement.x, y: selPlacement.y } : null);
+    syncSetupLayer();
+    updateCursor();
+  }
+
+  // ---- phases --------------------------------------------------------------------------------
+
+  function showTitle(): void {
+    match = null;
+    shownKey = 'title';
+    setupHud.setVisible(false);
+    placement?.setSide(null);
+    setupLayer?.clear();
+    disposeReplay();
+    const prefs = loadPrefs();
+    let saved: MatchState | null = null;
+    try {
+      saved = deserializeMatch(localStorage.getItem(SAVE_KEY) ?? '');
+    } catch {
+      saved = null;
+    }
+    const seed = randomSeed();
+    ensureBoard(seed);
+    controller.setMode({ kind: 'replay' });
+    screens.showTitle(
+      {
+        names: prefs.names,
+        seed,
+        setupSeconds: prefs.setupSeconds,
+        timerChoices: ECONOMY.setupTimerChoices,
+        canContinue: saved !== null && saved.phase !== 'matchEnd',
+      },
+      {
+        onStart(opts) {
+          try {
+            localStorage.setItem(PREFS_KEY, JSON.stringify({ names: opts.names, setupSeconds: opts.setupSeconds }));
+          } catch {
+            /* ignore */
+          }
+          startMatch(newMatch({ seed: opts.seed, names: opts.names, settings: { setupSeconds: opts.setupSeconds } }));
+        },
+        onContinue() {
+          if (saved) startMatch(resumeMatch(saved));
+        },
+        onRandomSeed() {
+          const s = randomSeed();
+          ensureBoard(s);
+          return s;
+        },
+      },
+    );
+  }
+
+  function startMatch(state: MatchState): void {
+    match = state;
+    shownKey = '';
+    save();
+    render();
+  }
+
+  function matchEndInfo(m: MatchState): MatchEndInfo {
+    const all = (['A', 'B'] as const).flatMap((side) => m.players[side].garage.map((u) => ({ u, side })));
+    let top: MatchEndInfo['topUnit'] = null;
+    let best: (typeof all)[number] | null = null;
+    for (const e of all) {
+      if (e.u.kills <= 0) continue;
+      if (!best || e.u.kills > best.u.kills || (e.u.kills === best.u.kills && e.u.xp > best.u.xp)) best = e;
+    }
+    if (best) top = { name: best.u.name, kind: kindLabel(best.u.kind), side: best.side, kills: best.u.kills };
+    const kills = { A: 0, B: 0 };
+    for (const r of m.history) for (const l of r.units) kills[l.side] += l.kills;
+    return {
+      winner: m.matchWinner ?? 'draw',
+      reason: m.matchEndReason ?? 'supply',
+      names: { A: m.players.A.name, B: m.players.B.name },
+      rounds: m.history.length,
+      roundsWon: { A: m.players.A.roundsWon, B: m.players.B.roundsWon },
+      supply: { A: m.players.A.supply, B: m.players.B.supply },
+      kills,
+      topUnit: top,
+    };
+  }
+
+  /** Apply the current phase to the screens, HUDs, camera and layers. Cheap to call often. */
+  function render(): void {
+    if (!match) return;
+    const m = match;
+    ensureBoard(m.seed);
+    const key = `${m.phase}:${m.activeSide ?? ''}:${m.round}`;
+    const entering = key !== shownKey;
+    shownKey = key;
+    const names = { A: m.players.A.name, B: m.players.B.name };
+
+    if (m.phase !== 'setup') {
+      setupHud.setVisible(false);
+      placement?.setSide(null);
+      setupLayer?.clear();
+    }
+    if (m.phase === 'handover' || m.phase === 'setup' || m.phase === 'matchEnd') disposeReplay();
+
+    switch (m.phase) {
+      case 'handover': {
+        if (!entering) return;
+        const side = m.activeSide!;
+        controller.setMode({ kind: 'setup', side });
+        screens.showHandover(
+          { side, name: m.players[side].name, round: m.round, order: side === m.firstSide ? 'first' : 'second' },
+          () => dispatch({ type: 'beginSetup' }),
+        );
+        return;
+      }
+      case 'setup': {
+        const side = m.activeSide!;
+        if (entering) {
+          screens.hide();
+          controller.setMode({ kind: 'setup', side });
+          selection = null;
+          undoStack = [];
+          message = '';
+          nextStance = 'balanced';
+          setupDeadline = m.settings.setupSeconds > 0 ? performance.now() + m.settings.setupSeconds * 1000 : 0;
+          placement?.setSide(side);
+          setupHud.setVisible(true);
+        }
+        refreshSetup();
+        return;
+      }
+      case 'battleReady':
+        if (!entering) return;
+        controller.setMode({ kind: 'replay' });
+        screens.showBattleReady(() => dispatch({ type: 'startBattle' }));
+        return;
+      case 'battle':
+        if (!entering) return;
+        screens.hide();
+        ensureReplay();
+        replay?.setHudVisible(true);
+        controller.setMode({ kind: 'replay' });
+        replayEndedFor = 0;
+        if (replay && replay.clock.ended) replay.clock.restart();
+        return;
+      case 'results': {
+        if (!entering) return;
+        ensureReplay();
+        if (replay) {
+          replay.clock.skip();
+          replay.setHudVisible(false);
+        }
+        const summary = m.lastRound!;
+        const last = m.round >= ECONOMY.maxRounds || (['A', 'B'] as const).some((s) => isBrokeLike(m, s));
+        screens.showResults(summary, names, last, {
+          onWatchAgain: () => dispatch({ type: 'watchAgain' }),
+          onNext: () => dispatch({ type: 'nextRound' }),
+        });
+        return;
+      }
+      case 'matchEnd':
+        if (!entering) return;
+        controller.setMode({ kind: 'replay' });
+        screens.showMatchEnd(matchEndInfo(m), {
+          onRematch() {
+            startMatch(newMatch({ seed: randomSeed(), names, settings: m.settings }));
+          },
+          onTitle() {
+            try {
+              localStorage.removeItem(SAVE_KEY);
+            } catch {
+              /* ignore */
+            }
+            showTitle();
+          },
+        });
+        return;
+    }
+  }
+
+  /** Whether "Next round" will end the match (for the button label). */
+  function isBrokeLike(m: MatchState, side: Side): boolean {
+    const p = m.players[side];
+    const costs = p.garage.map((u) => deploymentCost(u));
+    const cheapest = Math.min(...costs, ...UNIT_KINDS.map((k) => recruitCost(k)));
+    return p.supply < cheapest;
+  }
+
+  // ---- loop ----------------------------------------------------------------------------------
+
+  window.addEventListener('resize', () => {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+  });
+
+  let last = performance.now();
+  let lastTimerShown = -1;
+  function frame(now: number): void {
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    controller.update(dt);
+    setupLayer?.update(now / 1000, controller.getYaw());
+    placement?.update(now / 1000);
+    if (replay) {
+      replay.update(dt, now / 1000, controller.getYaw());
+      if (match?.phase === 'battle') {
+        replayEndedFor = replay.clock.ended ? replayEndedFor + dt : 0;
+        if (replayEndedFor >= RESULTS_DELAY_S) {
+          replayEndedFor = 0;
+          dispatch({ type: 'battleDone' });
+        }
+      }
+    }
+    if (match?.phase === 'setup' && setupDeadline > 0) {
+      const left = Math.ceil((setupDeadline - now) / 1000);
+      if (left !== lastTimerShown) {
+        lastTimerShown = left;
+        refreshSetup();
+      }
+      if (now >= setupDeadline) {
+        setupDeadline = 0;
+        dispatch({ type: 'ready', auto: true });
+      }
+    }
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+
+  // Script hooks for tests (Playwright).
+  (window as unknown as { __game?: unknown }).__game = {
+    getState: () => match,
+    dispatch,
+    clickTile: (x: number, y: number) => onBoardClick({ x, y, tileX: x, tileY: y }),
+    selectCard,
+  };
+
+  showTitle();
+  requestAnimationFrame(frame);
+}

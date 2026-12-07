@@ -28,6 +28,8 @@ export interface ReplayPlayer {
   readonly clock: ReplayClock;
   /** Per animation frame: advance the clock by dtSeconds and draw. timeSeconds drives idle bobbing. */
   update(dtSeconds: number, timeSeconds: number, cameraYaw: number): void;
+  /** Show or hide the replay HUD (a hidden HUD ignores its keys). */
+  setHudVisible(visible: boolean): void;
   dispose(): void;
 }
 
@@ -113,5 +115,5 @@ export function createReplayPlayer(
     hud.dispose();
   }
 
-  return { timeline, clock, update, dispose };
+  return { timeline, clock, update, setHudVisible: (v: boolean) => hud.setVisible(v), dispose };
 }

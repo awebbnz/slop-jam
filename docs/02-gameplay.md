@@ -17,12 +17,15 @@ There is a single supply pool per player. It is the only currency and it is also
 - **Deployment cost (upkeep):** every unit you field in a round costs supply to deploy, every round. Cost = base tier cost (1-5) + level surcharge + XP surcharge (+1 more if the unit is Wrecked, the repair fee). Placeholder: +1 per level above 1, +1 per 100 banked XP. Veterans are powerful but expensive, which is the main brake on snowballing.
 - **Deployment cap:** there is a limit on how much supply can be spent on deployment each round (placeholder: 10 + 2 per round, same for both players). You cannot dump your whole pool into one round.
 - **Income, not zero-sum:** both players gain supply after every battle. The winner gains more than the loser (placeholder: winner +8, loser +5). Losing still pays, so a comeback is possible.
-- **Garage:** your roster persists between rounds and holds a **maximum of 20 units**. Unfielded units wait in the garage and cost nothing. **At most 12 units can be deployed at any time** (in a single round), subject also to the deployment cap. New units are recruited from the tray at their base cost the first time you field them.
+- **Garage:** your roster persists between rounds and holds a **maximum of 20 units**. Unfielded units wait in the garage and cost nothing. **At most 12 units can be deployed at any time** (in a single round), subject also to the deployment cap. New units are recruited from the tray at their base cost the first time you field them. **The garage starts empty**: the first squad is all recruits. When the garage is full, discard a unit to make room (no refund).
+- **Battle damage:** the round loser also loses supply equal to the summed base cost of the winner's surviving units (draw: nobody). Supply never goes below 0. Without this, income would always cover a 1-cost recruit and nobody could run out.
+- Deployment spending is paid when the battle starts (so the second player cannot read the first player's spend from the supply meter), and a manual Ready needs at least one unit on the board.
 - **Upgrades come from the same supply pool** (see `04-progression.md`). Placeholder: upgrades are paid for from supply but do not count against the per-round deployment cap.
 
 ## Match structure
 - **A round ends when one side has no units left** (or the 90 s cap, see combat rules).
-- **The match ends when a player runs out of supply points:** at the start of a setup phase, if their supply is below the cheapest deployment cost they have, they lose.
+- **The match ends when a player runs out of supply points:** at the start of a setup phase, if their supply is below the cheapest deployment cost they have (garage units or the cheapest recruit), they lose. Both at once is a draw.
+- **Round cap (safety):** the match ends after round 10 at the latest; more supply wins, equal supply is a draw (placeholder).
 - Supply falls through deployment spending and rises through income, so it goes up and down based on results and choices.
 - A match typically lasts 5-8 rounds (to be tuned).
 - The earlier HQ-health model is dropped.
