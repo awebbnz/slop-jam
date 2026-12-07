@@ -82,6 +82,7 @@ Decided after S8 (2026-12-07, Aidan), to build in **S8b** (`09-implementation-pl
 - **Bigger board:** 72 x 48 tiles (each half 72 x 24), double each side, with units still 2x2 tiles and the same size on screen relative to a tile. Chosen over doubling the area (about 50 x 34). Reason: with up to 24 units the 36 x 24 board is crowded and battles resolve too fast.
 - **Battle pacing target:** battles should resolve around **90 s** (median); that is the signal that the balance is right.
 - **No HP tiebreak:** a battle is decided by elimination. A long safety cap stays only so a stalemate cannot run forever (placeholder 300 s); reaching it is a **draw** (Aidan said "remove the tiebreak"; the draw-at-safety-cap reading is the director's, to confirm). Stalemates should be made rare by unit behaviour, not by the cap.
+- **Defensive release (S8b, director's design, to confirm):** once no unit on either side has fired for 20 s (placeholder), every Defensive unit acts as Balanced for the rest of the battle (no leash, no fall back). One battle-wide switch, never undone; the replay shows "Defensive units advance".
 
 ## Before we build
 Needed to start the first milestones (M0 board and camera, M1 deterministic sim):
