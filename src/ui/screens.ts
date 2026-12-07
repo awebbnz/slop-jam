@@ -10,9 +10,13 @@ export interface TitleOptions {
   readonly setupSeconds: number;
   readonly timerChoices: readonly number[];
   readonly canContinue: boolean;
+  /** Present when two-device mode is available: adds the Host / Join buttons. */
+  readonly twoDevice?: { readonly resume: boolean };
 }
 export interface TitleCallbacks {
   onStart(opts: { names: Record<Side, string>; seed: number; setupSeconds: number }): void;
+  onHost?(opts: { names: Record<Side, string>; seed: number; setupSeconds: number }): void;
+  onJoin?(): void;
   onContinue(): void;
   onRandomSeed(): number;
 }
@@ -347,7 +351,7 @@ export function createScreens(root: HTMLElement, opts?: { portrait?: PortraitFn 
     const form = el('form', 'title-form');
     form.noValidate = true;
     const head = el('div');
-    head.append(el('h1', undefined, 'Tiny Tanks Tactics'), el('div', 'sub', 'Hot-seat tank tactics for two'));
+    head.append(el('h1', undefined, 'Tiny Tanks Tactics'), el('div', 'sub', 'Tank tactics for two: one laptop or two devices'));
     form.appendChild(head);
 
     const panel = el('div', 'panel');
@@ -421,23 +425,60 @@ export function createScreens(root: HTMLElement, opts?: { portrait?: PortraitFn 
       form.appendChild(cont);
     }
 
+    /** The options Start would pass, or null (with the error shown) when the seed is bad. */
+    const collect = (): { names: Record<Side, string>; seed: number; setupSeconds: number } | null => {
+      const seed = parseSeed(seedInput.value);
+      if (seed === null) {
+        err.textContent = 'Seed must be a number.';
+        return null;
+      }
+      err.textContent = '';
+      return {
+        names: { A: nameInputs.A.value.trim() || 'Orange', B: nameInputs.B.value.trim() || 'Teal' },
+        seed,
+        setupSeconds,
+      };
+    };
+
+    if (opts.twoDevice) {
+      // Inline styles, so a title screen without twoDevice keeps its exact markup and CSS.
+      const group = el('div', 'twodev');
+      group.style.cssText = 'display:flex;flex-direction:column;gap:6px;align-items:stretch;margin-top:4px';
+      const label = el(
+        'div',
+        'twodev-label',
+        opts.twoDevice.resume ? 'Two devices: a match is waiting to be reconnected' : 'Two devices (same Wi-Fi)',
+      );
+      label.style.cssText = 'text-align:center;font-size:13px;opacity:.75';
+      group.appendChild(label);
+      const btns = el('div', 'twodev-btns');
+      btns.style.cssText = 'display:flex;gap:10px';
+      const host = el('button', 'alt', 'Host a game');
+      host.type = 'button';
+      host.dataset.net = 'host';
+      host.style.flex = '1 1 0';
+      const join = el('button', 'alt', 'Join a game');
+      join.type = 'button';
+      join.dataset.net = 'join';
+      join.style.flex = '1 1 0';
+      on(host, 'click', () => {
+        const o = collect();
+        if (o) cb.onHost?.(o);
+      });
+      on(join, 'click', () => cb.onJoin?.());
+      btns.append(host, join);
+      group.appendChild(btns);
+      form.appendChild(group);
+    }
+
     on(dice, 'click', () => {
       seedInput.value = String(cb.onRandomSeed());
       err.textContent = '';
     });
     on(form, 'submit', ((ev: Event) => {
       ev.preventDefault();
-      const seed = parseSeed(seedInput.value);
-      if (seed === null) {
-        err.textContent = 'Seed must be a number.';
-        return;
-      }
-      err.textContent = '';
-      cb.onStart({
-        names: { A: nameInputs.A.value.trim() || 'Orange', B: nameInputs.B.value.trim() || 'Teal' },
-        seed,
-        setupSeconds,
-      });
+      const o = collect();
+      if (o) cb.onStart(o);
     }) as EventListener);
     // Enter in a text field also submits (native form behaviour needs the submit button; be explicit).
     on(form, 'keydown', ((ev: KeyboardEvent) => {

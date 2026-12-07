@@ -52,6 +52,15 @@ import { displayName, unitTitle } from '../game/progression';
 import { upgradeById } from '../game/upgrades';
 import type { SetupContext } from '../game/rules';
 import type { MatchState, SetupDraft, SetupError, SetupResult } from '../game/types';
+import { createNetScreens } from '../ui/net-screens';
+import type { NetScreens } from '../ui/net-screens';
+import { JOIN_HASH } from '../net/sdp-codec';
+import { allocateNetUnitId } from '../net/session';
+import type { SessionError } from '../net/session';
+import { validateDraft } from '../net/validate';
+import type { Role } from '../net/protocol';
+import { clearNetSnapshot, createNetPlay, loadNetSnapshot, newMatchId } from './net-play';
+import type { NetPlay } from './net-play';
 
 const SAVE_KEY = 'tiny-tanks-tactics.match';
 const PREFS_KEY = 'tiny-tanks-tactics.prefs';
@@ -86,7 +95,19 @@ type Selection = { kind: 'card'; key: string } | { kind: 'unit'; unitId: number 
 interface Prefs {
   names: Record<Side, string>;
   setupSeconds: number;
+  /** Nickname last used when joining a two-device game. */
+  netName?: string;
 }
+
+const NET_ERROR_TEXT: Record<SessionError['code'], string> = {
+  version: 'The two devices run different versions of the game. Reload the page on both and pair again.',
+  rules: 'The two devices run different versions of the game. Reload the page on both and pair again.',
+  malformed: 'A message from the other device could not be read.',
+  unexpected: 'The other device sent something that does not fit the match.',
+  'bad-reveal': 'The other device’s setup did not match what it locked in.',
+  'illegal-draft': 'The other device sent a setup that breaks the rules.',
+  'bad-sync': 'The match state from the host could not be used.',
+};
 
 function randomSeed(): number {
   const a = new Uint32Array(1);
@@ -98,7 +119,7 @@ function loadPrefs(): Prefs {
   try {
     const p = JSON.parse(localStorage.getItem(PREFS_KEY) ?? 'null') as Partial<Prefs> | null;
     if (p && p.names && typeof p.names.A === 'string' && typeof p.names.B === 'string') {
-      return { names: { A: p.names.A, B: p.names.B }, setupSeconds: Number(p.setupSeconds) || 0 };
+      return { names: { A: p.names.A, B: p.names.B }, setupSeconds: Number(p.setupSeconds) || 0, netName: typeof p.netName === 'string' ? p.netName : undefined };
     }
   } catch {
     /* ignore */
@@ -162,6 +183,17 @@ export function startApp(root: HTMLElement): void {
   let hover: BlockPick | null = null;
   let setupDeadline = 0; // performance.now() ms; 0 = no timer
   let shownKey = ''; // phase + side + round the screens/HUD were last set up for
+
+  // Two-device mode (null in hot-seat). `match` is then this device's view of the shared state:
+  // in a setup it is the round-start state with phase 'setup' and this player's draft.
+  let net: NetPlay | null = null;
+  const netScreens: NetScreens = createNetScreens(uiRoot);
+  let netPairing = false; // the pairing wizard is open
+  let netKey = ''; // matchId + stage + round the view was last derived for
+  let netBase: MatchState | null = null; // the shared state the view was derived from
+  let netLocked = false; // my setup is committed (HUD hidden, waiting card shown)
+  let netRestoredDraft: SetupDraft | null = null; // setup in progress from a snapshot
+  let netOverlay = ''; // which net card is showing, to avoid rebuilding it every change
 
   const setupHud: SetupHud = createSetupHud(uiRoot, {
     onSelectCard: selectCard,
@@ -256,6 +288,11 @@ export function startApp(root: HTMLElement): void {
   // ---- state ---------------------------------------------------------------------------------
 
   function save(): void {
+    if (net) {
+      // Two-device matches never touch the hot-seat save.
+      net.save(match && match.phase === 'setup' ? (match.drafts[net.side] ?? null) : null);
+      return;
+    }
     try {
       if (match) localStorage.setItem(SAVE_KEY, serializeMatch(match));
     } catch {
@@ -265,6 +302,23 @@ export function startApp(root: HTMLElement): void {
 
   function dispatch(action: MatchAction): boolean {
     if (!match) return false;
+    if (net) {
+      // Shared steps go through the session; the rest (draft edits, replay phases) stay local.
+      if (action.type === 'beginSetup') return false;
+      if (action.type === 'ready' || action.type === 'nextRound') {
+        const draft = match.drafts[net.side] ?? emptyDraft(net.side);
+        const why = action.type === 'ready' ? net.commit(draft) : net.next();
+        if (why !== null) {
+          console.warn('two-device action refused', action.type, why);
+          if (action.type === 'ready') {
+            message = `Can’t lock in: ${why}`;
+            refreshSetup();
+          }
+          return false;
+        }
+        return true;
+      }
+    }
     const r = reduce(match, action);
     if (!r.ok) {
       console.warn('match action refused', action.type, r.error);
@@ -404,7 +458,7 @@ export function startApp(root: HTMLElement): void {
     if (key.startsWith('g:')) return placeUnit(s.ctx, s.draft, Number(key.slice(2)), x, y, nextStance);
     const kind = key.slice(2) as UnitKind;
     if (!commit) return recruitAndPlace(s.ctx, s.draft, kind, match.nextUnitId, '', x, y);
-    const alloc = allocateUnitId(match);
+    const alloc = net ? allocateNetUnitId(match, net.side) : allocateUnitId(match);
     const used = draftUnits(s.ctx.player, s.draft).map((u) => u.name);
     const name = pickName(match.seed, alloc.id, used);
     const r = recruitAndPlace(s.ctx, s.draft, kind, alloc.id, name, x, y);
@@ -585,11 +639,23 @@ export function startApp(root: HTMLElement): void {
         setupSeconds: prefs.setupSeconds,
         timerChoices: ECONOMY.setupTimerChoices,
         canContinue: saved !== null && saved.phase !== 'matchEnd',
+        twoDevice: { resume: loadNetSnapshot() !== null },
       },
       {
+        onHost(opts) {
+          try {
+            localStorage.setItem(PREFS_KEY, JSON.stringify({ ...prefs, names: opts.names, setupSeconds: opts.setupSeconds }));
+          } catch {
+            /* ignore */
+          }
+          startNet('host', opts.names.A, { seed: opts.seed, setupSeconds: opts.setupSeconds }, null);
+        },
+        onJoin() {
+          startNet('guest', prefs.netName ?? '', null, null);
+        },
         onStart(opts) {
           try {
-            localStorage.setItem(PREFS_KEY, JSON.stringify({ names: opts.names, setupSeconds: opts.setupSeconds }));
+            localStorage.setItem(PREFS_KEY, JSON.stringify({ ...prefs, names: opts.names, setupSeconds: opts.setupSeconds }));
           } catch {
             /* ignore */
           }
@@ -734,9 +800,17 @@ export function startApp(root: HTMLElement): void {
         controller.setMode({ kind: 'replay' });
         screens.showMatchEnd(matchEndInfo(m), {
           onRematch() {
+            if (net) {
+              net.rematch(randomSeed());
+              return;
+            }
             startMatch(newMatch({ seed: randomSeed(), names, settings: m.settings }));
           },
           onTitle() {
+            if (net) {
+              endNet();
+              return;
+            }
             try {
               localStorage.removeItem(SAVE_KEY);
             } catch {
@@ -747,6 +821,205 @@ export function startApp(root: HTMLElement): void {
         });
         return;
     }
+  }
+
+  // ---- two-device mode ------------------------------------------------------------------------
+
+  /** Open the pairing wizard for a new session (or to re-pair the one in the snapshot / in `net`). */
+  function startNet(role: Role, name: string, host: { seed: number; setupSeconds: number } | null, offerCode: string | null): void {
+    const snap = net ? null : loadNetSnapshot();
+    const restored = snap && snap.session.role === role ? snap : null;
+    if (!net) {
+      if (!restored) clearNetSnapshot();
+      netRestoredDraft = restored?.draft ?? null;
+      netKey = '';
+      netBase = null;
+      netLocked = false;
+      net = createNetPlay({
+        role,
+        name: restored ? restored.session.name : name,
+        firstMatch: host ? { matchId: newMatchId(), seed: host.seed >>> 0, settings: { setupSeconds: host.setupSeconds } } : null,
+        restored: restored?.session ?? null,
+        onChange: netSync,
+      });
+    } else {
+      // Pairing again on a page that kept its session: keep the setup being edited, and make
+      // netSync rebuild the local match from the session once the link is up again.
+      netRestoredDraft = match?.phase === 'setup' ? (match.drafts[net.side] ?? null) : null;
+      netKey = '';
+      netBase = null;
+      netLocked = false;
+    }
+    const session = net;
+    match = null;
+    shownKey = 'net';
+    screens.hide();
+    setupHud.setVisible(false);
+    netPairing = true;
+    netOverlay = 'pairing';
+    netScreens.showPairing(
+      {
+        role: session.role,
+        name: session.state().name,
+        offerCode,
+        resume: session.state().match !== null,
+        joinUrlBase: `${location.origin}${location.pathname}${JOIN_HASH}`,
+      },
+      {
+        createOffer: () => session.createOffer(),
+        acceptAnswer: (code) => session.acceptAnswer(code),
+        acceptOffer: (code) => session.acceptOffer(code),
+        onName(n) {
+          session.setName(n);
+          if (session.role === 'guest') {
+            try {
+              localStorage.setItem(PREFS_KEY, JSON.stringify({ ...loadPrefs(), netName: n }));
+            } catch {
+              /* ignore */
+            }
+          }
+        },
+        onCancel() {
+          netPairing = false;
+          netOverlay = '';
+          netScreens.hide();
+          if (session.state().match) netSync(); // back to "connection lost"
+          else endNet();
+        },
+      },
+    );
+  }
+
+  /** Leave two-device mode and go back to the title. The snapshot is dropped. */
+  function endNet(): void {
+    const session = net;
+    net = null;
+    netPairing = false;
+    netOverlay = '';
+    netKey = '';
+    netBase = null;
+    netLocked = false;
+    if (session) {
+      session.leave();
+      session.dispose();
+    }
+    clearNetSnapshot();
+    netScreens.hide();
+    netScreens.setChip(null);
+    showTitle();
+  }
+
+  function netCard(key: string, show: () => void): void {
+    if (netOverlay === key) return;
+    netOverlay = key;
+    show();
+  }
+
+  /** Apply the session state: derive this device's view of the match, then the cards and the chip. */
+  function netSync(): void {
+    const session = net;
+    if (!session) return;
+    const s = session.state();
+    // The match holds both names cleaned (a blank nickname becomes the team name).
+    const peerName = s.match ? s.match.base.players[session.side === 'A' ? 'B' : 'A'].name : s.peerName && s.peerName.trim() !== '' ? s.peerName : 'the other player';
+    if (s.error || s.peerLeft) {
+      // The match is over: close the link now (after a moment, so an error message we just sent
+      // still goes out) and drop the snapshot; the notice stays until "Back to title".
+      if (netOverlay !== 'error' && netOverlay !== 'left') {
+        clearNetSnapshot();
+        window.setTimeout(() => {
+          if (net === session) session.dispose();
+        }, 1000);
+      }
+    }
+    if (s.error) {
+      netScreens.setChip(null);
+      netCard('error', () =>
+        netScreens.showNotice('The match was stopped', s.error!.local ? NET_ERROR_TEXT[s.error!.code] : `The other device reported a problem: ${NET_ERROR_TEXT[s.error!.code]}`, [
+          { label: 'Back to title', primary: true, onClick: endNet },
+        ]),
+      );
+      return;
+    }
+    if (s.peerLeft) {
+      netScreens.setChip(null);
+      netCard('left', () => netScreens.showNotice('Match over', `${peerName} left the match.`, [{ label: 'Back to title', primary: true, onClick: endNet }]));
+      return;
+    }
+    const m = s.match;
+    if (s.link !== 'up' || !m) {
+      if (netPairing) return;
+      if (!m) return; // handshake of a first pairing
+      netScreens.setChip({ text: 'Not connected', state: 'down' });
+      if (s.link === 'down') {
+        netCard('lost', () =>
+          netScreens.showNotice('Connection lost', 'The match is saved on both devices. Pair them again to carry on from here.', [
+            { label: 'Pair again', primary: true, onClick: () => startNet(session.role, s.name, null, null) },
+            { label: 'Leave match', onClick: endNet },
+          ]),
+        );
+      }
+      return;
+    }
+    if (netPairing) {
+      netPairing = false;
+      netOverlay = '';
+      netScreens.hide();
+    }
+    const me = session.side;
+    const key = `${m.matchId}:${m.stage}:${m.base.round}`;
+    if (key !== netKey || m.base !== netBase) {
+      const sameStage = key === netKey;
+      ensureBoard(m.base.seed);
+      if (m.stage === 'setup') {
+        // Keep the setup being edited (after a reconnect or a reload) if it is still legal.
+        const kept = sameStage && match?.phase === 'setup' ? match.drafts[me] : netRestoredDraft;
+        const draft = kept && map && kept.side === me && validateDraft(m.base, map, me, kept) === null ? kept : emptyDraft(me);
+        let nextUnitId = m.base.nextUnitId;
+        for (const r of draft.recruits) nextUnitId = Math.max(nextUnitId, r.id + 1);
+        const drafts = { A: null, B: null, [me]: draft } as MatchState['drafts'];
+        match = { ...m.base, phase: 'setup', activeSide: me, drafts, nextUnitId };
+      } else if (m.stage === 'battle') {
+        // The same round again with another state: the host's result replaced ours (desync) or a reconnect.
+        const seen = sameStage && (match?.phase === 'battle' || match?.phase === 'results');
+        match = seen ? { ...m.base, phase: 'results' } : m.base;
+      } else {
+        match = m.base;
+      }
+      netRestoredDraft = null;
+      netKey = key;
+      netBase = m.base;
+      netLocked = false;
+      shownKey = '';
+      save();
+    }
+    const locked = m.stage === 'setup' && m.myDraft !== null;
+    if (locked !== netLocked) {
+      netLocked = locked;
+      shownKey = ''; // re-enter the setup: hides or brings back the HUD
+    }
+    render();
+    if (locked) {
+      setupDeadline = 0;
+      setupHud.setVisible(false);
+      placement?.setSide(null);
+      netCard(`wait-setup:${key}`, () => netScreens.showWaiting(`Waiting for ${peerName}`, 'Your setup is locked in. The battle starts when both players are ready.'));
+    } else if (m.stage === 'battle' && m.myNext) {
+      netCard(`wait-next:${key}`, () => netScreens.showWaiting(`Waiting for ${peerName}`, 'The next round starts when both players are done here.'));
+    } else if (m.stage === 'ended' && m.myRematch) {
+      netCard(`wait-rematch:${key}`, () => netScreens.showWaiting(`Waiting for ${peerName}`, 'A rematch starts when both players ask for one.'));
+    } else if (netOverlay !== '') {
+      netOverlay = '';
+      netScreens.hide();
+    }
+    const weak = session.liveness() === 'weak';
+    let chip = `Playing ${peerName}`;
+    if (weak) chip = `No answer from ${peerName}...`;
+    else if (m.desync) chip = `The devices disagreed about round ${m.desync.round}: the host’s result is used`;
+    else if (m.stage === 'setup' && m.peerCommit !== null && !locked) chip = `${peerName} is ready`;
+    else if (m.stage === 'battle' && m.peerNext && !m.myNext) chip = `${peerName} is waiting for the next round`;
+    else if (m.stage === 'ended' && m.peerRematch && !m.myRematch) chip = `${peerName} wants a rematch`;
+    netScreens.setChip({ text: chip, state: weak || m.desync ? 'weak' : 'ok' });
   }
 
   /** Music mood and one-shot sound when a phase starts. */
@@ -815,6 +1088,7 @@ export function startApp(root: HTMLElement): void {
   // Script hooks for tests (Playwright).
   (window as unknown as { __game?: unknown }).__game = {
     getState: () => match,
+    net: () => net?.state() ?? null,
     dispatch,
     clickTile: (x: number, y: number) => onBoardClick({ x, y, tileX: x, tileY: y }),
     selectCard,
@@ -823,5 +1097,11 @@ export function startApp(root: HTMLElement): void {
   };
 
   showTitle();
+  // A join link (#j=<code>) opens the pairing wizard as the guest with the host's code filled in.
+  if (location.hash.startsWith(JOIN_HASH)) {
+    const code = location.hash.slice(JOIN_HASH.length);
+    history.replaceState(null, '', location.pathname + location.search);
+    startNet('guest', loadPrefs().netName ?? '', null, code);
+  }
   requestAnimationFrame(frame);
 }

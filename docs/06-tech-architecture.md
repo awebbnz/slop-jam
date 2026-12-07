@@ -5,7 +5,7 @@
 - **Three.js** for the 3D board, camera, and billboard sprites (`THREE.Sprite` or instanced quads with a custom shader for facing-frame selection)
 - **Vitest** for unit tests, especially the simulation
 - DOM/CSS for HUD and menus (simpler and more accessible than drawing UI in WebGL)
-- (Deferred with two-device play: a QR generator, a QR decoder fallback, `pako`/`CompressionStream` for SDP compression)
+- Two-device play (S9): `qrcode-generator` and `jsqr`, both loaded on demand; no SDP compression library (compact codes instead, see `05-networking.md`)
 - No backend, no database
 
 ## Module layout (proposed)
@@ -14,7 +14,7 @@ src/
   sim/        pure TS, no DOM/Three: terrain generation (seeded height map), line of sight, projectile arcs, units, stats, targeting, pathfinding on a height grid, PRNG, step(), hashState()
   game/       match state machine (phases), economy, XP/upgrade rules, round results (pure, no DOM/Three)
   app/        the game app: wires game/ to render/ and ui/ (phases to screens, camera, save/load)
-  net/        (deferred) peer connection, pairing, protocol, commit-reveal, desync check
+  net/        two-device mode (S9): pairing codes, peer connection, protocol, session state machine, validation
   render/     Three.js scene, board, camera controls, sprite atlas, VFX, replays sim events
   ui/         setup HUD, unit cards, results, menus (DOM components)
   data/       unit definitions, upgrade cards, tuning constants (JSON/TS)
@@ -69,6 +69,13 @@ docs/         design documents
 - **Save version 3:** saves from before S8b are refused, since the same seed now builds a different board.
 - **Camera:** see Rendering notes.
 
+## Two-device mode (built in S9)
+Design and protocol: `05-networking.md`. Modules:
+- **`src/net/` (pure apart from `transport.ts`):** `protocol.ts` (message types, the phase rules in its header, `commitHash`, `stateHash`, `rulesFingerprint`), `session.ts` (`sessionStep(state, input) -> { state, send, refused }`: a pure state machine with no network, clock, storage or `Math.random`, so two sessions can be wired back to back in tests; `resolveNetRound` / `advanceNetRound` reuse the hot-seat reducer; snapshot `serializeSession` / `restoreSession`), `validate.ts` (`parseMessage`, `parseDraft`, `validateDraft`), `canonical.ts` (canonical JSON), `sha256.ts`, `sdp-codec.ts` (compact pairing codes), `transport.ts` (WebRTC: `createHostLink`, `createGuestLink`).
+- **`src/app/net-play.ts`:** owns the link and the session, pings, liveness and the `sessionStorage` snapshot. **`src/app/app.ts`:** `startNet`, `endNet` and `netSync` (derives this device's local `MatchState` view from the session: its own setup on its own half, the resolved round, the match end), plus guarded `if (net)` branches in `save`, `dispatch`, `tryCard`, the match-end buttons and the title. Hot-seat paths are unchanged.
+- **`src/ui/net-screens.ts`** (pairing wizard, waiting card, notice, connection chip) and **`src/ui/qr.ts`** (draw, scan).
+- **Tests:** `tests/net-session.test.ts`, `net-validate`, `net-sdp-codec`, `net-sha256`, `net-screens`. Browser checks: `node scripts/net-pairing-check.mjs` (wizard and transport) and `npm run test:net` (`scripts/net-e2e.mjs`: two pages play whole matches through the real app and compare state hashes every round); `npm run test:hotseat` (`scripts/hotseat-e2e.mjs`) checks that a hot-seat match still plays end to end on the production build.
+
 ## Rendering notes
 - Orthographic-feeling perspective camera with `OrbitControls`-style limits (custom: arc-clamped mode for setup, six preset views for the replay, mouse and keyboard input). Since S8b the default distances are fitted, not fixed: `fitDistance` in `src/render/camera.ts` finds the smallest distance at which given points project inside screen bounds; the setup fit covers the player's half after the app's view offsets (`SETUP_VIEW_SHIFT` up, clear of the card tray, and `SETUP_VIEW_SHIFT_X` left, clear of the side panel), the replay presets cover the whole board. The controller refits on resize and keeps the user's zoom ratio; setup can pan along x within half the board width.
 - Billboard sprites with a per-unit facing-frame lookup based on camera yaw.
@@ -83,6 +90,6 @@ docs/         design documents
 1. **M0 Skeleton:** Vite + Three.js, rotatable checker board, placeholder sprites.
 2. **M1 Sim:** deterministic battle between two scripted squads, with tests, rendered from events.
 3. **M2 Setup loop:** supply, placement UI, hot-seat match on one laptop with hand-over screens.
-4. **M3 Pairing (deferred):** WebRTC QR pairing, commit-reveal, hash checks. After the first release.
+4. **M3 Pairing (S9):** WebRTC QR pairing, commit-reveal, hash checks, reconnect. After the first release.
 5. **M4 Progression:** XP, level-up, upgrade cards.
 6. **M5 Polish:** art pass, audio, results screens, tuning.

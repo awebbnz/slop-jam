@@ -45,6 +45,13 @@ Mock-up source (reference implementation of every model, the sky, lights and pro
 - `src/render/placement.ts` picks with its own invisible pick mesh, so it is unaffected by unit visuals.
 - Preview pages `src/preview/units.ts` and `src/preview/board.ts` are the place for visual checks.
 
+**Checked against `main` after S8b (note added 2026-12-07; facts only, no decision above changes):**
+- `src/render/board.ts` was **not changed by S8b**. It is the same builder as before: one merged vertex-coloured `MeshBasicMaterial` mesh, navy (`#1d2342`) `LineSegments` and the navy slab, now built at 72 x 48 (3456 columns). "S8b's terrain mesh" below means this mesh at the larger size.
+- **Camera (S8b):** the setup view and the six replay presets (`REPLAY_VIEWS`) are fitted to the whole board for 16:9 and refitted on resize; `MAX_DISTANCE` adds zoom-out slack above the largest fit; replay pitch goes down to 20 degrees; setup can pan along x. V1's "never show the edge of the world" must therefore hold at full zoom-out, the lowest pitch and when panned, not only at the presets.
+- `src/app/app.ts` creates the renderer and sets `scene.background` at about line 125 on `main` (the S9 branch moves it further down); `src/debug-main.ts` at lines 23-29.
+- **Save:** `SAVE_VERSION` is still 3, and `deserializeMatch` keeps fields it does not know, so the optional `propsDestroyed` loads without a version bump, as planned. On the S9 branch, `stateHash` (`src/net/protocol.ts`) hashes the whole `MatchState` and `sync` sends it whole: S9 is to leave render-only fields out (see `09-implementation-plan.md`, "Notes for S9").
+- `layout.ts` constants, `UnitLayer` / `UnitPose` and the `sprites.ts` exports listed above still match.
+
 ## Sequencing with S8b
 S8b (72 x 48 board, camera, terrain mesh performance) **is merged to `main`**, so V1 and V2 can both start. The notes below are kept for context. S9 (two-device mode) runs next and touches the match state and save format: V4's optional `propsDestroyed` field must be coordinated with it (both devices derive it, it is never sent or hashed). Original sequencing:
 - **V2 (unit models) can run in parallel with S8b**: it only adds `src/render/models/`, changes the inside of `units.ts`, and adds a portrait renderer.
