@@ -64,6 +64,11 @@ const SIDE_SHAPE: Record<Side, string> = { A: 'circle', B: 'diamond' };
 const SIDE_TEAM: Record<Side, string> = { A: 'Orange', B: 'Teal' };
 
 /** Banner text for a round: "<name> wins the round!" or "Draw!"; " (time up)" appended on timeout. */
+/** 'bruno' -> 'Bruno'. */
+function cap(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
 export function roundBanner(summary: RoundSummary, names: Readonly<Record<Side, string>>): string {
   const base = summary.winner === 'draw' ? 'Draw!' : `${names[summary.winner]} wins the round!`;
   return summary.endReason === 'timeout' ? `${base} (time up)` : base;
@@ -417,7 +422,7 @@ export function createScreens(root: HTMLElement): Screens {
         el('span', 'star', '★'),
         el('span', undefined, 'MVP'),
         marker(mvp.side),
-        el('span', undefined, `${mvp.name} (${mvp.kind}) - ${mvp.kills} kills, ${mvp.damage} damage`),
+        el('span', undefined, `${mvp.name} (${cap(mvp.kind)}) - ${mvp.kills} kills, ${mvp.damage} damage`),
       );
       scroll.appendChild(card);
     }
@@ -440,7 +445,7 @@ export function createScreens(root: HTMLElement): Screens {
       for (const u of summary.units.filter((x) => x.side === side)) {
         const tr = el('tr');
         tr.appendChild(el('td', undefined, u.name));
-        tr.appendChild(el('td', undefined, u.kind));
+        tr.appendChild(el('td', undefined, cap(u.kind)));
         tr.appendChild(el('td', u.survived ? undefined : 'wrecked', u.survived ? 'Survived' : '\u{1F620} Wrecked'));
         tr.appendChild(el('td', 'num', String(u.kills)));
         tr.appendChild(el('td', 'num', String(u.damage)));

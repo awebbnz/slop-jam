@@ -162,7 +162,7 @@ font:700 12px/1.2 ui-rounded,"Arial Rounded MT Bold","Nunito","Trebuchet MS",sys
 .shud .key{font-size:10px;font-weight:600;opacity:.7}
 .shud .msg{position:absolute;left:50%;transform:translateX(-50%);bottom:156px;max-width:calc(100% - 20px);padding:4px 14px;pointer-events:none;
 background:${CREAM};border:3px solid ${NAVY};border-radius:12px;font-size:13px}
-.shud .tray{bottom:10px;left:50%;transform:translateX(-50%);width:min(1100px,calc(100% - 20px));padding:6px 8px;display:flex;gap:12px;align-items:stretch;overflow-x:auto;overflow-y:hidden}
+.shud .tray{bottom:10px;left:0;right:0;margin:0 auto;width:min(1100px,calc(100% - 20px));padding:6px 8px;display:flex;gap:12px;align-items:stretch;overflow-x:auto;overflow-y:hidden}
 .shud .tgrp{display:flex;flex-direction:column;gap:3px;flex:0 0 auto}
 .shud .tgrp .label{font-size:11px;padding-left:2px}
 .shud .cards{display:flex;gap:6px;padding:8px 2px 2px}
@@ -170,8 +170,8 @@ background:${CREAM};border:3px solid ${NAVY};border-radius:12px;font-size:13px}
 .shud .card{position:relative;flex:0 0 auto;width:92px;padding:4px;background:#fff;border:3px solid ${NAVY};border-radius:10px;cursor:pointer;transition:transform .08s}
 .shud .card:hover{transform:translateY(-2px)}
 .shud .card.sel{outline:4px solid ${YELLOW};transform:translateY(-6px)}
-.shud .card.dim{opacity:.5}
-.shud .card.poor{filter:grayscale(.85);opacity:.7}
+.shud .card.dim{background:#ece7da;color:#7a7f99;border-color:#8a8fa8}
+.shud .card.poor{background:#e6e1d3;color:#7a7f99;border-color:#8a8fa8}
 .shud .portrait{height:34px;border:3px solid ${NAVY};border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:18px;color:#fff;text-shadow:0 2px 0 ${NAVY}}
 .shud .portrait.A{background:${ORANGE}}
 .shud .portrait.B{background:${TEAL}}

@@ -48,6 +48,8 @@ const PREFS_KEY = 'tiny-tanks-tactics.prefs';
 /** After the replay reaches its end, wait this long before the results screen. */
 const RESULTS_DELAY_S = 2.5;
 const STANCES: readonly Stance[] = ['aggressive', 'balanced', 'defensive'];
+/** In setup, shift the picture up by this share of the screen height so the near rows clear the card tray. */
+const SETUP_VIEW_SHIFT = 0.13;
 
 const ERROR_TEXT: Record<SetupError, string> = {
   'wrong-phase': 'Not now',
@@ -490,6 +492,7 @@ export function startApp(root: HTMLElement): void {
 
   function showTitle(): void {
     match = null;
+    camera.clearViewOffset();
     shownKey = 'title';
     setupHud.setVisible(false);
     placement?.setSide(null);
@@ -564,10 +567,18 @@ export function startApp(root: HTMLElement): void {
     };
   }
 
+  function applyViewOffset(): void {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    if (match?.phase === 'setup') camera.setViewOffset(w, h, 0, Math.round(h * SETUP_VIEW_SHIFT), w, h);
+    else camera.clearViewOffset();
+  }
+
   /** Apply the current phase to the screens, HUDs, camera and layers. Cheap to call often. */
   function render(): void {
     if (!match) return;
     const m = match;
+    applyViewOffset();
     ensureBoard(m.seed);
     const key = `${m.phase}:${m.activeSide ?? ''}:${m.round}`;
     const entering = key !== shownKey;
@@ -672,6 +683,7 @@ export function startApp(root: HTMLElement): void {
     renderer.setSize(window.innerWidth, window.innerHeight);
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
+    applyViewOffset();
   });
 
   let last = performance.now();
@@ -713,6 +725,8 @@ export function startApp(root: HTMLElement): void {
     dispatch,
     clickTile: (x: number, y: number) => onBoardClick({ x, y, tileX: x, tileY: y }),
     selectCard,
+    scene,
+    camera,
   };
 
   showTitle();
