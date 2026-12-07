@@ -1,7 +1,12 @@
 // Phase state machine for a hot-seat match (docs/03-game-flow.md, docs/06-tech-architecture.md).
 // Pure: no DOM, no Three.js, no Math.random. Input is only accepted in the phase it belongs to.
-import type { Side, SimResult } from '../sim/types';
-import type { MatchSettings, MatchState, SetupDraft } from './types';
+import { ECONOMY } from '../data/economy';
+import { simulate } from '../sim/sim';
+import { generateTerrain } from '../sim/terrain';
+import type { HeightMap, Side, SimResult } from '../sim/types';
+import { buildBattleInput, canReady, emptyDraft, firstSideForRound, matchEndCheck, otherSide, resolveRound } from './rules';
+import { SAVE_VERSION } from './types';
+import type { BattleInput, MatchSettings, MatchState, Phase, PlayerState, SetupDraft } from './types';
 
 export interface NewMatchOptions {
   /** uint32 match seed. */
@@ -33,34 +38,185 @@ export type MatchAction =
 
 export type ReduceResult = { readonly ok: true; readonly state: MatchState } | { readonly ok: false; readonly error: string; readonly state: MatchState };
 
+const PHASES: readonly Phase[] = ['handover', 'setup', 'battleReady', 'battle', 'results', 'matchEnd'];
+
+const terrainCache = new Map<number, HeightMap>();
+function terrainFor(seed: number): HeightMap {
+  let map = terrainCache.get(seed);
+  if (!map) {
+    if (terrainCache.size >= 8) terrainCache.clear();
+    map = generateTerrain(seed);
+    terrainCache.set(seed, map);
+  }
+  return map;
+}
+
+let lastBattle: BattleInput | null = null;
+let lastBattleSeed = -1;
+let lastResult: SimResult | null = null;
+
+function runBattle(seed: number, battle: BattleInput): SimResult {
+  if (lastBattle === battle && lastBattleSeed === seed && lastResult) return lastResult;
+  const result = simulate({ map: terrainFor(seed), roundSeed: battle.roundSeed, units: battle.units });
+  lastBattle = battle;
+  lastBattleSeed = seed;
+  lastResult = result;
+  return result;
+}
+
+function cleanName(name: string, side: Side): string {
+  const t = (name ?? '').trim().slice(0, 16).trim();
+  return t === '' ? `Player ${side}` : t;
+}
+
+function newPlayer(side: Side, name: string): PlayerState {
+  return { side, name: cleanName(name, side), supply: ECONOMY.startingSupply, garage: [], roundsWon: 0, lastPlacements: [] };
+}
+
 /** Round 1, both players at startingSupply with empty garages, phase handover for side A. */
 export function newMatch(options: NewMatchOptions): MatchState {
-  throw new Error('not implemented');
+  return {
+    version: SAVE_VERSION,
+    seed: options.seed >>> 0,
+    settings: options.settings,
+    round: 1,
+    phase: 'handover',
+    players: { A: newPlayer('A', options.names.A), B: newPlayer('B', options.names.B) },
+    firstSide: 'A',
+    activeSide: 'A',
+    drafts: { A: null, B: null },
+    nextUnitId: 1,
+    battle: null,
+    lastRound: null,
+    history: [],
+    matchWinner: null,
+    matchEndReason: null,
+  };
+}
+
+function refuse(state: MatchState, error: string): ReduceResult {
+  return { ok: false, error, state };
 }
 
 /** Apply one action. Never throws for a wrong-phase or invalid action: returns ok false and the unchanged state. */
 export function reduce(state: MatchState, action: MatchAction): ReduceResult {
-  throw new Error('not implemented');
+  const ok = (next: MatchState): ReduceResult => ({ ok: true, state: next });
+  switch (action.type) {
+    case 'beginSetup': {
+      if (state.phase !== 'handover' || state.activeSide === null) return refuse(state, 'wrong phase');
+      const side = state.activeSide;
+      const draft = state.drafts[side] ?? emptyDraft(side);
+      return ok({ ...state, phase: 'setup', drafts: { ...state.drafts, [side]: draft } });
+    }
+    case 'updateDraft': {
+      if (state.phase !== 'setup' || state.activeSide === null) return refuse(state, 'wrong phase');
+      const d = action.draft;
+      if (!d || d.side !== state.activeSide) return refuse(state, 'draft is for the wrong side');
+      return ok({ ...state, drafts: { ...state.drafts, [state.activeSide]: d } });
+    }
+    case 'ready': {
+      if (state.phase !== 'setup' || state.activeSide === null) return refuse(state, 'wrong phase');
+      const side = state.activeSide;
+      const draft = state.drafts[side];
+      if (!draft) return refuse(state, 'no draft');
+      if (!action.auto) {
+        const err = canReady(draft);
+        if (err !== null) return refuse(state, err);
+      }
+      if (side === state.firstSide) {
+        return ok({ ...state, phase: 'handover', activeSide: otherSide(side) });
+      }
+      const a = state.drafts.A;
+      const b = state.drafts.B;
+      if (!a || !b) return refuse(state, 'other side has no draft');
+      const drafts = { A: a, B: b };
+      const battle = buildBattleInput(state.seed, state.round, state.players, drafts);
+      const result = runBattle(state.seed, battle);
+      const { players, summary } = resolveRound(state.round, state.players, drafts, battle, result);
+      return ok({
+        ...state,
+        players,
+        battle,
+        lastRound: summary,
+        history: [...state.history, summary],
+        phase: 'battleReady',
+        activeSide: null,
+      });
+    }
+    case 'startBattle':
+      if (state.phase !== 'battleReady') return refuse(state, 'wrong phase');
+      return ok({ ...state, phase: 'battle' });
+    case 'battleDone':
+      if (state.phase !== 'battle') return refuse(state, 'wrong phase');
+      return ok({ ...state, phase: 'results' });
+    case 'watchAgain':
+      if (state.phase !== 'results') return refuse(state, 'wrong phase');
+      return ok({ ...state, phase: 'battle' });
+    case 'nextRound': {
+      if (state.phase !== 'results') return refuse(state, 'wrong phase');
+      const end = matchEndCheck(state.players, state.round);
+      if (end) {
+        return ok({ ...state, phase: 'matchEnd', activeSide: null, matchWinner: end.winner, matchEndReason: end.reason });
+      }
+      const round = state.round + 1;
+      const first = firstSideForRound(round);
+      return ok({
+        ...state,
+        round,
+        firstSide: first,
+        activeSide: first,
+        phase: 'handover',
+        drafts: { A: null, B: null },
+        battle: null,
+      });
+    }
+    default:
+      return refuse(state, 'unknown action');
+  }
 }
 
 /** Re-run the battle of state.battle (deterministic; memoised on the last state.battle object). Throws if none. */
 export function battleResult(state: MatchState): SimResult {
-  throw new Error('not implemented');
+  if (!state.battle) throw new Error('battleResult: no battle in this state');
+  return runBattle(state.seed, state.battle);
 }
 
 /** Allocate the next unit id: returns the id and the state with nextUnitId + 1. Allowed in setup only (throws otherwise). */
 export function allocateUnitId(state: MatchState): { id: number; state: MatchState } {
-  throw new Error('not implemented');
+  if (state.phase !== 'setup') throw new Error('allocateUnitId: only allowed in the setup phase');
+  return { id: state.nextUnitId, state: { ...state, nextUnitId: state.nextUnitId + 1 } };
 }
 
 /** JSON for localStorage. */
 export function serializeMatch(state: MatchState): string {
-  throw new Error('not implemented');
+  return JSON.stringify(state);
+}
+
+function isObj(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function validPlayer(v: unknown): boolean {
+  return isObj(v) && Number.isInteger(v.supply) && Array.isArray(v.garage);
 }
 
 /** Parse a save. Returns null for anything that is not a valid save of SAVE_VERSION (never throws). */
 export function deserializeMatch(json: string): MatchState | null {
-  throw new Error('not implemented');
+  let o: unknown;
+  try {
+    o = JSON.parse(json);
+  } catch {
+    return null;
+  }
+  if (!isObj(o)) return null;
+  if (o.version !== SAVE_VERSION) return null;
+  if (!Number.isInteger(o.seed)) return null;
+  if (!Number.isInteger(o.round) || (o.round as number) < 1) return null;
+  if (typeof o.phase !== 'string' || !PHASES.includes(o.phase as Phase)) return null;
+  if (!isObj(o.players) || !validPlayer(o.players.A) || !validPlayer(o.players.B)) return null;
+  if (!isObj(o.drafts)) return null;
+  if (!Number.isInteger(o.nextUnitId)) return null;
+  return o as unknown as MatchState;
 }
 
 /**
@@ -68,5 +224,6 @@ export function deserializeMatch(json: string): MatchState | null {
  * same side (keeping its draft), so the other player cannot see it. Other phases are unchanged.
  */
 export function resumeMatch(state: MatchState): MatchState {
-  throw new Error('not implemented');
+  if (state.phase !== 'setup') return state;
+  return { ...state, phase: 'handover' };
 }
