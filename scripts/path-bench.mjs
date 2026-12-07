@@ -1,7 +1,8 @@
 // Sim speed benchmark for the S8b pathfinding work: 6 scripted 12 v 12 battles to the safety cap.
 // Run: node scripts/path-bench.mjs   (prints seed, ticks, end reason, cumulative ms)
 // Profile: node --cpu-prof --cpu-prof-dir=<dir> scripts/path-bench.mjs
-// Before the speed-up (S8b, 2026-12-07): seeds 1-6 took 20.2 s in total.
+// Before the speed-up (S8b, 2026-12-07): seeds 1-6 took 20.2 s in total (2.04 ms per tick).
+// After it: 4.3-5.2 s (0.43-0.53 ms per tick, 4-4.7x); same paths as before except the octile heuristic.
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 const root = fileURLToPath(new URL('..', import.meta.url));

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { STEP_DIAG, STEP_ORTHO } from '../src/sim/fixed';
-import { blockFree, canStep, findPath, stepCost } from '../src/sim/pathfind';
+import { blockFree, canStep, findEscape, findPath, stepCost } from '../src/sim/pathfind';
 import type { PathRequest } from '../src/sim/pathfind';
 import { createPrng } from '../src/sim/prng';
 import type { HeightMap } from '../src/sim/types';
@@ -272,5 +272,59 @@ describe('findPath performance', () => {
     console.log(`pathfind perf: 2000 calls in ${ms.toFixed(1)} ms`);
     expect(found).toBe(2000);
     expect(ms).toBeLessThan(2000);
+  });
+});
+
+describe('findPath scratch buffers', () => {
+  // findPath and findEscape reuse module-level buffers (generation stamps, a shared heap) sized to
+  // the largest map seen. A result must not depend on which searches ran before it.
+  function hilly(width: number, height: number, seed: number): HeightMap {
+    const rng = createPrng(seed);
+    const heights = new Int8Array(width * height);
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++) {
+        const left = x > 0 ? heights[y * width + x - 1]! : 0;
+        const up = y > 0 ? heights[(y - 1) * width + x]! : 0;
+        const lo = Math.max(0, Math.max(left, up) - 1);
+        const hi = Math.min(5, Math.min(left, up) + 1);
+        heights[y * width + x] = hi < lo ? lo : lo + rng.int(hi - lo + 1);
+      }
+    return { width, height, heights };
+  }
+  const big = hilly(72, 48, 7);
+  const bigOcc = new Int16Array(72 * 48);
+  occupy(big, bigOcc, 5, 30, 10, 2, 26);
+  const small = hilly(9, 7, 3);
+  const smallOcc = new Int16Array(9 * 7);
+  occupy(small, smallOcc, 4, 4, 0, 2, 7); // wall: no path from the left to the right side
+  const run = () => ({
+    big: findPath(req(big, bigOcc, 2, 20, 66, 24, 3)),
+    smallNoPath: findPath(req(small, smallOcc, 0, 2, 7, 3)),
+    smallEscape: findEscape({
+      map: small,
+      occ: smallOcc,
+      selfId: 1,
+      fromX: 1,
+      fromY: 1,
+      maxRadius: 4,
+      maxCost: 6000,
+      slopeCostBp: 5000,
+      isSafe: (x, y) => x + y >= 5,
+    }),
+  });
+
+  it('gives the same results whatever ran before, across map sizes', () => {
+    const fresh = run();
+    expect(fresh.big.found).toBe(true);
+    expect(fresh.smallNoPath.found).toBe(false);
+    expect(fresh.smallEscape).not.toBeNull();
+    // Interleave searches on other sizes, then repeat in a different order.
+    findPath(req(flat(120, 80), new Int16Array(120 * 80), 0, 0, 110, 70));
+    findPath(req(flat(5, 5), new Int16Array(25), 0, 0, 3, 3));
+    const smallNoPath = findPath(req(small, smallOcc, 0, 2, 7, 3));
+    const bigAgain = findPath(req(big, bigOcc, 2, 20, 66, 24, 3));
+    expect(smallNoPath).toEqual(fresh.smallNoPath);
+    expect(bigAgain).toEqual(fresh.big);
+    expect(run()).toEqual(fresh);
   });
 });
