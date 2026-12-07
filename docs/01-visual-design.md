@@ -45,3 +45,6 @@ Cute, chunky, fully animated tanks and mechs: deliberately **not realistic**. Pr
 - Bullets: bright round shots with short trails; explosions are star bursts, not realistic fire. Hit-stop of 2-3 frames on big hits.
 - Music: bouncy ukulele/chiptune loops (calm in setup, driving in battle). SFX: rubbery "boing" movement, cartoony pops and bonks. Everything off by default on first load until a user tap (browser autoplay rules), with a mute toggle.
 - **As built (S8):** all sound is synthesised in the browser (no audio files). A speaker button in the top-left corner says "Click to enable sound" until the first click or key press; it then mutes and unmutes (also the M key), and the choice is remembered. Calm loop on the title, hand-over, setup and results screens, driving loop in the battle; jingles for a round win, a draw and a level-up.
+
+## Visual v2 (approved 2026-12-07, not built yet)
+Aidan approved a higher-fidelity look: real 3D low-poly unit meshes instead of billboards, two environment themes (Temperate Valley and Golden Hour) with lighting, shadows, sky and props, and unit outlines possibly in dark grey instead of navy. The sections above describe the current build until v2 replaces it. Plan, look and sessions: `10-visual-v2-handover.md`; mock-up: `mockups/visual-v2.html`.

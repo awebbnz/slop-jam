@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tiny Tanks visual revisit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a toy-box art review: playful, chunky, but clear about decisions.
+   IDEA: the page behaves like a tabletop display case: each scene sits in a chunky navy frame like the game's own UI.
+   PICTURE: live 3D dioramas (battlefield, unit turntables, split comparison) are the pictures.
+   COLOUR and TYPE: game navy #1d2342, Sunny Orange #ff8a3d, Aqua Teal #2fc4c4 on warm paper; Fredoka headings, Nunito body.
+   LAYOUT: one tall stage per section, controls under it, short notes beside or below. */
+:root{color-scheme:light dark;--bg:light-dark(#fff8ef,#10142a);--ink:light-dark(#1d2342,#eef1ff);--soft:light-dark(#4a5175,#b9bfdc);--panel:light-dark(#ffffff,#1a2040);--line:#1d2342;--org:#ff8a3d;--teal:#2fc4c4;--stage:#1d2342}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fredoka,Nunito,sans-serif;line-height:1.05;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,5vw,50px);font-weight:700}
+h2{font-size:clamp(26px,3.4vw,36px);font-weight:600}
+h3{font-size:20px;font-weight:600}
+p{margin:0;max-width:70ch}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto;display:grid;gap:18px}
+header.band{padding-bottom:12px}
+.lede{color:var(--soft);font-size:17px}
+.stage{position:relative;border:4px solid var(--line);border-radius:22px;overflow:hidden;background:var(--stage);box-shadow:0 6px 0 var(--line)}
+.stage canvas{display:block;width:100%;height:100%;touch-action:none}
+#env{height:clamp(380px,62vh,640px)}
+#cmp{height:clamp(320px,48vh,480px)}
+.tag{position:absolute;top:12px;padding:4px 12px;border-radius:999px;background:#fff;color:#1d2342;border:3px solid #1d2342;font:600 14px Fredoka,sans-serif;pointer-events:none}
+.bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.seg{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.seg>span{font-weight:700;margin-right:4px;font-size:15px}
+button{font:600 15px Fredoka,sans-serif;min-height:44px;padding:8px 16px;border-radius:14px;border:3px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;box-shadow:0 3px 0 var(--line)}
+:root[data-theme=dark] button,:root:not([data-theme=light]) button{--line:light-dark(#1d2342,#8d96c8)}
+button[aria-pressed=true]{background:var(--org);color:#1d2342}
+button.teal[aria-pressed=true]{background:var(--teal)}
+button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
+button:active{transform:translateY(2px);box-shadow:0 1px 0 var(--line)}
+.note{background:var(--panel);border:3px solid var(--line);border-radius:18px;padding:16px 18px;display:grid;gap:10px}
+.sw{display:flex;flex-wrap:wrap;gap:8px}
+.sw i{display:inline-flex;align-items:center;gap:6px;font-style:normal;font-size:13px;color:var(--soft)}
+.sw i b{width:22px;height:22px;border-radius:7px;border:2px solid #1d2342;display:inline-block}
+#gal{position:relative;border:4px solid var(--line);border-radius:22px;overflow:hidden;background:linear-gradient(#dfe7f2,#c3cfdf);box-shadow:0 6px 0 var(--line)}
+#gal canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.cells{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.cell{height:330px;position:relative;border-right:2px solid #1d234222;border-bottom:2px solid #1d234222;padding:10px 12px;display:flex;flex-direction:column;justify-content:flex-end;color:#1d2342}
+.cell h3{font-size:20px}
+.cell small{display:block;font-size:13px;line-height:1.35;color:#3a4166}
+.cell em{font-style:normal;font-weight:700;font-size:12px;color:#5a617f;position:absolute;top:10px;left:12px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+ul{margin:0;padding-left:1.2em}li{margin:2px 0}
+.pro{color:light-dark(#1d7a3a,#7fe0a0);font-weight:700}.con{color:light-dark(#b5451b,#ffb08a);font-weight:700}
+.rec{border-color:var(--org);box-shadow:0 4px 0 var(--org)}
+.hint{font-size:13px;color:var(--soft)}
+#load{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font:600 18px Fredoka,sans-serif}
+@media(max-width:900px){.cells{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.two{grid-template-columns:1fr}.cell{height:280px}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1>Tiny Tanks Tactics: visual revisit</h1>
+<p class="lede">Style mock-ups for review. Three battlefield themes and the eight existing units rebuilt as chunky low-poly models, based on your reference images. Drag any scene to orbit and scroll to zoom. Nothing here changes the game.</p>
+</div></header>
+
+<section class="band" style="padding-top:12px"><div class="wrap">
+<h2>Battlefield themes</h2>
+<div class="stage" id="env"><div id="load">Loading 3D scene…</div><span class="tag" style="left:12px" id="envTag">Temperate Valley</span></div>
+<div class="bar">
+ <div class="seg" role="group" aria-label="Theme"><span>Theme</span>
+  <button data-theme-btn="toy">Toy Diorama+</button>
+  <button data-theme-btn="valley" aria-pressed="true">Temperate Valley</button>
+  <button data-theme-btn="golden">Golden Hour</button></div>
+ <div class="seg" role="group" aria-label="Units"><span>Units</span>
+  <button class="teal" data-units="mesh" aria-pressed="true">3D meshes</button>
+  <button class="teal" data-units="sprite">Billboards</button>
+  <button class="teal" data-units="none">Hidden</button></div>
+ <div class="seg"><button id="olBtn" aria-pressed="true">Navy outlines</button></div>
+</div>
+<div class="note"><p id="themeText"></p><div class="sw" id="themeSw"></div></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Unit redesigns</h2>
+<p class="lede">Same roster, stats and roles; new bodies. Shape tells units apart first, colour second. Team colour is the main paint, with gunmetal parts and one glowing eye, visor or light each.</p>
+<div id="gal"><canvas id="galCv"></canvas><div class="cells" id="cells"></div></div>
+<div class="bar">
+ <div class="seg" role="group" aria-label="Team"><span>Team</span>
+  <button data-team="A" aria-pressed="true">Sunny Orange</button>
+  <button class="teal" data-team="B">Aqua Teal</button></div>
+ <div class="seg"><button id="fireBtn">Fire!</button><button id="spinBtn" aria-pressed="true">Turntable</button></div>
+ <span class="hint">Team markers stay as today: circle for Orange, diamond for Teal.</span>
+</div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Meshes or billboards?</h2>
+<p class="lede">Left: the units as real 3D models. Right: the same models baked into 3 facing sprites (front, side, back), which is how today's billboard system would carry the new look. Watch the right side snap between views as the camera swings.</p>
+<div class="stage" id="cmp"><span class="tag" style="left:12px">3D meshes</span><span class="tag" style="left:calc(50% + 12px)">Baked billboards</span><div style="position:absolute;top:0;bottom:0;left:50%;width:4px;margin-left:-2px;background:#1d2342"></div></div>
+<div class="two">
+ <div class="note rec"><h3>3D meshes (recommended)</h3><ul>
+  <li><span class="pro">+</span> Correct from every angle; no frame snapping as units turn or the camera swings.</li>
+  <li><span class="pro">+</span> Turret aim, recoil, walking legs and Boomer/Stompy plant poses are simple part movements.</li>
+  <li><span class="pro">+</span> Real shadows that fall over the stepped terrain.</li>
+  <li><span class="pro">+</span> Unit-card portraits can be rendered from the same model.</li>
+  <li><span class="con">−</span> Replaces the inside of the unit layer (same API outside it); picking moves from sprites to meshes.</li></ul></div>
+ <div class="note"><h3>Baked billboards</h3><ul>
+  <li><span class="pro">+</span> Keeps today's sprite pipeline and facing logic.</li>
+  <li><span class="pro">+</span> Cheapest to draw.</li>
+  <li><span class="con">−</span> Visible pops between 3 (or 8) views.</li>
+  <li><span class="con">−</span> Parts can't aim on their own without baking many more frames.</li>
+  <li><span class="con">−</span> Looks flat when the camera tilts; blob shadows only.</li></ul></div>
+</div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>What happens after you pick</h2>
+<div class="two">
+ <div class="note"><h3>Decisions needed</h3><ul>
+  <li>Theme: one of the three, or Valley as default with Golden Hour as a map variant.</li>
+  <li>Units: meshes or billboards.</li>
+  <li>Navy outlines on or off (on keeps the link to the current style).</li>
+  <li>Any unit concept to rework.</li></ul></div>
+ <div class="note"><h3>Build order (render only, behind a style flag)</h3><ul>
+  <li><b>V1 Environment:</b> sky, lighting and shadows, natural board materials, river, props, distant scenery.</li>
+  <li><b>V2 Unit models:</b> one builder per unit behind the existing unit-layer API; portraits from the models.</li>
+  <li><b>V3 Polish:</b> aiming, walking, recoil, plant poses, explosion restyle.</li>
+  <li>No sim, data or gameplay changes, so it can run alongside the main game work.</li></ul></div>
+</div>
+<p class="hint">Mock-up only: the board here is a hand-made height map, not the game's generator, and unit sizes are approximate.</p>
+</div></section>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as T from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+{
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const NAVY = 0x1d2342, ORG = 0xff8a3d, TEAL = 0x2fc4c4;
+const rng = s => () => ((s = Math.imul(s ^ (s >>> 15), 1 | s) + 0x6d2b79f5 | 0, ((s ^ (s >>> 7)) >>> 0) / 4294967296));
+
+// ---------- materials ----------
+const M = (c, o = {}) => new T.MeshStandardMaterial({ color: c, flatShading: true, roughness: o.r ?? 0.62, metalness: o.m ?? 0.08, emissive: o.e ?? 0, emissiveIntensity: o.ei ?? 1, transparent: !!o.t, opacity: o.op ?? 1, depthWrite: o.dw ?? true });
+const shared = { metal: M(0x8a93a8, { m: 0.35, r: 0.45 }), dark: M(0x3a3f52), light: M(0xe8ebf1), glow: M(0x111111, { e: 0xffe27a, ei: 2.2 }), eye: M(0x220011, { e: 0xff3d9a, ei: 2.2 }), heal: M(0x111111, { e: 0x7dff9b, ei: 2 }), visor: M(0x061a22, { e: 0x5df2ff, ei: 1.8 }) };
+const teamMats = side => { const c = new T.Color(side === 'A' ? ORG : TEAL); return { ...shared, team: M(c), teamDk: M(c.clone().multiplyScalar(0.72)) }; };
+const MATS = { A: teamMats('A'), B: teamMats('B'), G: teamMats('A') };
+const outlineMat = new T.MeshBasicMaterial({ color: NAVY, side: T.BackSide });
+const OUTLINES = [];
+const flashMat = new T.MeshBasicMaterial({ color: 0xfff1a8, transparent: true, opacity: 0.95 });
+
+// ---------- geometry helpers ----------
+function bbox(w, h, d, b = 0.05) {
+  b = Math.min(b, w / 3, h / 3, d / 3);
+  const s = new T.Shape(); s.moveTo(-w / 2 + b, -h / 2 + b); s.lineTo(w / 2 - b, -h / 2 + b); s.lineTo(w / 2 - b, h / 2 - b); s.lineTo(-w / 2 + b, h / 2 - b);
+  const g = new T.ExtrudeGeometry(s, { depth: d - 2 * b, bevelEnabled: true, bevelSize: b, bevelThickness: b, bevelSegments: 1, steps: 1 });
+  g.center(); return g;
+}
+const cyl = (r, h, seg = 8, r2 = r) => new T.CylinderGeometry(r2, r, h, seg);
+const cylX = (r, h, seg = 8, r2 = r) => cyl(r, h, seg, r2).rotateZ(-Math.PI / 2);
+const cylZ = (r, h, seg = 8) => cyl(r, h, seg).rotateX(Math.PI / 2);
+function P(parent, geo, mat, x = 0, y = 0, z = 0, ol = true) {
+  const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent.add(m);
+  if (ol) {
+    geo.computeBoundingBox(); const s = new T.Vector3(); geo.boundingBox.getSize(s); const t = 0.028;
+    const o = new T.Mesh(geo, outlineMat); o.scale.set((s.x + t * 2) / Math.max(s.x, 1e-3), (s.y + t * 2) / Math.max(s.y, 1e-3), (s.z + t * 2) / Math.max(s.z, 1e-3));
+    const c = new T.Vector3(); geo.boundingBox.getCenter(c); o.position.copy(c).multiply(new T.Vector3(1 - o.scale.x, 1 - o.scale.y, 1 - o.scale.z));
+    m.add(o); OUTLINES.push(o);
+  }
+  return m;
+}
+function G(parent, x = 0, y = 0, z = 0) { const g = new T.Group(); g.position.set(x, y, z); parent.add(g); return g; }
+function limb(parent, ax, ay, bx, by, t, mat, z = 0) {
+  const L = Math.hypot(bx - ax, by - ay); const m = P(parent, bbox(L + t * 0.6, t, t, t * 0.25), mat, (ax + bx) / 2, (ay + by) / 2, z); m.rotation.z = Math.atan2(by - ay, bx - ax); return m;
+}
+function tracks(g, m, len, w, h, z) {
+  P(g, bbox(len, h, w, h * 0.35), m.dark, 0, h / 2, z);
+  const n = Math.max(3, Math.round(len / 0.28)), wheels = [];
+  for (let i = 0; i < n; i++) wheels.push(P(g, cylZ(h * 0.3, w + 0.04, 8), m.metal, -len / 2 + h * 0.4 + i * (len - h * 0.8) / (n - 1), h * 0.45, z, false));
+  P(g, bbox(len * 1.02, 0.06, w + 0.06, 0.02), m.teamDk, 0, h + 0.02, z);
+  return wheels;
+}
+function muzzle(parent, x, y, z) { const f = new T.Mesh(new T.IcosahedronGeometry(0.12, 0), flashMat); f.position.set(x, y, z); f.visible = false; parent.add(f); return f; }
+
+// ---------- unit builders: local forward is +x ----------
+const UNITS = [
+  { k: 'zippy', name: 'Zippy', role: 'Scout buggy', idea: 'Four fat wheels, roll cage, tiny twin-MG turret.' },
+  { k: 'pip', name: 'Pip', role: 'Light tank', idea: 'Squat octagon turret with two glowing eye slits.' },
+  { k: 'patch', name: 'Patch', role: 'Repair mech', idea: 'Capsule on four spider legs, medic cross, heal ring.' },
+  { k: 'shelly', name: 'Shelly', role: 'Shield tank', idea: 'Broad hull, emitter dish, hex-panel shield dome.' },
+  { k: 'bruno', name: 'Bruno', role: 'Heavy tank', idea: 'Wide tracks, twin octagonal missile pods.' },
+  { k: 'sparky', name: 'Sparky', role: 'Bomber mech', idea: 'Round body, one big eye, bomb racks, bird legs.' },
+  { k: 'boomer', name: 'Boomer', role: 'Mortar tank', idea: 'Huge mortar tube; outrigger legs plant to fire.' },
+  { k: 'stompy', name: 'Stompy', role: 'Walker mech', idea: 'Big biped, spinning gatling arm, rocket box.' },
+];
+const B = {
+  zippy(m) {
+    const g = new T.Group(), body = G(g);
+    P(body, bbox(0.9, 0.26, 0.6, 0.07), m.team, 0, 0.36, 0);
+    P(body, bbox(0.3, 0.12, 0.5, 0.04), m.teamDk, 0.32, 0.5, 0);
+    P(body, bbox(0.36, 0.2, 0.46, 0.04), m.dark, -0.08, 0.58, 0);
+    P(body, bbox(0.05, 0.07, 0.09, 0.015), m.glow, 0.46, 0.42, 0.18, false); P(body, bbox(0.05, 0.07, 0.09, 0.015), m.glow, 0.46, 0.42, -0.18, false);
+    const tur = G(body, 0, 0.72, 0); P(tur, cyl(0.13, 0.1, 8), m.metal);
+    const gun = G(tur); P(gun, cylX(0.03, 0.38, 6), m.metal, 0.22, 0.02, 0.05); P(gun, cylX(0.03, 0.38, 6), m.metal, 0.22, 0.02, -0.05);
+    const fl = [muzzle(gun, 0.44, 0.02, 0.05), muzzle(gun, 0.44, 0.02, -0.05)];
+    P(body, cyl(0.012, 0.55, 4), m.dark, -0.36, 0.86, 0.2, false); P(body, bbox(0.16, 0.1, 0.012, 0.005), m.team, -0.28, 1.08, 0.2);
+    const wheels = []; for (const [x, z] of [[0.32, 0.36], [-0.32, 0.36], [0.32, -0.36], [-0.32, -0.36]]) { const w = P(g, cylZ(0.23, 0.2, 10), m.dark, x, 0.23, z); P(w, cylZ(0.1, 0.22, 6), m.team, 0, 0, 0, false); wheels.push(w); }
+    return { g, size: 1.1, fl, guns: [gun], tick(t, dt, mv) { for (const w of wheels) w.rotation.z -= dt * 6 * mv; body.position.y = Math.sin(t * 18) * 0.012 * mv; tur.rotation.y = Math.sin(t * 0.7) * 0.4; } };
+  },
+  pip(m) {
+    const g = new T.Group(), body = G(g);
+    const wh = [...tracks(body, m, 1.0, 0.22, 0.28, 0.3), ...tracks(body, m, 1.0, 0.22, 0.28, -0.3)];
+    P(body, bbox(0.86, 0.24, 0.5, 0.06), m.team, 0, 0.38, 0);
+    P(body, bbox(0.05, 0.06, 0.08, 0.015), m.glow, 0.44, 0.38, 0.16, false); P(body, bbox(0.05, 0.06, 0.08, 0.015), m.glow, 0.44, 0.38, -0.16, false);
+    const tur = G(body, -0.04, 0.6, 0); P(tur, cyl(0.3, 0.22, 8, 0.26), m.team); P(tur, cyl(0.1, 0.06, 8), m.metal, -0.06, 0.13, 0);
+    P(tur, bbox(0.03, 0.05, 0.09, 0.01), m.visor, 0.28, 0.03, 0.1, false); P(tur, bbox(0.03, 0.05, 0.09, 0.01), m.visor, 0.28, 0.03, -0.1, false);
+    const gun = G(tur, 0, -0.02, 0); P(gun, cylX(0.055, 0.46, 8), m.metal, 0.46, 0, 0); P(gun, cylX(0.08, 0.1, 8), m.team, 0.68, 0, 0);
+    return { g, size: 1.05, fl: [muzzle(gun, 0.76, 0, 0)], guns: [gun], tick(t, dt, mv) { for (const w of wh) w.rotation.z -= dt * 4 * mv; body.position.y = Math.abs(Math.sin(t * 7)) * 0.015; tur.rotation.y = Math.sin(t * 0.6 + 1) * 0.35; } };
+  },
+  patch(m) {
+    const g = new T.Group(), body = G(g, 0, 0.55, 0);
+    P(body, cyl(0.4, 0.12, 6), m.metal, 0, 0, 0);
+    P(body, cyl(0.34, 0.6, 8), m.team, 0, 0.36, 0); P(body, cyl(0.36, 0.08, 8), m.teamDk, 0, 0.14, 0);
+    P(body, cyl(0.29, 0.1, 8, 0.2), m.light, 0, 0.71, 0); P(body, cyl(0.08, 0.06, 6), m.heal, 0, 0.78, 0, false);
+    for (const z of [0.33, -0.33]) { P(body, bbox(0.09, 0.26, 0.05, 0.01), m.light, 0, 0.42, z); P(body, bbox(0.26, 0.09, 0.05, 0.01), m.light, 0, 0.42, z); }
+    P(body, bbox(0.05, 0.07, 0.3, 0.02), m.visor, 0.33, 0.52, 0, false);
+    const arm = G(body, 0.32, 0.26, 0); P(arm, bbox(0.12, 0.14, 0.14, 0.03), m.dark); P(arm, cylX(0.04, 0.26, 6), m.metal, 0.16, 0, 0); P(arm, bbox(0.06, 0.12, 0.05, 0.01), m.metal, 0.3, 0.03, 0);
+    const legs = [];
+    for (let i = 0; i < 4; i++) { const lg = G(g, 0, 0.55, 0); lg.rotation.y = Math.PI / 4 + i * Math.PI / 2; limb(lg, 0.25, 0, 0.62, 0.22, 0.1, m.team); limb(lg, 0.62, 0.22, 0.78, -0.52, 0.09, m.teamDk); P(lg, cyl(0.02, 0.1, 5, 0.06), m.metal, 0.79, -0.5, 0, false); legs.push(lg); }
+    const ring = new T.Mesh(new T.TorusGeometry(0.9, 0.025, 4, 28), new T.MeshBasicMaterial({ color: 0x7dff9b, transparent: true, opacity: 0.6 })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.04; g.add(ring);
+    return { g, size: 1.3, fl: [], guns: [arm], tick(t, dt, mv) { body.position.y = 0.55 + Math.sin(t * 4) * 0.025; legs.forEach((l, i) => l.position.y = 0.55 + Math.max(0, Math.sin(t * 6 + i * 1.6)) * 0.05 * mv); const s = 0.75 + ((t * 0.6) % 1) * 0.45; ring.scale.set(s, s, 1); ring.material.opacity = 0.7 * (1 - ((t * 0.6) % 1)); arm.rotation.x = Math.sin(t * 5) * 0.5; } };
+  },
+  shelly(m) {
+    const g = new T.Group(), body = G(g);
+    const wh = [...tracks(body, m, 1.2, 0.26, 0.32, 0.42), ...tracks(body, m, 1.2, 0.26, 0.32, -0.42)];
+    P(body, bbox(1.1, 0.28, 0.66, 0.07), m.team, 0, 0.44, 0); P(body, bbox(0.66, 0.18, 0.52, 0.05), m.teamDk, -0.1, 0.64, 0);
+    P(body, bbox(0.04, 0.06, 0.34, 0.01), m.visor, 0.56, 0.48, 0, false);
+    P(body, cylX(0.04, 0.3, 6), m.metal, 0.66, 0.5, 0.18);
+    const dish = G(body, -0.1, 0.92, 0); P(dish, cyl(0.06, 0.24, 6), m.metal, 0, -0.12, 0); const d = P(dish, cyl(0.08, 0.1, 10, 0.34), m.light, 0, 0.04, 0); P(dish, new T.IcosahedronGeometry(0.07, 0), m.visor, 0, 0.12, 0, false); d.rotation.z = 0.2;
+    const domeGeo = new T.IcosahedronGeometry(1.25, 1); const dome = new T.Mesh(domeGeo, new T.MeshStandardMaterial({ color: 0x8fe8ff, emissive: 0x2fb8d0, emissiveIntensity: 0.4, transparent: true, opacity: 0.13, depthWrite: false, flatShading: true }));
+    const edges = new T.LineSegments(new T.EdgesGeometry(domeGeo), new T.LineBasicMaterial({ color: 0x9ff6ff, transparent: true, opacity: 0.55 })); dome.add(edges); dome.position.y = 0.25; dome.scale.y = 0.8; g.add(dome);
+    return { g, size: 1.4, fl: [muzzle(body, 0.84, 0.5, 0.18)], guns: [], tick(t, dt, mv) { for (const w of wh) w.rotation.z -= dt * 3 * mv; dish.rotation.y += dt * 1.2; const p = 1 + Math.sin(t * 2.2) * 0.02; dome.scale.set(p, 0.8 * p, p); edges.material.opacity = 0.4 + Math.sin(t * 2.2) * 0.15; } };
+  },
+  bruno(m) {
+    const g = new T.Group(), body = G(g);
+    const wh = [...tracks(body, m, 1.4, 0.3, 0.38, 0.48), ...tracks(body, m, 1.4, 0.3, 0.38, -0.48)];
+    P(body, bbox(1.32, 0.34, 0.8, 0.08), m.team, 0, 0.52, 0); P(body, bbox(0.35, 0.18, 0.7, 0.06), m.teamDk, 0.5, 0.44, 0);
+    P(body, bbox(0.05, 0.07, 0.1, 0.015), m.glow, 0.68, 0.55, 0.28, false); P(body, bbox(0.05, 0.07, 0.1, 0.015), m.glow, 0.68, 0.55, -0.28, false);
+    const tur = G(body, -0.08, 0.84, 0); P(tur, bbox(0.78, 0.28, 0.62, 0.08), m.team); P(tur, bbox(0.18, 0.18, 0.3, 0.04), m.metal, 0.44, -0.02, 0);
+    P(tur, cylX(0.035, 0.3, 6), m.dark, 0.64, -0.02, 0); P(tur, bbox(0.04, 0.06, 0.26, 0.01), m.visor, 0.39, 0.08, 0, false);
+    const pods = [], fl = [];
+    for (const z of [0.44, -0.44]) {
+      const pod = G(tur, 0, 0.16, z); P(pod, bbox(0.2, 0.14, 0.16, 0.03), m.metal, -0.05, -0.1, -Math.sign(z) * 0.06);
+      P(pod, cylX(0.21, 0.58, 8), m.team, 0.04, 0.04, 0); P(pod, cylX(0.215, 0.06, 8), m.teamDk, 0.3, 0.04, 0);
+      for (const [dy, dz] of [[0.08, 0.08], [0.08, -0.08], [-0.02, 0.08], [-0.02, -0.08]]) P(pod, cylX(0.055, 0.04, 8), m.dark, 0.33, 0.04 + dy - 0.03, dz, false);
+      pods.push(pod); fl.push(muzzle(pod, 0.4, 0.04, 0));
+    }
+    P(tur, cyl(0.012, 0.6, 4), m.dark, -0.32, 0.4, 0.22, false);
+    return { g, size: 1.6, fl, guns: pods, tick(t, dt, mv) { for (const w of wh) w.rotation.z -= dt * 2.5 * mv; tur.rotation.y = Math.sin(t * 0.4) * 0.3; } };
+  },
+  sparky(m) {
+    const g = new T.Group(), hips = G(g, 0, 0.86, 0), legs = [];
+    for (const z of [0.2, -0.2]) {
+      const lg = G(hips, 0, 0, z); limb(lg, 0, 0, 0.16, -0.32, 0.12, m.team); P(lg, bbox(0.14, 0.14, 0.16, 0.04), m.teamDk, 0.16, -0.32, 0);
+      limb(lg, 0.16, -0.32, -0.08, -0.66, 0.1, m.metal); limb(lg, -0.08, -0.66, 0.0, -0.8, 0.08, m.dark); P(lg, bbox(0.34, 0.07, 0.16, 0.02), m.dark, 0.06, -0.82, 0); legs.push(lg);
+    }
+    const body = G(g, 0, 1.24, 0); const core = P(body, new T.IcosahedronGeometry(0.44, 1), m.team); core.scale.set(1, 0.92, 1);
+    P(body, bbox(0.3, 0.12, 0.5, 0.05), m.teamDk, 0.16, 0.3, 0);
+    const eye = G(body, 0.37, -0.02, 0); P(eye, cylX(0.2, 0.14, 10), m.metal); P(eye, cylX(0.22, 0.04, 10), m.teamDk, 0.06, 0, 0); const lens = P(eye, new T.IcosahedronGeometry(0.14, 1), m.eye, 0.07, 0, 0, false);
+    const racks = [], fl = [];
+    for (const z of [0.5, -0.5]) { const r = G(body, -0.02, 0.1, z); P(r, bbox(0.36, 0.24, 0.22, 0.05), m.team); P(r, bbox(0.1, 0.1, 0.24, 0.02), m.metal, -0.14, -0.1, 0); for (const dz of [0.05, -0.05]) P(r, cylX(0.045, 0.04, 6), m.dark, 0.18, 0.04, dz, false); racks.push(r); fl.push(muzzle(r, 0.24, 0.04, 0)); }
+    P(body, cyl(0.03, 0.14, 5), m.metal, -0.2, 0.44, 0.1); P(body, cyl(0.03, 0.1, 5), m.metal, -0.24, 0.42, -0.08);
+    return { g, size: 1.5, fl, guns: racks, tick(t, dt, mv) { const s = Math.sin(t * 6) * mv; legs[0].rotation.z = s * 0.35; legs[1].rotation.z = -s * 0.35; body.position.y = 1.24 + Math.abs(Math.cos(t * 6)) * 0.04 * mv; body.rotation.z = Math.sin(t * 1.2) * 0.04; const b = (t % 4) < 0.12 ? 0.15 : 1; lens.scale.set(1, b, 1); } };
+  },
+  boomer(m) {
+    const g = new T.Group(), body = G(g);
+    const wh = [...tracks(body, m, 1.25, 0.28, 0.3, 0.42), ...tracks(body, m, 1.25, 0.28, 0.3, -0.42)];
+    P(body, bbox(1.15, 0.3, 0.72, 0.07), m.team, 0, 0.44, 0); P(body, bbox(0.04, 0.06, 0.3, 0.01), m.visor, 0.58, 0.46, 0, false);
+    const tt = G(body, -0.08, 0.64, 0); P(tt, cyl(0.34, 0.1, 8), m.metal); P(tt, bbox(0.4, 0.24, 0.5, 0.06), m.teamDk, -0.02, 0.14, 0);
+    const mort = G(tt, 0, 0.2, 0); mort.rotation.z = -0.72;
+    const tube = G(mort); P(tube, cyl(0.2, 1.0, 8, 0.17), m.metal, 0, 0.45, 0); P(tube, cyl(0.23, 0.12, 8), m.team, 0, 0.12, 0); P(tube, cyl(0.2, 0.1, 8), m.team, 0, 0.9, 0);
+    const fl = [muzzle(tube, 0, 1.02, 0)]; const outs = [];
+    for (const [x, z] of [[0.48, 0.36], [-0.48, 0.36], [0.48, -0.36], [-0.48, -0.36]]) { const o = G(body, x, 0.4, z); o.rotation.y = Math.atan2(-z, x); const a = G(o); P(a, bbox(0.46, 0.08, 0.08, 0.02), m.dark, 0.23, 0, 0); P(a, cyl(0.09, 0.04, 6), m.metal, 0.46, -0.04, 0); outs.push(a); }
+    let planted = 0;
+    return { g, size: 1.45, fl, guns: [tube], plant: true, tick(t, dt, mv, firing) { const want = mv < 0.5 ? 1 : 0; planted += (want - planted) * Math.min(1, dt * 4); for (const a of outs) a.rotation.z = 1.25 - planted * 1.7; body.position.y = planted * 0.05; for (const w of wh) w.rotation.z -= dt * 2 * mv; } };
+  },
+  stompy(m) {
+    const g = new T.Group(), hips = G(g, 0, 1.22, 0), legs = [];
+    P(hips, bbox(0.46, 0.28, 0.66, 0.06), m.metal);
+    for (const z of [0.34, -0.34]) {
+      const lg = G(hips, 0, 0, z); limb(lg, 0, 0, 0.22, -0.5, 0.24, m.team); P(lg, bbox(0.24, 0.26, 0.3, 0.06), m.teamDk, 0.25, -0.5, 0);
+      limb(lg, 0.22, -0.5, 0.0, -1.0, 0.2, m.metal); P(lg, bbox(0.62, 0.16, 0.36, 0.05), m.dark, 0.08, -1.12, 0); P(lg, bbox(0.04, 0.04, 0.2, 0.01), m.glow, 0.39, -1.1, 0, false); legs.push(lg);
+    }
+    const torso = G(g, 0, 1.74, 0); P(torso, bbox(0.96, 0.72, 0.84, 0.14), m.team); P(torso, bbox(0.6, 0.2, 0.7, 0.08), m.teamDk, -0.1, 0.42, 0);
+    P(torso, bbox(0.04, 0.12, 0.52, 0.02), m.visor, 0.49, 0.12, 0, false); P(torso, bbox(0.3, 0.3, 0.6, 0.06), m.dark, -0.55, 0, 0);
+    const arm = G(torso, 0.08, -0.1, -0.66); P(arm, bbox(0.32, 0.32, 0.3, 0.06), m.metal, -0.1, 0.12, 0); P(arm, cylX(0.21, 0.56, 8), m.team, 0.22, -0.08, 0);
+    const brl = G(arm, 0.5, -0.08, 0); for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; P(brl, cylX(0.045, 0.6, 6), m.metal, 0.26, Math.cos(a) * 0.11, Math.sin(a) * 0.11, false); } P(brl, cylX(0.17, 0.05, 8), m.dark, 0.5, 0, 0);
+    const box = G(torso, -0.06, 0.38, 0.62); P(box, bbox(0.62, 0.46, 0.44, 0.06), m.team); P(box, bbox(0.04, 0.38, 0.36, 0.02), m.teamDk, 0.31, 0, 0);
+    for (const [dy, dz] of [[0.09, 0.09], [0.09, -0.09], [-0.09, 0.09], [-0.09, -0.09]]) P(box, cylX(0.065, 0.04, 8), m.dark, 0.34, dy, dz, false);
+    P(torso, cyl(0.014, 0.7, 4), m.dark, -0.3, 0.7, -0.28, false);
+    return { g, size: 2.3, fl: [muzzle(brl, 0.82, 0, 0), muzzle(box, 0.44, 0, 0)], guns: [arm], tick(t, dt, mv, firing) { const s = Math.sin(t * 3) * mv; legs[0].rotation.z = s * 0.25; legs[1].rotation.z = -s * 0.25; torso.position.y = 1.74 + Math.abs(Math.cos(t * 3)) * 0.05 * mv; torso.rotation.y = Math.sin(t * 0.8) * 0.15; brl.rotation.x += dt * (2 + firing * 30); } };
+  },
+};
+
+function marker(side, r) {
+  const seg = side === 'A' ? 32 : 4; const grp = new T.Group();
+  const ring = new T.Mesh(new T.RingGeometry(r * 0.86, r, seg, 1, side === 'A' ? 0 : 0), new T.MeshBasicMaterial({ color: side === 'A' ? ORG : TEAL }));
+  const disc = new T.Mesh(new T.CircleGeometry(r * 0.86, seg), new T.MeshBasicMaterial({ color: side === 'A' ? ORG : TEAL, transparent: true, opacity: 0.25, depthWrite: false }));
+  for (const o of [ring, disc]) { o.rotation.x = -Math.PI / 2; grp.add(o); } ring.position.y = 0.012; disc.position.y = 0.01; return grp;
+}
+function makeUnit(k, mats) {
+  const u = B[k](mats); u.k = k; u.fire = 0; u.mv = 0; u.t = Math.random() * 10;
+  u.update = dt => { u.t += dt; u.fire = Math.max(0, u.fire - dt * 3.5); for (const f of u.fl) { f.visible = u.fire > 0.05; f.scale.setScalar(0.4 + u.fire * 1.6); } for (const gn of u.guns) gn.position.x = gn.userData.x0 === undefined ? (gn.userData.x0 = gn.position.x) : gn.userData.x0 - Math.max(0, u.fire - 0.4) * 0.12; u.tick(u.t, dt, u.mv, u.fire); };
+  return u;
+}
+
+// ---------- billboard baking ----------
+const BAKE = {};
+function bakeAll() {
+  const R = 192, rr = new T.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+  rr.setSize(R, R); rr.setClearColor(0, 0); rr.toneMapping = T.ACESFilmicToneMapping; rr.outputColorSpace = T.SRGBColorSpace;
+  const sc = new T.Scene(); sc.add(new T.HemisphereLight(0xdfefff, 0x6a6a50, 1.6)); const sun = new T.DirectionalLight(0xfff3e0, 2.4); sun.position.set(3, 6, 4); sc.add(sun);
+  for (const side of ['A', 'B']) for (const { k } of UNITS) {
+    const u = makeUnit(k, MATS[side]); u.t = 0; u.tick(0, 0, 0, 0); sc.add(u.g);
+    const S = u.size * 1.35, cam = new T.OrthographicCamera(-S / 2, S / 2, S / 2, -S / 2, 0.1, 50); const views = {};
+    for (const [v, dir] of [['front', [1, 0]], ['side', [0, 1]], ['back', [-1, 0]]]) {
+      const el = 0.55; cam.position.set(dir[0] * 8 * Math.cos(el), 8 * Math.sin(el) + S * 0.32, dir[1] * 8 * Math.cos(el)); cam.lookAt(0, S * 0.32, 0); cam.updateMatrixWorld();
+      rr.render(sc, cam); const cv = document.createElement('canvas'); cv.width = cv.height = R; cv.getContext('2d').drawImage(rr.domElement, 0, 0);
+      const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; const o = new T.Vector3(0, 0, 0).project(cam);
+      views[v] = { mat: new T.SpriteMaterial({ map: tex, alphaTest: 0.4 }), cx: (o.x + 1) / 2, cy: (o.y + 1) / 2 };
+    }
+    BAKE[side + k] = { views, S }; sc.remove(u.g);
+  }
+  rr.dispose(); rr.forceContextLoss();
+}
+function makeSprite(side, k) {
+  const b = BAKE[side + k]; const sp = new T.Sprite(b.views.front.mat); sp.scale.set(b.S, b.S, 1); sp.center.set(b.views.front.cx, b.views.front.cy);
+  const grp = new T.Group(); grp.add(sp);
+  const sh = new T.Mesh(new T.CircleGeometry(b.S * 0.3, 20), new T.MeshBasicMaterial({ color: 0x0a0e24, transparent: true, opacity: 0.3, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.position.y = 0.015; grp.add(sh);
+  grp.userData.face = cam => { const wp = grp.getWorldPosition(new T.Vector3()); const dx = cam.position.x - wp.x, dz = cam.position.z - wp.z; const yaw = grp.rotation.y; const fx = Math.cos(yaw), fz = -Math.sin(yaw); const dot = (dx * fx + dz * fz) / Math.hypot(dx, dz); const cr = fx * dz - fz * dx;
+    let v = 'side'; if (dot > 0.707) v = 'front'; else if (dot < -0.707) v = 'back'; const vv = b.views[v]; sp.material = vv.mat; const mir = v === 'side' && cr < 0; sp.scale.x = mir ? -b.S : b.S; sp.center.set(mir ? 1 - vv.cx : vv.cx, vv.cy); };
+  return grp;
+}
+
+// ---------- board ----------
+const W = 36, H = 24, STEP = 0.3;
+const HM = (() => { const h = []; for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) { let v = 2.1 + 1.7 * Math.sin(c * 0.33 + 1) + 1.2 * Math.cos(r * 0.47 + c * 0.13) + 0.9 * Math.sin((c + r) * 0.21 + 2); v = Math.round(Math.max(0, Math.min(5, v))); v = Math.min(v, Math.max(0, Math.round(Math.abs(r - 11.5) - 0.5))); h.push(v); } for (let p = 0; p < 6; p++) for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) { let m = 9; for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) { const rr = r + dr, cc = c + dc; if (rr >= 0 && rr < H && cc >= 0 && cc < W) m = Math.min(m, h[rr * W + cc]); } h[r * W + c] = Math.min(h[r * W + c], m + 1); } return h; })();
+const hAt = (c, r) => HM[r * W + c], tx = c => c - W / 2 + 0.5, tz = r => r - H / 2 + 0.5, topY = (c, r) => hAt(c, r) * STEP;
+
+const THEMES = {
+  toy: { name: 'Toy Diorama+', text: 'Toy Diorama+: today\'s palette and checkerboard, kept just as readable, with real lighting, soft shadows, a gradient sky and drifting clouds. The board still floats on a chunky navy plinth. Lowest risk and closest to the current look.',
+    sky: [0x4fb0ff, 0xcdeeff, 0x9fd0f5], fog: null, sun: [0xffffff, 2.3, 55, 35], hemi: [0xeaf4ff, 0x8fa0d8, 1.3], top: 'check', a: 0xbfe8a6, b: 0xf3e3b5, side: null, water: 0x5bc0eb, ground: null, trees: null, tint: 0.14,
+    sw: [['Mint', '#bfe8a6'], ['Cream', '#f3e3b5'], ['River', '#5bc0eb'], ['Plinth', '#1d2342'], ['Sky', '#4fb0ff']] },
+  valley: { name: 'Temperate Valley', text: 'Temperate Valley: the board becomes a patch of real land. Grass tops with natural variation, dirt and rock cliff faces, a moving river with stepping stones, pines and leafy trees, distant hills and light haze. Team halves keep a gentle tint so the split still reads.',
+    sky: [0x3f8fd8, 0xdcedf5, 0x9fc6a0], fog: [0xcfe3ec, 50, 170], sun: [0xfff2dc, 2.8, 50, 30], hemi: [0xcfe9ff, 0x50703a, 1.0], top: 'grass', grass: 0x76b552, high: 0x9cc45e, sand: 0xd9c48f, dirt: 0x8a6646, rock: 0x8f9096, water: 0x3f9cc4, ground: 0x5f9a45, hills: [0x6f9e58, 0x5a8a63, 0x8db2c9], trees: [0x2f7a45, 0x3f8f3a, 0x5aa83f, 0x7cbf4a], tint: 0.06,
+    sw: [['Grass', '#76b552'], ['Highland', '#9cc45e'], ['Dirt', '#8a6646'], ['Rock', '#8f9096'], ['River', '#3f9cc4'], ['Sky', '#3f8fd8']] },
+  golden: { name: 'Golden Hour', text: 'Golden Hour: the same valley under a low warm sun, with long shadows, autumn trees and warm haze. It shows how a lighting preset alone can become a map variant without new geometry.',
+    sky: [0x40598f, 0xffbf7a, 0x9a6a48], fog: [0xf0b98c, 45, 160], sun: [0xffb066, 3.0, 18, -40], hemi: [0xffe2c0, 0x6a5040, 1.0], top: 'grass', grass: 0x9cb35e, high: 0xc4bb66, sand: 0xe0bd85, dirt: 0x8c5a38, rock: 0x9a8678, water: 0x5f93a6, ground: 0x8a9a50, hills: [0xa88a4a, 0x8a7046, 0x9b8fae], trees: [0xd9622a, 0xe8a23a, 0xb8432a, 0x8a9a3a], tint: 0.05,
+    sw: [['Grass', '#9cb35e'], ['Leaves', '#e8a23a'], ['Rust', '#d9622a'], ['Dirt', '#8c5a38'], ['Sun', '#ffb066'], ['Sky', '#40598f']] },
+};
+
+function skyDome(cols, sunDir) {
+  return new T.Mesh(new T.SphereGeometry(400, 32, 16), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false,
+    uniforms: { top: { value: new T.Color(cols[0]) }, hor: { value: new T.Color(cols[1]) }, bot: { value: new T.Color(cols[2]) }, sd: { value: sunDir } },
+    vertexShader: 'varying vec3 v;void main(){v=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: 'uniform vec3 top,hor,bot,sd;varying vec3 v;void main(){float h=v.y;vec3 c=h>0.?mix(hor,top,pow(h,.55)):mix(hor,bot,pow(-h,.45));float s=max(dot(v,normalize(sd)),0.);c+=vec3(1.,.9,.7)*(smoothstep(.9975,.999,s)*1.2+pow(s,60.)*.25);gl_FragColor=vec4(c,1.);}' }));
+}
+function lights(scene, th, span = 26) {
+  const [hs, hg, hi] = th.hemi; scene.add(new T.HemisphereLight(hs, hg, hi));
+  const [c, i, el, az] = th.sun; const sun = new T.DirectionalLight(c, i); const e = el * Math.PI / 180, a = az * Math.PI / 180;
+  const dir = new T.Vector3(Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a)); sun.position.copy(dir).multiplyScalar(60);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera; sc.left = -span; sc.right = span; sc.top = span; sc.bottom = -span; sc.near = 1; sc.far = 160; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
+  scene.add(sun); scene.add(sun.target); return dir;
+}
+function buildBoard(root, th, c0 = 0, c1 = W, r0 = 0, r1 = H, seed = 7) {
+  const R = rng(seed), n = (c1 - c0) * (r1 - r0), colG = new T.BoxGeometry(1, 1, 1), capG = new T.BoxGeometry(0.97, 0.08, 0.97);
+  const mat = new T.MeshStandardMaterial({ flatShading: true, roughness: 0.9 }), cmat = new T.MeshStandardMaterial({ flatShading: true, roughness: 0.85 });
+  const cols = new T.InstancedMesh(colG, mat, n), caps = new T.InstancedMesh(capG, cmat, n); cols.receiveShadow = caps.receiveShadow = true; cols.castShadow = caps.castShadow = true;
+  const m4 = new T.Matrix4(), col = new T.Color(), A = new T.Color(ORG), Bc = new T.Color(TEAL); let i = 0; const base = -0.6;
+  for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) {
+    const h = hAt(c, r), y = h * STEP, x = tx(c), z = tz(r); m4.makeScale(1, y - base, 1).setPosition(x, (y + base) / 2 - 0.04, z); cols.setMatrixAt(i, m4); m4.makeTranslation(x, y, z); caps.setMatrixAt(i, m4);
+    const river = r === 11 || r === 12;
+    if (th.top === 'check') { col.set((c + r) % 2 ? th.a : th.b).lerp(new T.Color(0xffffff), h * 0.06); if (river) col.set(0xe9dcb0); }
+    else { col.set(h >= 3 ? th.high : th.grass).lerp(new T.Color(th.high), h * 0.08); col.offsetHSL((R() - 0.5) * 0.03, (R() - 0.5) * 0.08, (R() - 0.5) * 0.06); if (river) col.set(th.sand).offsetHSL(0, 0, (R() - 0.5) * 0.05); }
+    col.lerp(r < 12 ? A : Bc, th.tint); caps.setColorAt(i, col);
+    const sc = th.top === 'check' ? col.clone().multiplyScalar(0.62) : new T.Color(h >= 3 ? th.rock : th.dirt).offsetHSL(0, 0, (R() - 0.5) * 0.05); cols.setColorAt(i, sc); i++;
+  }
+  root.add(cols, caps);
+  // river and stones
+  const wg = new T.PlaneGeometry(c1 - c0, 0.62, (c1 - c0) * 2, 2).rotateX(-Math.PI / 2); const water = new T.Mesh(wg, new T.MeshStandardMaterial({ color: th.water, transparent: true, opacity: 0.85, roughness: 0.15, metalness: 0.1, flatShading: true }));
+  water.position.set((tx(c0) + tx(c1 - 1)) / 2, 0.075, 0); water.receiveShadow = true; root.add(water); water.userData.wave = true;
+  if (r0 <= 11 && r1 >= 13) for (let c = c0 + 2; c < c1; c += 6) for (const dz of [-0.18, 0.18]) { const s = new T.Mesh(cyl(0.16, 0.08, 7), M(0x9a9ca4)); s.position.set(tx(c) + (R() - 0.5) * 0.2, 0.1, dz); s.castShadow = s.receiveShadow = true; root.add(s); }
+  return water;
+}
+function trees(root, th, R, avoid, count, rMin, rMax) {
+  const trunkG = cyl(0.12, 0.6, 5), coneG = new T.ConeGeometry(0.75, 1.3, 6), blobG = new T.IcosahedronGeometry(0.8, 0), rockG = new T.DodecahedronGeometry(0.5, 0);
+  const trunk = new T.InstancedMesh(trunkG, M(0x6b4a32), count), cone = new T.InstancedMesh(coneG, M(0xffffff), count * 2), blob = new T.InstancedMesh(blobG, M(0xffffff), count), rock = new T.InstancedMesh(rockG, M(0xffffff), count);
+  for (const im of [trunk, cone, blob, rock]) { im.castShadow = im.receiveShadow = true; im.count = 0; }
+  const m4 = new T.Matrix4(), q = new T.Quaternion(), s = new T.Vector3(), p = new T.Vector3(), col = new T.Color(), push = (im, x, y, z, sc, c, ry = 0) => { q.setFromAxisAngle(new T.Vector3(0, 1, 0), ry); s.setScalar(sc); p.set(x, y, z); m4.compose(p, q, s); im.setMatrixAt(im.count, m4); if (c !== undefined) im.setColorAt(im.count, col.set(c)); im.count++; };
+  for (let k = 0; k < count; k++) {
+    let x, z, tries = 0; do { const a = R() * Math.PI * 2, d = rMin + (rMax - rMin) * Math.sqrt(R()); x = Math.cos(a) * d * 1.25; z = Math.sin(a) * d; tries++; } while (avoid(x, z) && tries < 30);
+    if (avoid(x, z)) continue; const sc = 0.7 + R() * 0.9, leaf = th.trees[Math.floor(R() * th.trees.length)], t = R();
+    if (t < 0.45) { push(trunk, x, 0.3 * sc - 0.05, z, sc); push(cone, x, 1.0 * sc, z, sc, leaf, R()); push(cone, x, 1.6 * sc, z, sc * 0.72, leaf, R()); }
+    else if (t < 0.8) { push(trunk, x, 0.3 * sc - 0.05, z, sc); push(blob, x, 1.2 * sc, z, sc, leaf, R()); }
+    else push(rock, x, 0.15 * sc, z, sc * 0.9, R() < 0.5 ? 0x8f9096 : 0xa49a8e, R() * 3);
+  }
+  for (const im of [trunk, cone, blob, rock]) { im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
+  root.add(trunk, cone, blob, rock);
+}
+function clouds(root, R, n, y0, spread) {
+  const g = new T.IcosahedronGeometry(1, 0), mat = M(0xffffff, { r: 1 }); const list = [];
+  for (let i = 0; i < n; i++) { const c = new T.Group(); const k = 3 + Math.floor(R() * 3); for (let j = 0; j < k; j++) { const p = new T.Mesh(g, mat); p.position.set(j * 1.6 - k * 0.8, R() * 0.6, (R() - 0.5) * 1.2); p.scale.set(1.4 + R(), 0.9 + R() * 0.5, 1.2 + R() * 0.4); c.add(p); }
+    c.position.set((R() - 0.5) * spread, y0 + R() * 10, (R() - 0.5) * spread); c.scale.setScalar(1.2 + R() * 1.5); root.add(c); list.push(c); }
+  return list;
+}
+
+// ---------- environment view ----------
+const envEl = document.getElementById('env');
+const er = new T.WebGLRenderer({ antialias: true }); er.setPixelRatio(Math.min(devicePixelRatio, 2)); er.shadowMap.enabled = true; er.shadowMap.type = T.PCFSoftShadowMap; er.toneMapping = T.ACESFilmicToneMapping; er.outputColorSpace = T.SRGBColorSpace;
+envEl.prepend(er.domElement);
+const ecam = new T.PerspectiveCamera(42, 1, 0.5, 900); ecam.position.set(-9, 15, -24);
+const ectl = new OrbitControls(ecam, er.domElement); ectl.target.set(0, 0.5, 0); ectl.enableDamping = true; ectl.maxPolarAngle = 1.4; ectl.minDistance = 8; ectl.maxDistance = 75;
+let escene, ewater, eclouds = [], envUnits = [], unitMode = 'mesh', themeKey = 'valley';
+const placements = (() => { const ks = UNITS.map(u => u.k), out = []; const colsA = [4, 8, 12, 16, 20, 24, 28, 32]; ks.forEach((k, i) => { out.push({ side: 'A', k, c: colsA[i], r: [6, 4, 7, 7, 8, 4, 3, 3][i] }); out.push({ side: 'B', k, c: colsA[7 - i] + 1, r: [17, 19, 16, 16, 15, 19, 20, 20][i] }); }); return out; })();
+function buildEnv() {
+  const th = THEMES[themeKey], R = rng(11); const s = new T.Scene(); escene = s;
+  const sd = lights(s, th); s.add(skyDome(th.sky, sd)); if (th.fog) s.fog = new T.Fog(...th.fog);
+  ewater = buildBoard(s, th);
+  if (th.top === 'check') {
+    P(s, bbox(W + 1.2, 1.1, H + 1.2, 0.3), M(0x3b4586), 0, -1.15, 0, false).receiveShadow = true; P(s, bbox(W + 0.6, 0.5, H + 0.6, 0.12), M(0x2a3160), 0, -0.6, 0, false);
+    eclouds = clouds(s, R, 16, -14, 120); for (const c of clouds(s, R, 10, 18, 140)) eclouds.push(c);
+  } else {
+    const gr = new T.Mesh(new T.CircleGeometry(260, 48).rotateX(-Math.PI / 2), M(th.ground, { r: 1 })); gr.position.y = -0.62; gr.receiveShadow = true; s.add(gr);
+    P(s, bbox(W + 1.4, 0.5, H + 1.4, 0.1), M(th.dirt), 0, -0.62, 0, false).receiveShadow = true;
+    const hg = new T.IcosahedronGeometry(1, 0); for (let i = 0; i < 26; i++) { const a = R() * Math.PI * 2, d = 70 + R() * 60; const hm = new T.Mesh(hg, M(th.hills[i % 3])); hm.position.set(Math.cos(a) * d, -2, Math.sin(a) * d); hm.scale.set(14 + R() * 18, 6 + R() * 14, 14 + R() * 14); hm.rotation.y = R() * 3; s.add(hm); }
+    trees(s, th, R, (x, z) => Math.abs(x) < W / 2 + 1.6 && Math.abs(z) < H / 2 + 1.6, 260, 15, 46);
+    eclouds = clouds(s, R, 12, 28, 160);
+  }
+  addEnvUnits();
+}
+function addEnvUnits() {
+  envUnits = []; if (unitMode === 'none') return;
+  for (const p of placements) {
+    const yaw = p.side === 'A' ? -Math.PI / 2 : Math.PI / 2; const y = topY(p.c, p.r) + 0.04; let o, u = null;
+    if (unitMode === 'mesh') { u = makeUnit(p.k, MATS[p.side]); u.mv = (p.k === 'boomer' || p.k === 'stompy') ? 0 : 0.6; o = new T.Group(); o.add(u.g); }
+    else o = makeSprite(p.side, p.k);
+    o.scale.setScalar(1.35);
+    o.position.set(tx(p.c), y, tz(p.r)); o.rotation.y = yaw; const mk = marker(p.side, 1.0); mk.position.set(tx(p.c), y + 0.01, tz(p.r)); escene.add(mk); escene.add(o); envUnits.push({ o, u });
+  }
+}
+function setTheme(k) {
+  themeKey = k; buildEnv(); document.getElementById('envTag').textContent = THEMES[k].name; document.getElementById('themeText').textContent = THEMES[k].text;
+  document.getElementById('themeSw').innerHTML = THEMES[k].sw.map(([n, c]) => `<i><b style="background:${c}"></b>${n} ${c}</i>`).join('');
+  document.querySelectorAll('[data-theme-btn]').forEach(b => b.setAttribute('aria-pressed', b.dataset.themeBtn === k));
+}
+
+// ---------- gallery ----------
+const galEl = document.getElementById('gal'), cellsEl = document.getElementById('cells');
+cellsEl.innerHTML = UNITS.map(u => `<div class="cell"><em>${u.role}</em><h3>${u.name}</h3><small>${u.idea}</small></div>`).join('');
+const gr = new T.WebGLRenderer({ canvas: document.getElementById('galCv'), antialias: true, alpha: true }); gr.setPixelRatio(Math.min(devicePixelRatio, 2)); gr.setClearColor(0, 0); gr.shadowMap.enabled = true; gr.shadowMap.type = T.PCFSoftShadowMap; gr.toneMapping = T.ACESFilmicToneMapping; gr.setScissorTest(true);
+const gscene = new T.Scene(); gscene.add(new T.HemisphereLight(0xeaf2ff, 0x7a7060, 1.5)); { const s = new T.DirectionalLight(0xfff4e2, 2.6); s.position.set(4, 8, 5); s.castShadow = true; s.shadow.mapSize.set(1024, 1024); Object.assign(s.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3 }); gscene.add(s); }
+let galSide = 'A'; const gcam = new T.PerspectiveCamera(30, 1, 0.1, 50);
+const galUnits = UNITS.map(({ k }) => { const w = new T.Group(); const plinth = P(w, cyl(1.2, 0.14, 10), M(0xb8c3d4), 0, -0.07, 0); plinth.scale.setScalar(1); const u = makeUnit(k, MATS.G); u.mv = 0.5; w.add(u.g); const mk = { A: marker('A', 0.95), B: marker('B', 0.95) }; w.add(mk.A, mk.B); mk.B.visible = false; w.visible = false; gscene.add(w); return { w, u, mk }; });
+let spin = !RM;
+
+// ---------- comparison ----------
+const cmpEl = document.getElementById('cmp');
+const cr = new T.WebGLRenderer({ antialias: true }); cr.setPixelRatio(Math.min(devicePixelRatio, 2)); cr.shadowMap.enabled = true; cr.shadowMap.type = T.PCFSoftShadowMap; cr.toneMapping = T.ACESFilmicToneMapping; cr.setScissorTest(true); cmpEl.prepend(cr.domElement);
+const ccam = new T.PerspectiveCamera(38, 1, 0.3, 900); ccam.position.set(9, 7, 9);
+const cctl = new OrbitControls(ccam, cr.domElement); cctl.target.set(0, 0.8, 0); cctl.enableDamping = true; cctl.maxPolarAngle = 1.45; cctl.minDistance = 5; cctl.maxDistance = 30; cctl.autoRotate = !RM; cctl.autoRotateSpeed = 1.6;
+const CMP = [['A', 'bruno', 14, 9], ['A', 'sparky', 17, 9], ['B', 'stompy', 15, 14], ['B', 'pip', 18, 14]];
+function cmpScene(mesh) {
+  const th = THEMES.valley, s = new T.Scene(), sd = lights(s, th, 10); s.add(skyDome(th.sky, sd)); s.fog = new T.Fog(th.fog[0], 30, 120);
+  const root = G(s, -tx(16), 0, -tz(11.5)); buildBoard(root, th, 11, 22, 7, 17, 3);
+  const gro = new T.Mesh(new T.CircleGeometry(200, 32).rotateX(-Math.PI / 2), M(th.ground)); gro.position.y = -0.62; s.add(gro);
+  trees(root, th, rng(5), (x, z) => x > tx(11) - 1 && x < tx(21) + 1 && z > tz(7) - 1 && z < tz(16) + 1, 60, 6, 16);
+  const us = []; for (const [side, k, c, r] of CMP) { const y = topY(c, r) + 0.04; let o, u = null; if (mesh) { u = makeUnit(k, MATS[side]); u.mv = 0.3; o = new T.Group(); o.add(u.g); } else o = makeSprite(side, k); o.position.set(tx(c), y, tz(r)); o.rotation.y = side === 'A' ? -Math.PI / 2 : Math.PI / 2; root.add(o); const mk = marker(side, 0.8); mk.position.set(tx(c), y + 0.01, tz(r)); root.add(mk); us.push({ o, u }); }
+  return { s, us, root };
+}
+let cmpL, cmpR;
+
+// ---------- controls ----------
+document.querySelectorAll('[data-theme-btn]').forEach(b => b.onclick = () => setTheme(b.dataset.themeBtn));
+document.querySelectorAll('[data-units]').forEach(b => b.onclick = () => { unitMode = b.dataset.units; document.querySelectorAll('[data-units]').forEach(x => x.setAttribute('aria-pressed', x === b)); buildEnv(); });
+const olBtn = document.getElementById('olBtn'); olBtn.onclick = () => { const on = olBtn.getAttribute('aria-pressed') !== 'true'; olBtn.setAttribute('aria-pressed', on); outlineMat.visible = on; };
+document.querySelectorAll('[data-team]').forEach(b => b.onclick = () => { galSide = b.dataset.team; document.querySelectorAll('[data-team]').forEach(x => x.setAttribute('aria-pressed', x === b)); const c = new T.Color(galSide === 'A' ? ORG : TEAL); MATS.G.team.color.copy(c); MATS.G.teamDk.color.copy(c.clone().multiplyScalar(0.72)); for (const g of galUnits) { g.mk.A.visible = galSide === 'A'; g.mk.B.visible = galSide === 'B'; } });
+document.getElementById('fireBtn').onclick = () => { for (const g of galUnits) g.u.fire = 1; };
+const spinBtn = document.getElementById('spinBtn'); spinBtn.setAttribute('aria-pressed', spin); spinBtn.onclick = () => { spin = !spin; spinBtn.setAttribute('aria-pressed', spin); };
+
+// ---------- loop ----------
+const vis = new Map(); const io = new IntersectionObserver(es => es.forEach(e => vis.set(e.target, e.isIntersecting))); [envEl, galEl, cmpEl].forEach(e => io.observe(e));
+function fit(r, el, cam) { const w = el.clientWidth, h = el.clientHeight; const c = r.domElement; if (c.width !== Math.floor(w * r.getPixelRatio()) || c.height !== Math.floor(h * r.getPixelRatio())) { r.setSize(w, h, false); if (cam) { cam.aspect = w / h; cam.updateProjectionMatrix(); } } return [w, h]; }
+const clock = new T.Clock(); let fireTimer = 0;
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+  if (vis.get(envEl)) {
+    fit(er, envEl, ecam); ectl.update();
+    if (ewater) { const p = ewater.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, Math.sin(p.getX(i) * 1.7 + t * 2) * 0.025 + Math.cos(p.getZ(i) * 6 + t * 3) * 0.015); p.needsUpdate = true; ewater.geometry.computeVertexNormals(); }
+    for (const c of eclouds) { c.position.x += dt * 0.6; if (c.position.x > 90) c.position.x = -90; }
+    fireTimer -= dt; if (fireTimer < 0 && envUnits.length) { fireTimer = 0.5; const e = envUnits[Math.floor(Math.random() * envUnits.length)]; if (e.u) e.u.fire = 1; }
+    for (const e of envUnits) { if (e.u) e.u.update(dt); else e.o.userData.face(ecam); }
+    er.render(escene, ecam);
+  }
+  if (vis.get(galEl)) {
+    const [w, h] = fit(gr, galEl); const gb = gr.domElement.getBoundingClientRect();
+    gr.setViewport(0, 0, w, h); gr.setScissor(0, 0, w, h); gr.clear();
+    [...cellsEl.children].forEach((cel, i) => {
+      const r = cel.getBoundingClientRect(), x = r.left - gb.left, y = h - (r.bottom - gb.top) + 54, ch = r.height - 54; const g = galUnits[i];
+      g.w.visible = true; if (spin) g.w.rotation.y += dt * 0.5; else g.w.rotation.y += (0.6 - g.w.rotation.y) * 0.05; g.u.update(dt);
+      const sz = g.u.size; gcam.aspect = r.width / ch; gcam.position.set(0, sz * 1.0 + 1.0, sz * 1.9 + 2.4); gcam.lookAt(0, sz * 0.38, 0); gcam.fov = gcam.aspect < 0.8 ? 24 / gcam.aspect : 30; gcam.updateProjectionMatrix();
+      gr.setViewport(x, y, r.width, ch); gr.setScissor(x, y, r.width, ch); gr.render(gscene, gcam); g.w.visible = false;
+    });
+  }
+  if (vis.get(cmpEl) && cmpL) {
+    const [w, h] = fit(cr, cmpEl); cctl.update(); ccam.aspect = (w / 2) / h; ccam.updateProjectionMatrix();
+    for (const e of cmpL.us) e.u.update(dt); for (const e of cmpR.us) e.o.userData.face(ccam);
+    cr.setViewport(0, 0, w / 2, h); cr.setScissor(0, 0, w / 2, h); cr.render(cmpL.s, ccam);
+    cr.setViewport(w / 2, 0, w / 2, h); cr.setScissor(w / 2, 0, w / 2, h); cr.render(cmpR.s, ccam);
+  }
+  requestAnimationFrame(frame);
+}
+bakeAll(); setTheme('valley'); cmpL = cmpScene(true); cmpR = cmpScene(false);
+document.getElementById('load').remove(); frame();
+}
+</script>
+</body>
+</html>
