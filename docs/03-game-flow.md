@@ -1,6 +1,6 @@
 # 03 - Game Flow
 
-Two players share one laptop (hot-seat). Two-device play is deferred (see `05-networking.md`).
+Two players share one laptop (hot-seat). Since S9 they can also play on two devices on the same Wi-Fi (title screen, "Host a game" / "Join a game"): both set up at the same time on their own screens, so there is no hand-over screen, and each device plays the battle itself (see `05-networking.md`).
 
 ## Overview
 ```

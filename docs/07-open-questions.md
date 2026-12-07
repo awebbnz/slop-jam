@@ -88,6 +88,16 @@ Decided during S8b (2026-12-07, Aidan):
 - **Patch melee:** Patch gets a light melee wrench (8 damage every 20 ticks, reach 3 tiles) as its secondary weapon. Behaviour: heal first, never chase (it hits only enemies within reach and holds when alone). Chosen over "fight when alone" and "fighter that also heals", and over medium (15) or heavy (30) hits.
 - **Battle length:** +30% HP for every unit (rounded half up; on top of S8's +25%). Measured over 100 random scripted battles: median 75 s for 12 v 12 (68 s before), 74 s with upgrades, 66 s for 4-8 a side. HP has diminishing returns (+40% gave 77 s). Chosen over +40%, measuring with deeper setups first, or also lowering damage. Scripted squads start anywhere in their half (often at the midline), so real setups placed further back should run longer; check in playtesting.
 
+Decided during S9 (2026-12-07, director; for Aidan to confirm):
+- **Compact pairing codes** instead of a compressed SDP: 95-111 characters, one small QR each way; the host's QR is a join link (`05-networking.md`).
+- **Ready is final** and is the commit; there is no unready (as in hot-seat).
+- **One `result` per round** with checkpoint hashes and a state hash, instead of a hash every 100 ticks during playback.
+- **Host-authoritative desync fallback:** if the state hashes differ, the guest adopts the host's resolved state, and the chip says so.
+- **No 60 s forfeit** after a dropped connection: "Pair again" or "Leave match" (hand pairing cannot enforce a deadline).
+- **Unit ids:** side A odd, side B even, because both recruit at the same time.
+- **No hand-over screen** in two-device mode; setups are simultaneous.
+- **Render-only fields** of the match state (visual v2's `propsDestroyed`) are left out of the state hash and of `sync`.
+
 ## Before we build
 Needed to start the first milestones (M0 board and camera, M1 deterministic sim):
 1. **Board size and unit footprint** (19, 20): the sim grid dimensions and one-tile-per-unit rule.
@@ -141,7 +151,7 @@ Risk spikes worth doing first: cross-browser determinism of the sim; frame rate 
 25. Faces on units: every unit, or only mechs?
 
 ## Technical
-26. Pairing UX (deferred with two-device play): is double QR scan acceptable, or add an optional small signalling fallback?
+26. Pairing UX: built in S9 as a double QR scan (or copy and paste) with no server; whether that is acceptable needs Aidan's real-device test (see "Decided during S9").
 27. Determinism: settled, whole numbers only in the sim.
 28. Hosting: decided in S5 (GitHub Pages).
 29. Reload survival: decided in S5 (`localStorage` after every phase).
