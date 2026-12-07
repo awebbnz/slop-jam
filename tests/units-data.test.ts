@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { UNITS, WEAPONS } from '../src/data/units';
 import { UNIT_KINDS, type WeaponKind } from '../src/sim/types';
 
-const WEAPON_KINDS: readonly WeaponKind[] = ['mg', 'missile', 'bomb', 'artillery'];
+const WEAPON_KINDS: readonly WeaponKind[] = ['mg', 'missile', 'bomb', 'artillery', 'melee'];
 
 /** Collects every numeric leaf of a value, walking objects and arrays recursively. */
 function numbersIn(value: unknown, path = 'root'): Array<[string, number]> {

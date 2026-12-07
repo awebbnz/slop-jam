@@ -19,8 +19,10 @@
 //  3. TARGETING    Each active unit with a weapon picks a target with chooseTarget
 //                  (targeting.ts): Bruno's taunt first, then preferred kinds (Zippy), then the
 //                  most valuable clump (artillery), else the nearest visible enemy; or nothing.
-//                  A healer (no weapons) instead sets healTargetId to the most damaged ally
-//                  (chooseHealTarget, any range), else the nearest ally.
+//                  A healer (a unit with a heal: Patch) first sets healTargetId to the most
+//                  damaged ally (chooseHealTarget, any range), else the nearest ally; if it has
+//                  a weapon (Patch's melee secondary, S8b) it then also picks a target as above.
+//                  A unit with no weapon never has a target.
 //  4. MOVEMENT     Each active unit:
 //                  a. Mid-step: progress += speed. On reaching the step cost the unit arrives:
 //                     its position becomes the destination, the tiles it left are released
@@ -44,7 +46,9 @@
 //                          a block. It still fires in FIRING if its weapon allows. Healed above
 //                          the threshold, it follows the rules below again.
 //                     iii. HEAL. A healer holds if healTargetId is within stats.range (no line
-//                          of sight needed), otherwise walks toward it.
+//                          of sight needed), otherwise walks toward it. With no ally left it
+//                          holds: a healer never walks toward an enemy (it only hits enemies that
+//                          come within reach of its melee weapon, in FIRING).
 //                     iv.  FALL BACK. A leashed Defensive unit whose target is inside its primary
 //                          weapon's minimum range steps to the free neighbouring block inside
 //                          its leash that is farthest from the target, if that is farther than
@@ -71,7 +75,8 @@
 //                  - A healer whose heal is ready (primaryReadyAt <= T) heals the most damaged
 //                    ally within stats.range by stats.heal, then the next most damaged, up to
 //                    stats.healTargets different allies, and waits heal.interval (if it healed
-//                    at least one).
+//                    at least one). It then also attacks like any other unit (below) if it has
+//                    a weapon; its heal uses primaryReadyAt, its melee secondaryReadyAt.
 //                  - A unit with an active target picks its weapon (weaponSlotFor: the primary,
 //                    or the secondary when the target is inside the primary's minimum range)
 //                    and fires if canAttackFrom its block, the slot is ready, it is not mid-step
@@ -290,7 +295,8 @@ class Runtime implements SimContext {
       final: 0,
     };
     const shelter = shelterOf(this.rules, this.state.units, target);
-    if (shelter !== undefined && spec.weapon !== 'mg' && spec.weapon !== 'effect') {
+    // Shells, bombs and missiles are halved inside a bubble; direct hits (machine guns, melee) are not.
+    if (shelter !== undefined && spec.weapon !== 'mg' && spec.weapon !== 'melee' && spec.weapon !== 'effect') {
       hit.takenBp = mulBp(hit.takenBp, this.rules.tuning.shieldShellBp);
     }
     const hooksOn = this.hookDepth < this.rules.tuning.maxHookDepth;
@@ -497,7 +503,7 @@ class Runtime implements SimContext {
       if (this.isHealer(u)) {
         const h = chooseHealTarget(units, u, 0);
         u.healTargetId = h !== 0 ? h : nearestAlly(units, u);
-        continue;
+        if (!this.hasWeapon(u)) continue;
       }
       const best = chooseTarget(this.map, this.rules, units, visible, u);
       if (best !== u.targetId) {
@@ -507,10 +513,14 @@ class Runtime implements SimContext {
     }
   }
 
-  /** A unit with no weapons and a heal ability. */
+  /** A unit with a heal ability (Patch). It may also carry a weapon (its melee secondary). */
   isHealer(u: UnitState): boolean {
+    return this.rules.units[u.kind].heal !== null;
+  }
+
+  hasWeapon(u: UnitState): boolean {
     const def = this.rules.units[u.kind];
-    return def.primary === null && def.secondary === null && def.heal !== null;
+    return def.primary !== null || def.secondary !== null;
   }
 
   /** Nearest active enemy whether visible or not (units advance on the enemy even when blind). */
@@ -797,7 +807,7 @@ class Runtime implements SimContext {
           }
           if (healed.length > 0) u.primaryReadyAt = tick + def.heal.interval;
         }
-        continue;
+        if (!this.hasWeapon(u)) continue;
       }
 
       const target = u.targetId !== 0 ? this.unit(u.targetId) : undefined;

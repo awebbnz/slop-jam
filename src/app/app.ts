@@ -107,17 +107,17 @@ function loadPrefs(): Prefs {
 }
 
 // Card stat bars: fractions of the roster maximum.
-function primaryDps(kind: UnitKind): number {
-  const p = UNITS[kind].primary;
+function mainWeaponDps(kind: UnitKind): number {
+  const p = UNITS[kind].primary ?? UNITS[kind].secondary;
   return p ? (p.damage * p.salvo * 20) / p.interval : 0;
 }
 const MAX_HP = Math.max(...UNIT_KINDS.map((k) => UNITS[k].maxHp));
-const MAX_DPS = Math.max(...UNIT_KINDS.map(primaryDps));
+const MAX_DPS = Math.max(...UNIT_KINDS.map(mainWeaponDps));
 const MAX_RANGE = Math.max(...UNIT_KINDS.map((k) => UNITS[k].range));
 const MAX_SPEED = Math.max(...UNIT_KINDS.map((k) => UNITS[k].speed));
 function cardStats(kind: UnitKind): SetupCard['stats'] {
   const u = UNITS[kind];
-  return { hp: u.maxHp / MAX_HP, damage: primaryDps(kind) / MAX_DPS, range: u.range / MAX_RANGE, speed: u.speed / MAX_SPEED };
+  return { hp: u.maxHp / MAX_HP, damage: mainWeaponDps(kind) / MAX_DPS, range: u.range / MAX_RANGE, speed: u.speed / MAX_SPEED };
 }
 
 export function startApp(root: HTMLElement): void {

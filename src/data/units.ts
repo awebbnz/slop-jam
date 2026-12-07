@@ -50,7 +50,23 @@ export const WEAPONS: Readonly<Record<WeaponKind, WeaponKindDef>> = {
     fireWhileMoving: 'no',
     scatter: 500,
   },
+  // Patch's wrench (S8b, Aidan): a direct hit like a machine gun (splash 0, lands the tick it is
+  // swung), but only while standing still.
+  melee: {
+    kind: 'melee',
+    minRange: 0,
+    flightTicksMin: 0,
+    flightTicksMax: 0,
+    splashRadius: 0,
+    needsLos: true,
+    plantTicks: 0,
+    fireWhileMoving: 'no',
+    scatter: 0,
+  },
 };
+
+/** Patch's melee wrench (S8b, Aidan's choice: light). Range 3 reaches every block touching Patch's. */
+export const PATCH_WRENCH: WeaponMount = { weapon: 'melee', damage: 8, salvo: 1, interval: 20, range: 3 };
 
 /** Close-defence machine gun carried by Bruno, Sparky, Boomer and Stompy. */
 export const SECONDARY_MG: WeaponMount = { weapon: 'mg', damage: 3, salvo: 1, interval: 6, range: 4 };
@@ -90,7 +106,8 @@ export const UNITS: Readonly<Record<UnitKind, UnitDef>> = {
     speed: 140,
     range: 6,
     primary: null,
-    secondary: null,
+    /** Wrench (S8b): 8 damage once a second against an enemy within 3 tiles (any block touching Patch's). */
+    secondary: PATCH_WRENCH,
   },
   shelly: {
     ...PLAIN,

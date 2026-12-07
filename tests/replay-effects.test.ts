@@ -4,6 +4,7 @@ import { arcHeightFor, clamp01, easeOut, hash01, lifeOpacity, orbitOffset, procC
 describe('replay effects helpers', () => {
   it('arc heights increase with weapon weight', () => {
     expect(arcHeightFor('mg')).toBe(0);
+    expect(arcHeightFor('melee')).toBe(0);
     expect(arcHeightFor('missile')).toBeLessThan(arcHeightFor('bomb'));
     expect(arcHeightFor('bomb')).toBeLessThan(arcHeightFor('artillery'));
   });

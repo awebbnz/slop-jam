@@ -198,7 +198,7 @@ export interface AfterimageParams {
 /**
  * Afterimage: the first shell aimed at the carrier that would hit it misses.
  * modifyDamageTaken(ctx, self, fx, hit): do nothing if fx.counter !== 0, hit.cancelled,
- * hit.projectileId === 0, hit.weapon === 'mg' or hit.weapon === 'effect'. Find the projectile
+ * hit.projectileId === 0, hit.weapon === 'mg', 'melee' or 'effect'. Find the projectile
  * with id hit.projectileId in ctx.state.projectiles; do nothing if it is missing or its
  * targetId !== self.id (splash from a shell aimed at someone else still hurts). Otherwise
  * fx.counter = 1, hit.cancelled = true, and emit the 'proc' event with radiusMilli 0.
@@ -208,7 +208,7 @@ export function afterimage(params: AfterimageParams): EffectHooks {
   return {
     modifyDamageTaken(ctx, self, fx, hit) {
       if (fx.counter !== 0 || hit.cancelled || hit.projectileId === 0) return;
-      if (hit.weapon === 'mg' || hit.weapon === 'effect') return;
+      if (hit.weapon === 'mg' || hit.weapon === 'melee' || hit.weapon === 'effect') return;
       const p = ctx.state.projectiles.find((q) => q.id === hit.projectileId);
       if (p === undefined || p.targetId !== self.id) return;
       fx.counter = 1;

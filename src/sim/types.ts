@@ -80,7 +80,8 @@ export function blockInBounds(map: HeightMap, x: number, y: number): boolean {
 
 export type Stance = 'aggressive' | 'balanced' | 'defensive';
 
-export type WeaponKind = 'mg' | 'missile' | 'bomb' | 'artillery';
+/** 'melee' is Patch's wrench: direct, instant, no splash, used only when standing still. */
+export type WeaponKind = 'mg' | 'missile' | 'bomb' | 'artillery' | 'melee';
 
 /** How a weapon may be used while its unit is moving. */
 export type FireWhileMoving = 'yes' | 'slow' | 'no';

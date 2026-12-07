@@ -104,9 +104,10 @@ describe('weaponSlotFor', () => {
     expect(weaponSlotFor(R, b, 36)).toBe('primary');
     expect(weaponSlotFor(R, b, 35)).toBe('secondary');
   });
-  it('Zippy always primary, Patch none', () => {
+  it('Zippy always primary; Patch (no primary) always its melee secondary', () => {
     expect(weaponSlotFor(R, mk(1, 'zippy', 'A', 0, 0), 0)).toBe('primary');
-    expect(weaponSlotFor(R, mk(1, 'patch', 'A', 0, 0), 0)).toBeNull();
+    expect(weaponSlotFor(R, mk(1, 'patch', 'A', 0, 0), 0)).toBe('secondary');
+    expect(weaponSlotFor(R, mk(1, 'patch', 'A', 0, 0), 100)).toBe('secondary');
   });
 });
 

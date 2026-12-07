@@ -23,7 +23,7 @@ describe('replayCues', () => {
   });
 
   it('maps fire weapons', () => {
-    for (const w of ['mg', 'missile', 'bomb', 'artillery'] as const) {
+    for (const w of ['mg', 'melee', 'missile', 'bomb', 'artillery'] as const) {
       expect(replayCues([fire(3, w)], 0, 10).map((c) => c.id)).toEqual([w]);
     }
   });
@@ -43,6 +43,7 @@ describe('replayCues', () => {
 
   it('land skips mg and is louder for artillery/bomb', () => {
     expect(replayCues([land(1, 'mg')], 0, 5)).toEqual([]);
+    expect(replayCues([land(1, 'melee')], 0, 5)).toEqual([]);
     const art = replayCues([land(1, 'artillery')], 0, 5)[0]!;
     const mis = replayCues([land(1, 'missile')], 0, 5)[0]!;
     expect(art.id).toBe('land');

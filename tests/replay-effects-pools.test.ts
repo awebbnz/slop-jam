@@ -72,4 +72,31 @@ describe('effects pools at 4x on a long dense battle', () => {
     expect(peakVisible).toBeGreaterThan(0);
     layer.dispose();
   });
+
+  it('melee swing draws a short burst and is gone after its life', () => {
+    const ev: SimEvent[] = [
+      { type: 'spawn', tick: 0, id: 1, side: 'A', kind: 'patch', stance: 'balanced', x: 4, y: 4, facing: 0, hp: 100, maxHp: 100, shield: 0 },
+      { type: 'spawn', tick: 0, id: 2, side: 'B', kind: 'zippy', stance: 'balanced', x: 5, y: 4, facing: 0, hp: 100, maxHp: 100, shield: 0 },
+      { type: 'fire', tick: 10, projectileId: 1, ownerId: 1, weapon: 'melee', fromMilliX: 4500, fromMilliY: 4500, toMilliX: 5500, toMilliY: 4500, landTick: 10, splashRadiusMilli: 0, targetId: 2, gen: 0 },
+      { type: 'land', tick: 10, projectileId: 1, ownerId: 1, weapon: 'melee', milliX: 5500, milliY: 4500 },
+      { type: 'damage', tick: 10, targetId: 2, sourceId: 1, amount: 8, hp: 92, weapon: 'melee', splash: false },
+      { type: 'end', tick: 200, winner: 'draw', reason: 'timeout' },
+    ];
+    const tl = buildTimeline(ev);
+    const layer = createEffectsLayer(MAP);
+    const visibleSprites = (t: number): number => {
+      layer.update({ t, timeline: tl, units: tl.unitsAt(t) }, 0);
+      let vis = 0;
+      layer.object.traverse((o) => {
+        if (o.visible && (o as THREE.Sprite).isSprite) vis++;
+      });
+      return vis;
+    };
+    const before = visibleSprites(5);
+    const during = visibleSprites(12);
+    expect(during).toBeGreaterThan(before);
+    // After the swing (6 ticks) and the damage number (24 ticks) are over, nothing remains.
+    expect(visibleSprites(60)).toBe(before);
+    layer.dispose();
+  });
 });
