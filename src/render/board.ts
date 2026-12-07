@@ -6,6 +6,7 @@ import { heightAt, sideOfRow } from '../sim/types';
 import { BOARD_FLOOR_Y, STEP_HEIGHT, TILE_SIZE, tileCenterX, tileCenterZ, tileTopY } from './layout';
 import type { ThemeDef } from '../data/themes';
 import type { RenderStyle } from './style';
+import { ENV_GROUND_Y } from './environment';
 
 export interface BoardView {
   /** Add this to the scene. Board centred on the origin, per layout.ts. */
@@ -98,10 +99,208 @@ export function createBoard(map: HeightMap, opts: BoardOptions = {}): BoardView 
   return createClassicBoard(map);
 }
 
-/** STUB (director): visual v2 board. Sub-agent E2 replaces the body. */
+// ---- Visual v2 board ----
+const V2_TEAM_A = 0xff8a3d;
+const V2_TEAM_B = 0x2fc4c4;
+const V2_SIDE_DARKEN = 0.9;
+const V2_BORDER_MARGIN = 0.6; // dirt border width beyond the board edge
+const V2_BORDER_HEIGHT = 0.25;
+const V2_BORDER_FLAT = 0.45; // flat part of the border; the rest slopes down to the ground
+const V2_WATER_HALF_WIDTH = 0.3;
+const V2_WATER_LIFT = 0.03;
+const V2_WATER_SEG_X = 4;
+const V2_WATER_SEG_Z = 2;
+const V2_WATER_AMPLITUDE = 0.01;
+const V2_STONE_EVERY = 6;
+const V2_STONE_FIRST = 2;
+const V2_STONE_RADIUS = 0.08;
+const V2_STONE_HEIGHT = 0.06;
+const V2_STONE_SIDES = 7;
+
+/** Integer hash of (x, y, salt) to [0, 1). Same input, same output, no PRNG state. */
+function hash01(x: number, y: number, salt: number): number {
+  let h = Math.imul(x ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(y + Math.imul(salt, 0x27d4eb2f), 0xc2b2ae35);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x2c1b3c6d);
+  h ^= h >>> 12;
+  h = Math.imul(h, 0x297a2d39);
+  h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
+}
+
+function pushTri(mesh: MeshBuilder, a: V3, b: V3, c: V3, normal: V3, color: THREE.Color): void {
+  const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+  const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+  const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+  const order = nx * normal[0] + ny * normal[1] + nz * normal[2] < 0 ? [a, c, b] : [a, b, c];
+  for (const p of order) {
+    mesh.pos.push(p[0], p[1], p[2]);
+    mesh.col.push(color.r, color.g, color.b);
+  }
+}
+
 function createBoardV2(map: HeightMap, theme: ThemeDef): BoardView {
-  void theme;
-  return createClassicBoard(map);
+  const { width, height } = map;
+  const mesh = new MeshBuilder();
+  const half = TILE_SIZE / 2;
+  const mid = height / 2;
+  const teamA = new THREE.Color(V2_TEAM_A);
+  const teamB = new THREE.Color(V2_TEAM_B);
+  const grass = new THREE.Color(theme.grass);
+  const high = new THREE.Color(theme.high);
+  const sand = new THREE.Color(theme.sand);
+  const dirt = new THREE.Color(theme.dirt);
+  const rock = new THREE.Color(theme.rock);
+
+  const h = (x: number, y: number): number | null =>
+    x < 0 || y < 0 || x >= width || y >= height ? null : heightAt(map, x, y);
+
+  const topColor = (x: number, y: number): THREE.Color => {
+    const step = heightAt(map, x, y);
+    const c = new THREE.Color();
+    if (y === mid - 1 || y === mid) {
+      c.copy(sand).offsetHSL(0, 0, (hash01(x, y, 4) - 0.5) * 0.05);
+    } else {
+      c.copy(step >= 3 ? high : grass).lerp(high, step * 0.08);
+      c.offsetHSL((hash01(x, y, 1) - 0.5) * 0.03, (hash01(x, y, 2) - 0.5) * 0.08, (hash01(x, y, 3) - 0.5) * 0.06);
+    }
+    return c.lerp(sideOfRow(map, y) === 'A' ? teamA : teamB, theme.teamTint);
+  };
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const cx = tileCenterX(map, x), cz = tileCenterZ(map, y);
+      const x0 = cx - half, x1 = cx + half, z0 = cz - half, z1 = cz + half;
+      const top = tileTopY(map, x, y);
+      const here = heightAt(map, x, y);
+      mesh.top(x0, x1, z0, z1, top, topColor(x, y));
+
+      const sideColor = (here >= theme.rockFrom ? rock : dirt)
+        .clone()
+        .offsetHSL(0, 0, (hash01(x, y, 5) - 0.5) * 0.05)
+        .multiplyScalar(V2_SIDE_DARKEN);
+      const sides: Array<[number, number, 'x' | 'z', 1 | -1]> = [
+        [x + 1, y, 'x', 1],
+        [x - 1, y, 'x', -1],
+        [x, y + 1, 'z', 1],
+        [x, y - 1, 'z', -1],
+      ];
+      for (const [nx, ny, axis, dir] of sides) {
+        const nh = h(nx, ny);
+        if (nh !== null && nh >= here) continue;
+        const low = nh === null ? BOARD_FLOOR_Y : Math.min(top, nh * STEP_HEIGHT);
+        if (axis === 'x') mesh.sideX(dir === 1 ? x1 : x0, z0, z1, low, top, dir, sideColor);
+        else mesh.sideZ(dir === 1 ? z1 : z0, x0, x1, low, top, dir, sideColor);
+      }
+    }
+  }
+
+  // Dirt border: flat shelf then a slope down to the ground plane.
+  {
+    const ex = (width * TILE_SIZE) / 2, ez = (height * TILE_SIZE) / 2;
+    const g = ENV_GROUND_Y, yTop = g + V2_BORDER_HEIGHT;
+    const ringColor = dirt.clone().multiplyScalar(0.85);
+    const slopeColor = dirt.clone().multiplyScalar(0.72);
+    const mx = ex + V2_BORDER_FLAT, mz = ez + V2_BORDER_FLAT;
+    const ox = ex + V2_BORDER_MARGIN, oz = ez + V2_BORDER_MARGIN;
+    // Each ring is four mitred trapezoids: +z, -z, +x, -x.
+    const ring = (ix: number, iz: number, iy: number, jx: number, jz: number, jy: number, color: THREE.Color, up: number): void => {
+      mesh.quad([-ix, iy, iz], [ix, iy, iz], [jx, jy, jz], [-jx, jy, jz], [0, up, 1], color);
+      mesh.quad([-ix, iy, -iz], [ix, iy, -iz], [jx, jy, -jz], [-jx, jy, -jz], [0, up, -1], color);
+      mesh.quad([ix, iy, -iz], [ix, iy, iz], [jx, jy, jz], [jx, jy, -jz], [1, up, 0], color);
+      mesh.quad([-ix, iy, -iz], [-ix, iy, iz], [-jx, jy, jz], [-jx, jy, -jz], [-1, up, 0], color);
+    };
+    ring(ex, ez, yTop, mx, mz, yTop, ringColor, 1);
+    ring(mx, mz, yTop, ox, oz, g, slopeColor, 0.6);
+  }
+
+  // Water strip and stepping stones along the midline boundary.
+  const zb = (tileCenterZ(map, mid - 1) + tileCenterZ(map, mid)) / 2;
+  const waterY = (x: number): number => Math.min(tileTopY(map, x, mid - 1), tileTopY(map, x, mid)) + V2_WATER_LIFT;
+
+  const stone = new THREE.Color(theme.stone);
+  for (let x = V2_STONE_FIRST; x < width; x += V2_STONE_EVERY) {
+    for (const dz of [-0.5, 0.5]) {
+      const sy = dz < 0 ? mid - 1 : mid;
+      const sx = tileCenterX(map, x), sz = zb + dz * half;
+      const y0 = Math.max(waterY(x), tileTopY(map, x, sy));
+      const y1 = y0 + V2_STONE_HEIGHT;
+      const c = stone.clone().offsetHSL(0, 0, (hash01(x, sy, 6) - 0.5) * 0.05);
+      const ring: V3[] = [];
+      for (let i = 0; i < V2_STONE_SIDES; i++) {
+        const a = (i / V2_STONE_SIDES) * Math.PI * 2;
+        ring.push([sx + Math.cos(a) * V2_STONE_RADIUS, 0, sz + Math.sin(a) * V2_STONE_RADIUS]);
+      }
+      for (let i = 0; i < V2_STONE_SIDES; i++) {
+        const p = ring[i]!, q = ring[(i + 1) % V2_STONE_SIDES]!;
+        pushTri(mesh, [sx, y1, sz], [p[0], y1, p[2]], [q[0], y1, q[2]], [0, 1, 0], c);
+        const nrm: V3 = [(p[0] + q[0]) / 2 - sx, 0, (p[2] + q[2]) / 2 - sz];
+        mesh.quad([p[0], y0, p[2]], [q[0], y0, q[2]], [q[0], y1, q[2]], [p[0], y1, p[2]], nrm, c.clone().multiplyScalar(V2_SIDE_DARKEN));
+      }
+    }
+  }
+
+  const geometry = mesh.build();
+  geometry.computeVertexNormals(); // non-indexed: face normals, used by the shadow normal bias
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 });
+  const boardMesh = new THREE.Mesh(geometry, material);
+  boardMesh.castShadow = true;
+  boardMesh.receiveShadow = true;
+
+  // Water: per tile column, SEG_X x SEG_Z cells (non-indexed), animated in place.
+  const wpos: number[] = [];
+  const animated: Array<{ i: number; base: number; x: number; z: number }> = [];
+  const vert = (x: number, y: number, z: number, interior: boolean): void => {
+    if (interior) animated.push({ i: wpos.length, base: y, x, z });
+    wpos.push(x, y, z);
+  };
+  for (let x = 0; x < width; x++) {
+    const cx = tileCenterX(map, x), y = waterY(x);
+    for (let iz = 0; iz < V2_WATER_SEG_Z; iz++) {
+      for (let ix = 0; ix < V2_WATER_SEG_X; ix++) {
+        const xa = cx - half + (ix / V2_WATER_SEG_X) * TILE_SIZE, xb = cx - half + ((ix + 1) / V2_WATER_SEG_X) * TILE_SIZE;
+        const za = zb - V2_WATER_HALF_WIDTH + (iz / V2_WATER_SEG_Z) * 2 * V2_WATER_HALF_WIDTH;
+        const zc = zb - V2_WATER_HALF_WIDTH + ((iz + 1) / V2_WATER_SEG_Z) * 2 * V2_WATER_HALF_WIDTH;
+        const inner = (xv: number, zv: number): boolean =>
+          zv > zb - V2_WATER_HALF_WIDTH + 1e-6 && zv < zb + V2_WATER_HALF_WIDTH - 1e-6 &&
+          xv > cx - half + 1e-6 && xv < cx + half - 1e-6;
+        // Up-facing winding: (xa,za) -> (xa,zc) -> (xb,za) is counter-clockwise seen from +y.
+        const quadV: Array<[number, number]> = [[xa, za], [xa, zc], [xb, zc], [xa, za], [xb, zc], [xb, za]];
+        for (const [vx, vz] of quadV) vert(vx, y, vz, inner(vx, vz));
+      }
+    }
+  }
+  const waterGeometry = new THREE.BufferGeometry();
+  const waterAttr = new THREE.Float32BufferAttribute(wpos, 3);
+  waterGeometry.setAttribute('position', waterAttr);
+  waterGeometry.computeVertexNormals();
+  const waterMaterial = new THREE.MeshStandardMaterial({
+    color: theme.water, transparent: true, opacity: 0.85, roughness: 0.15, flatShading: true,
+  });
+  const waterMesh = new THREE.Mesh(waterGeometry, waterMaterial);
+  waterMesh.receiveShadow = true;
+  waterMesh.renderOrder = 1;
+
+  const object = new THREE.Group();
+  object.name = 'board';
+  object.add(boardMesh, waterMesh);
+
+  return {
+    object,
+    update(t: number): void {
+      const arr = waterAttr.array as Float32Array;
+      for (const v of animated) {
+        arr[v.i + 1] = v.base + V2_WATER_AMPLITUDE * Math.sin(t * 1.6 + v.x * 4 + v.z * 3);
+      }
+      waterAttr.needsUpdate = true;
+    },
+    dispose(): void {
+      geometry.dispose();
+      material.dispose();
+      waterGeometry.dispose();
+      waterMaterial.dispose();
+    },
+  };
 }
 
 function createClassicBoard(map: HeightMap): BoardView {
