@@ -100,8 +100,9 @@ export const THEMES: Readonly<Record<ThemeId, ThemeDef>> = {
     rocks: [0x9a8678, 0xa49a8e],
     cloud: 0xffe6cc,
     teamTint: 0.05,
-    // D11 starting point: teal shifted toward blue to offset the warm light; tuned with scripts/v2-shots.mjs.
-    teamPaint: { A: 0xff8a3d, B: 0x2fc4c4 },
-    unitEmissive: 0,
+    // D11: teal shifted toward blue and a little self-light offset the warm low sun, so the lit teal
+    // stays within 15 degrees of #2fc4c4 (npm run shots:v2 hue check: top face about 173, sun-lit side about 190).
+    teamPaint: { A: 0xff8a3d, B: 0x14b8e4 },
+    unitEmissive: 0.12,
   },
 };
