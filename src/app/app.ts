@@ -20,7 +20,7 @@ import { createSetupHud, kindLabel } from '../ui/setup-hud';
 import type { SetupCard, SetupHud } from '../ui/setup-hud';
 import { buildUnitPanel } from './unit-panel';
 import { createScreens } from '../ui/screens';
-import type { MatchEndInfo, Screens } from '../ui/screens';
+import type { MatchEndInfo, MatchEndUnit, Screens } from '../ui/screens';
 import { allocateUnitId, battleResult, deserializeMatch, newMatch, reduce, resumeMatch, serializeMatch } from '../game/match';
 import type { MatchAction } from '../game/match';
 import {
@@ -586,13 +586,18 @@ export function startApp(root: HTMLElement): void {
 
   function matchEndInfo(m: MatchState): MatchEndInfo {
     const all = (['A', 'B'] as const).flatMap((side) => m.players[side].garage.map((u) => ({ u, side })));
-    let top: MatchEndInfo['topUnit'] = null;
-    let best: (typeof all)[number] | null = null;
-    for (const e of all) {
-      if (e.u.kills <= 0) continue;
-      if (!best || e.u.kills > best.u.kills || (e.u.kills === best.u.kills && e.u.xp > best.u.xp)) best = e;
-    }
-    if (best) top = { name: displayName(best.u), kind: kindLabel(best.u.kind), side: best.side, kills: best.u.kills };
+    const topUnits: MatchEndUnit[] = all
+      .filter((e) => e.u.kills > 0)
+      .sort((x, y) => y.u.kills - x.u.kills || y.u.xp - x.u.xp)
+      .slice(0, 3)
+      .map((e) => ({
+        name: displayName(e.u),
+        kindLabel: kindLabel(e.u.kind),
+        kind: e.u.kind,
+        side: e.side,
+        kills: e.u.kills,
+        level: e.u.level,
+      }));
     const kills = { A: 0, B: 0 };
     for (const r of m.history) for (const l of r.units) kills[l.side] += l.kills;
     return {
@@ -603,7 +608,8 @@ export function startApp(root: HTMLElement): void {
       roundsWon: { A: m.players.A.roundsWon, B: m.players.B.roundsWon },
       supply: { A: m.players.A.supply, B: m.players.B.supply },
       kills,
-      topUnit: top,
+      topUnits,
+      history: m.history,
     };
   }
 

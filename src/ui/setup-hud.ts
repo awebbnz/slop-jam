@@ -1,6 +1,7 @@
 // Setup HUD: DOM overlay (no Three.js) shown while one player arranges their squad.
 // A dumb view: renders a model and reports clicks/keys through callbacks. No game rules here.
 import type { Side, Stance, UnitKind } from '../sim/types';
+import type { PortraitFn } from './portrait';
 
 export interface SetupCard {
   /** 'g:<unitId>' for a garage unit or recruit, 't:<kind>' for a tray card. */
@@ -261,6 +262,8 @@ background:${CREAM};border:3px solid ${NAVY};border-radius:12px;font-size:13px}
 .shud .card.dim{background:#ece7da;color:#7a7f99;border-color:#8a8fa8}
 .shud .card.poor{background:#e6e1d3;color:#7a7f99;border-color:#8a8fa8}
 .shud .portrait{height:34px;border:3px solid ${NAVY};border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:18px;color:#fff;text-shadow:0 2px 0 ${NAVY}}
+.shud .portrait{overflow:hidden}
+.shud .portrait img{display:block;height:100%;width:auto;max-width:100%;object-fit:contain;image-rendering:pixelated;text-shadow:none}
 .shud .portrait.A{background:${ORANGE}}
 .shud .portrait.B{background:${TEAL}}
 .shud .cname{margin-top:3px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -332,7 +335,13 @@ const STANCES: ReadonlyArray<readonly [Stance, string]> = [
 const RING_R = 16;
 const RING_C = 2 * Math.PI * RING_R;
 
-function panelHtml(p: UnitPanelModel, side: Side): string {
+/** Pure: inner HTML of a portrait box: the unit image when the portrait function gives one, else the kind's letter. */
+export function portraitInner(kind: UnitKind, side: Side, wrecked: boolean, portrait?: PortraitFn): string {
+  const url = portrait ? portrait(kind, side, wrecked) : '';
+  return url !== '' ? `<img src="${esc(url)}" alt="${esc(kindLabel(kind))}" draggable="false">` : esc(kindLabel(kind).charAt(0));
+}
+
+function panelHtml(p: UnitPanelModel, side: Side, portrait?: PortraitFn): string {
   const xpFrac = p.nextLevelXp === null ? 1 : fraction(p.xp - p.levelXp, p.nextLevelXp - p.levelXp);
   const xpText = p.nextLevelXp === null ? 'Max level' : `${p.xp} / ${p.nextLevelXp} XP`;
   const owned =
@@ -361,7 +370,7 @@ function panelHtml(p: UnitPanelModel, side: Side): string {
       ? `<div class="usec">Level ${p.offerLevel ?? p.level} offer</div>` + p.offer.map(offerCard).join('')
       : '';
   return (
-    `<div class="uhead"><div class="portrait ${side}">${esc(kindLabel(p.kind).charAt(0))}</div>` +
+    `<div class="uhead"><div class="portrait ${side}">${portraitInner(p.kind, side, p.wrecked, portrait)}</div>` +
     `<div class="uname" title="${esc(p.name)}">${esc(p.name)}</div>` +
     `<button data-act="close" title="Close">✕</button></div>` +
     `<div>Level ${p.level} / ${p.maxLevel}${p.wrecked ? ' <span class="tag wr" style="padding:0 5px">😠 Wrecked</span>' : ''}</div>` +
@@ -373,7 +382,7 @@ function panelHtml(p: UnitPanelModel, side: Side): string {
   );
 }
 
-function cardHtml(c: SetupCard, side: Side, selected: boolean): string {
+function cardHtml(c: SetupCard, side: Side, selected: boolean, portrait?: PortraitFn): string {
   const cls = ['card'];
   if (selected) cls.push('sel');
   if (c.deployed) cls.push('dim');
@@ -394,7 +403,7 @@ function cardHtml(c: SetupCard, side: Side, selected: boolean): string {
   const x = c.discardable ? `<button class="x" data-act="discard" title="Discard">✕</button>` : '';
   return (
     `<div class="${cls.join(' ')}" data-key="${esc(c.key)}">` +
-    `<div class="portrait ${side}">${esc(kindLabel(c.kind).charAt(0))}</div>` +
+    `<div class="portrait ${side}">${portraitInner(c.kind, side, c.wrecked, portrait)}</div>` +
     `<div class="cname" title="${esc(c.name)}">${esc(c.name)}</div>` +
     (c.title !== null ? `<div class="ctitle" title="${esc(c.title)}">${esc(c.title)}</div>` : '') +
     `<div class="pips">${pips}</div>` +
@@ -407,7 +416,8 @@ function cardHtml(c: SetupCard, side: Side, selected: boolean): string {
   );
 }
 
-export function createSetupHud(root: HTMLElement, callbacks: SetupHudCallbacks): SetupHud {
+export function createSetupHud(root: HTMLElement, callbacks: SetupHudCallbacks, opts?: { portrait?: PortraitFn }): SetupHud {
+  const portrait = opts?.portrait;
   const style = document.createElement('style');
   style.textContent = CSS;
   const el = document.createElement('div');
@@ -622,7 +632,7 @@ export function createSetupHud(root: HTMLElement, callbacks: SetupHudCallbacks):
         lastPanelSig = psig;
         panelUnitId = m.unitPanel ? m.unitPanel.unitId : null;
         const scroll = panelEl.scrollTop;
-        panelEl.innerHTML = m.unitPanel ? panelHtml(m.unitPanel, m.side) : '';
+        panelEl.innerHTML = m.unitPanel ? panelHtml(m.unitPanel, m.side, portrait) : '';
         panelEl.style.display = m.unitPanel ? '' : 'none';
         panelEl.scrollTop = scroll;
       }
@@ -634,7 +644,7 @@ export function createSetupHud(root: HTMLElement, callbacks: SetupHudCallbacks):
         const scroll = trayEl.scrollLeft;
         const group = (label: string, cards: readonly SetupCard[]): string =>
           `<div class="tgrp"><div class="label">${esc(label)}</div><div class="cards">` +
-          cards.map((c) => cardHtml(c, m.side, c.key === m.selectedKey)).join('') +
+          cards.map((c) => cardHtml(c, m.side, c.key === m.selectedKey, portrait)).join('') +
           `</div></div>`;
         trayEl.innerHTML =
           group(`Garage (${m.garageCount}/${m.garageSize})`, m.garage) + '<div class="sep"></div>' + group('Recruit', m.tray);
