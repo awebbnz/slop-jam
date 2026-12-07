@@ -30,7 +30,30 @@ Ranked from hardest. "Why" is what makes it hard for an agent, not just how much
 
 ## Status and handoff
 
-**S1 to S7 are complete and on `main`.** S7 (M4b progression loop and UI) was built and merged on 2026-12-07 (awebbnz/slop-jam#9). Next: **S8 (polish and deploy, Opus)**; everything it depends on is on `main`. The S7 design choices in `07-open-questions.md` ("Decided during S7") are still for Aidan to review.
+**S1 to S7 are complete and on `main`. S8 (M5 polish and deploy, the first release) is built on branch `claude/dreamy-gauss-es7mt7`**, waiting for Aidan's review and merge (2026-12-07). Merging to `main` publishes the game to GitHub Pages once Pages is set to "GitHub Actions" in the repository settings. Next after the release: **S9 (two-device mode, Fable)**. Aidan confirmed the S7 decisions and chose the S8 tuning changes (`07-open-questions.md`, "Decided at the start of S8").
+
+### What S8 added (polish, deploy, tuning)
+- **Art pass:** procedural sprites get a stamped outer outline, cheeks and smiles; **Wrecked** units are dented, cracked, sooty and taped, with angry brows, smoke puffs and an angry-face icon (in setup and in the replay). **Portraits** of every unit on the setup cards, the upgrade panel, the results rows, the MVP block and the match end.
+- **Colour-blind markers:** a filled circle (Orange) or diamond (Teal) with a bold ring under every unit and a matching pip on its health bar (Teal's old ring was a square in world axes; it is a true diamond now).
+- **Audio:** synthesised SFX and two music loops, locked until the first click or key, mute toggle (button, M key) saved between visits; replay events become thinned sound cues.
+- **Screens:** compact results tables (portrait, name and kind, one-line status, "New title" and "Lv N" chips); a match-end finale with a round-by-round strip, a stats table (rounds won, supply left, kills, units lost, damage dealt) and the top three units.
+- **Deploy:** `.github/workflows/deploy.yml` (tests, build, GitHub Pages).
+- **Tuning (Aidan's choices):** evade reaction delay 8 ticks (was 4), +25% HP for every unit, Bigger Guns gives machine-gun bullets +1 instead of +15%, battle damage 75% (was 100%), starting supply 36 (was 30). Golden hashes regenerated; `tests/tuning-s8.test.ts` covers Bigger Guns and artillery against Bruno.
+- **Checks by the director:** `npm test` (686 tests), `npm run build`, `npm run test:browser` (Chromium matches Node for all 60 battles), a scripted Playwright match from title to match end at 1366 x 768 and 1920 x 1080 against the production build (`vite preview`) with no page or console errors; the setup message measured 20 px above the card tray at both sizes (the tray height did not change); sound unlock by click and by the M key checked in the browser.
+- **Process note:** the tuning sub-agent stopped at the account's spend limit before finishing; the director reviewed its diff, wrote the missing tests and ran the measurements below.
+
+### Findings for Aidan (after the S8 tuning)
+- **1 v 1 against a Balanced Bruno:** with the 4-tick delay artillery never hit it; now Stompy hits it 3 times and wins, Boomer hits it twice and still loses (Boomer has 56 HP).
+- **Matches are still short:** 30 scripted matches (simple squads of 4-7 units): median 3 rounds before (2-5), **4 rounds after** (3-10), target 5-8. 3 of the 30 now run to the 10-round cap: with 75% battle damage a lone 1-cost survivor costs the loser 0 supply (rounded down), so two weak squads can trade without anyone running out. Levers: income, the rounding (round up, or a minimum of 1), or battle damage back toward 100% with more starting supply.
+- **Battle length (`npm run battle:stats 100`, random 12 v 12):** median 34.8 s (was 30.5), p10 19.6 s (18.9), 10 timeouts (10), **49 of 100 in the 30-60 s target (was 40)**. With random upgrades: median 32.7 s (34 before), 7 timeouts (17), 48 in target. Better, but about half the battles are still under 30 s; real squads of 4-6 units were shorter than this in S5.
+- **Replay quirk (pre-existing):** a unit that starts a step and dies in the same tick is drawn at the step's end for its last moment (a one-tile jump under the death puff). The new numbers made it show on two test seeds, so `tests/replay-timeline.test.ts` now allows it; worth fixing in the timeline later.
+- **Sound is checked by numbers, not by ear:** every sound is non-silent and peaks below clipping, but levels and taste need a listen on real speakers.
+- The +15% damage open question (combat model 5) is settled by Bigger Guns +1 for machine guns.
+
+### Notes for S9
+- `src/audio/` and the screens are DOM-only and need no change for two devices; the replay's `onAdvance` hook drives sound from events, so a networked replay gets sound for free.
+- The setup message line still sits at `bottom:186px` above the tray; recheck if the cards change size.
+- Still no kill feed.
 
 ### What S7 added (progression loop)
 - **Offers and buying:** a unit that levels up gets an offer of up to 3 upgrades (`drawOffer`, seeded by round, unit and level). The owner buys one in their own setup from an upgrade panel (select the unit); the purchase sits in `SetupDraft.purchases`, is paid when the battle starts (so the opponent cannot read it off the supply meter), can be undone until Ready, and does not count against the deployment cap. The offer stays until used or replaced by the next level-up. `buildBattleInput` gives the sim `wrecked` first, then the canonical upgrades. Decisions the design left open are in `07-open-questions.md` "Decided during S7" for Aidan to review.
@@ -214,7 +237,7 @@ Implement every upgrade from `04-progression.md` through the hook layer, with a 
 ### S7 - M4b Progression loop (Opus)
 XP thresholds and level-ups at round end, offer of 3 cards per level-up chosen during each player's own setup turn, buying and saving offers, upkeep scaling, card UI, unit names and titles.
 
-### S8 - M5 Polish (Opus)
+### S8 - M5 Polish (Opus) - built, awaiting merge
 Sprite art pass, Wrecked visuals, audio with click-to-enable, results and match-end screens, colour-blind base markers, GitHub Pages workflow, tuning pass.
 
 ### S9 - M3 Two-device mode (Fable, after the first release)

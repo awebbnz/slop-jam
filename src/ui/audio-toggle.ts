@@ -101,22 +101,24 @@ export function createAudioToggle(
   btn.addEventListener('keydown', onPress);
   btn.addEventListener('click', onClick);
 
-  // The engine's gesture listener may unlock on this same key press before onKey runs: note the
-  // state in the capture phase, so the press that enables sound does not also mute it.
-  let lockedAtKey = false;
-  const onKeyCapture = (): void => {
-    lockedAtKey = !engine.unlocked;
-  };
+  // The engine's gesture listener unlocks on the same key press that reaches onKey (whichever
+  // listener runs first), so an M press right after the unlock is the press that enabled sound:
+  // it must not also mute.
+  let unlockedAt = -Infinity;
+  let wasUnlocked = engine.unlocked;
+  const offUnlock = engine.onChange(() => {
+    if (engine.unlocked && !wasUnlocked) unlockedAt = performance.now();
+    wasUnlocked = engine.unlocked;
+  });
   const onKey = (e: KeyboardEvent): void => {
     if (e.repeat || !isMuteKey(e)) return;
-    if (lockedAtKey) {
+    if (!engine.unlocked || performance.now() - unlockedAt < 100) {
       engine.setMuted(false);
       refresh();
       return;
     }
     engine.toggleMuted();
   };
-  window.addEventListener('keydown', onKeyCapture, true);
   window.addEventListener('keydown', onKey);
 
   return {
@@ -129,7 +131,7 @@ export function createAudioToggle(
       btn.removeEventListener('keydown', onPress);
       btn.removeEventListener('click', onClick);
       window.removeEventListener('keydown', onKey);
-      window.removeEventListener('keydown', onKeyCapture, true);
+      offUnlock();
       wrap.remove();
     },
   };

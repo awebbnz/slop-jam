@@ -262,15 +262,15 @@ export function createAudioEngine(opts: { storageKey: string; gestureTarget: Eve
       return;
     }
     unlocked = true;
-    gestureTarget.removeEventListener('pointerdown', unlock);
-    gestureTarget.removeEventListener('keydown', unlock);
+    gestureTarget.removeEventListener('pointerdown', unlock, true);
+    gestureTarget.removeEventListener('keydown', unlock, true);
     music.setPaused(muted);
     music.setMood(mood);
     emit();
   };
 
-  gestureTarget.addEventListener('pointerdown', unlock);
-  gestureTarget.addEventListener('keydown', unlock);
+  gestureTarget.addEventListener('pointerdown', unlock, true);
+  gestureTarget.addEventListener('keydown', unlock, true);
 
   const play = (id: SoundId, volume = 1, pan = 0): void => {
     if (disposed || !unlocked || muted || !ctx || !sfxBus || !noise) return;
@@ -356,8 +356,8 @@ export function createAudioEngine(opts: { storageKey: string; gestureTarget: Eve
     dispose() {
       if (disposed) return;
       disposed = true;
-      gestureTarget.removeEventListener('pointerdown', unlock);
-      gestureTarget.removeEventListener('keydown', unlock);
+      gestureTarget.removeEventListener('pointerdown', unlock, true);
+      gestureTarget.removeEventListener('keydown', unlock, true);
       music?.dispose();
       music = null;
       listeners.clear();
