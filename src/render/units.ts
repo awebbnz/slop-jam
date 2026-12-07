@@ -5,6 +5,10 @@ import type { Facing, HeightMap, Side, UnitKind } from '../sim/types';
 import { blockTopY, facingToYaw, tileCenterX, tileCenterZ } from './layout';
 import { FRAME_FOOT_ANCHOR, barFillWidth, chooseFrame, getFlashFrames, getUnitFrames, unitScale } from './sprites';
 import type { UnitFrames } from './sprites';
+import { MODEL_BUILDERS } from './models';
+import { modelYaw } from './models/types';
+import type { UnitModel } from './models/types';
+import { activeTheme, isV2, shadowsEnabled } from './style';
 
 export interface UnitSpec {
   readonly id: number;
@@ -66,6 +70,8 @@ const PIP_SIZE = 0.15;
 const ICON_SIZE = 0.24;
 const SMOKE_COUNT = 3;
 const SMOKE_PERIOD = 2.6; // seconds per puff cycle
+/** v2: tuning multiplier on the model size (unitScale / footprint). */
+const MODEL_SCALE = 1.0;
 
 /**
  * Pure: state of smoke puff `index` (0..2) at `timeSeconds` for a unit with the given phase.
@@ -164,13 +170,19 @@ function drawPuff(ctx: CanvasRenderingContext2D, s: number): void {
 
 interface Entry {
   readonly spec: UnitSpec;
-  readonly frames: UnitFrames;
   readonly group: THREE.Group;
-  readonly sprite: THREE.Sprite;
-  readonly material: THREE.SpriteMaterial;
-  readonly flashFrames: UnitFrames;
-  readonly flashSprite: THREE.Sprite;
-  readonly flashMaterial: THREE.SpriteMaterial;
+  /** Classic style only (sprites). */
+  readonly frames?: UnitFrames;
+  readonly sprite?: THREE.Sprite;
+  readonly material?: THREE.SpriteMaterial;
+  readonly flashFrames?: UnitFrames;
+  readonly flashSprite?: THREE.Sprite;
+  readonly flashMaterial?: THREE.SpriteMaterial;
+  /** v2 style only (3D model). */
+  readonly model?: UnitModel;
+  readonly holder?: THREE.Group;
+  /** v2: model height in world units (scaled), used where classic uses `scale`. */
+  readonly height: number;
   readonly hpBar: THREE.Group;
   readonly hpFill: THREE.Sprite;
   readonly shieldBar: THREE.Group;
@@ -182,9 +194,13 @@ interface Entry {
   readonly scale: number;
   readonly phase: number;
   shown: string;
+  lastT: number | null;
 }
 
+const heightCache = new Map<string, number>();
+
 export function createUnitLayer(map: HeightMap): UnitLayer {
+  const v2 = isV2();
   const object = new THREE.Group();
   const entries = new Map<number, Entry>();
 
@@ -215,14 +231,14 @@ export function createUnitLayer(map: HeightMap): UnitLayer {
     A: flat(new THREE.RingGeometry(0.4, 0.46, 32)),
     B: flat(new THREE.RingGeometry(0.49, 0.56, 4)),
   };
-  const outlineMat = new THREE.MeshBasicMaterial({ color: NAVY, depthWrite: false });
+  const outlineMat = new THREE.MeshBasicMaterial({ color: NAVY, depthWrite: false, toneMapped: false, fog: false });
   const markerMats: Record<Side, THREE.MeshBasicMaterial> = {
-    A: new THREE.MeshBasicMaterial({ color: TEAM_COLOR.A, depthWrite: false }),
-    B: new THREE.MeshBasicMaterial({ color: TEAM_COLOR.B, depthWrite: false }),
+    A: new THREE.MeshBasicMaterial({ color: TEAM_COLOR.A, depthWrite: false, toneMapped: false, fog: false }),
+    B: new THREE.MeshBasicMaterial({ color: TEAM_COLOR.B, depthWrite: false, toneMapped: false, fog: false }),
   };
   const discMats: Record<Side, THREE.MeshBasicMaterial> = {
-    A: new THREE.MeshBasicMaterial({ color: TEAM_COLOR.A, transparent: true, opacity: 0.4, depthWrite: false }),
-    B: new THREE.MeshBasicMaterial({ color: TEAM_COLOR.B, transparent: true, opacity: 0.4, depthWrite: false }),
+    A: new THREE.MeshBasicMaterial({ color: TEAM_COLOR.A, transparent: true, opacity: 0.4, depthWrite: false, toneMapped: false, fog: false }),
+    B: new THREE.MeshBasicMaterial({ color: TEAM_COLOR.B, transparent: true, opacity: 0.4, depthWrite: false, toneMapped: false, fog: false }),
   };
 
   // Screen-space icons (shared textures/materials): team pips, angry face, smoke puff.
@@ -233,13 +249,13 @@ export function createUnitLayer(map: HeightMap): UnitLayer {
   const angryTex = iconTexture(64, drawAngry);
   const puffTex = iconTexture(64, drawPuff);
   const iconMat = (map: THREE.Texture | null): THREE.SpriteMaterial | null =>
-    map ? new THREE.SpriteMaterial({ map, depthTest: false, depthWrite: false, transparent: true }) : null;
+    map ? new THREE.SpriteMaterial({ map, depthTest: false, depthWrite: false, transparent: true, toneMapped: false, fog: false }) : null;
   const pipMats: Record<Side, THREE.SpriteMaterial | null> = { A: iconMat(pipTex.A), B: iconMat(pipTex.B) };
   const angryMat = iconMat(angryTex);
 
   // Shared bar materials (flat colour sprites drawn on top of everything).
   const barMat = (color: number): THREE.SpriteMaterial =>
-    new THREE.SpriteMaterial({ color, depthTest: false, depthWrite: false, transparent: true });
+    new THREE.SpriteMaterial({ color, depthTest: false, depthWrite: false, transparent: true, toneMapped: false, fog: false });
   const barNavyMat = barMat(NAVY);
   const barEmptyMat = barMat(0x3a415f);
   const barFillMats: Record<Side, THREE.SpriteMaterial> = { A: barMat(TEAM_COLOR.A), B: barMat(TEAM_COLOR.B) };
@@ -281,15 +297,16 @@ export function createUnitLayer(map: HeightMap): UnitLayer {
 
   function disposeEntry(e: Entry): void {
     object.remove(e.group);
-    e.material.dispose();
-    e.flashMaterial.dispose();
+    e.material?.dispose();
+    e.flashMaterial?.dispose();
+    e.model?.dispose();
     for (const p of e.smoke) p.material.dispose();
   }
 
   function add(spec: UnitSpec): void {
     remove(spec.id);
     const wrecked = spec.wrecked === true;
-    const frames = getUnitFrames(spec.kind, spec.side, wrecked);
+    const frames = v2 ? undefined : getUnitFrames(spec.kind, spec.side, wrecked);
     const scale = unitScale(spec.kind);
     const group = new THREE.Group();
     const baseY = blockTopY(map, spec.x, spec.y);
@@ -312,40 +329,72 @@ export function createUnitLayer(map: HeightMap): UnitLayer {
     shadow.renderOrder = 0;
     group.add(shadow, disc, inner, outline, marker);
 
-    const material = new THREE.SpriteMaterial({
-      map: frames.back,
-      transparent: false,
-      alphaTest: 0.5,
-      depthWrite: true,
-      side: THREE.DoubleSide,
-    });
-    const sprite = new THREE.Sprite(material);
-    sprite.center.set(0.5, FRAME_FOOT_ANCHOR);
-    sprite.scale.set(scale, scale, 1);
-    sprite.position.y = 0.03;
-    group.add(sprite);
+    const heading0 = facingToYaw(spec.facing);
+    let material: THREE.SpriteMaterial | undefined;
+    let sprite: THREE.Sprite | undefined;
+    let flashFrames: UnitFrames | undefined;
+    let flashMaterial: THREE.SpriteMaterial | undefined;
+    let flashSprite: THREE.Sprite | undefined;
+    let model: UnitModel | undefined;
+    let holder: THREE.Group | undefined;
+    let height = scale;
+    if (v2) {
+      const th = activeTheme();
+      model = MODEL_BUILDERS[spec.kind](spec.side, wrecked, { teamHex: th.teamPaint[spec.side], emissive: th.unitEmissive });
+      const k = (unitScale(spec.kind) / model.footprint) * MODEL_SCALE;
+      const hkey = `${spec.kind}:${spec.side}:${wrecked ? 1 : 0}`;
+      let h = heightCache.get(hkey);
+      if (h === undefined) {
+        model.object.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(model.object);
+        h = box.isEmpty() ? model.footprint : box.max.y - box.min.y;
+        heightCache.set(hkey, h);
+      }
+      height = h * k;
+      holder = new THREE.Group();
+      holder.scale.setScalar(k);
+      holder.position.y = 0.0;
+      holder.rotation.y = modelYaw(heading0);
+      holder.add(model.object);
+      group.add(holder);
+      // Real shadows replace the blob shadow.
+      shadow.visible = !shadowsEnabled();
+    } else {
+      material = new THREE.SpriteMaterial({
+        map: frames!.back,
+        transparent: false,
+        alphaTest: 0.5,
+        depthWrite: true,
+        side: THREE.DoubleSide,
+      });
+      sprite = new THREE.Sprite(material);
+      sprite.center.set(0.5, FRAME_FOOT_ANCHOR);
+      sprite.scale.set(scale, scale, 1);
+      sprite.position.y = 0.03;
+      group.add(sprite);
 
-    // Hit flash overlay: white silhouette, same placement; nudged toward the camera to avoid z-fighting.
-    const flashFrames = getFlashFrames(spec.kind, spec.side, wrecked);
-    const flashMaterial = new THREE.SpriteMaterial({
-      map: flashFrames.back,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
-      side: THREE.DoubleSide,
-    });
-    const flashSprite = new THREE.Sprite(flashMaterial);
-    flashSprite.center.set(0.5, FRAME_FOOT_ANCHOR);
-    flashSprite.scale.set(scale, scale, 1);
-    flashSprite.renderOrder = 3;
-    flashSprite.visible = false;
-    group.add(flashSprite);
+      // Hit flash overlay: white silhouette, same placement; nudged toward the camera to avoid z-fighting.
+      flashFrames = getFlashFrames(spec.kind, spec.side, wrecked);
+      flashMaterial = new THREE.SpriteMaterial({
+        map: flashFrames.back,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+        side: THREE.DoubleSide,
+      });
+      flashSprite = new THREE.Sprite(flashMaterial);
+      flashSprite.center.set(0.5, FRAME_FOOT_ANCHOR);
+      flashSprite.scale.set(scale, scale, 1);
+      flashSprite.renderOrder = 3;
+      flashSprite.visible = false;
+      group.add(flashSprite);
+    }
 
     // Bars float above the head, in the group's local space.
-    const hpLift = scale + 0.14;
+    const hpLift = height + 0.14;
     const hp = makeBar(BAR_W, BAR_H, barFillMats[spec.side], hpLift);
     hp.group.visible = false;
     const sh = makeBar(BAR_W, SHIELD_H, shieldMat, hpLift - BAR_H / 2 - SHIELD_H / 2 - BAR_PAD);
@@ -372,7 +421,7 @@ export function createUnitLayer(map: HeightMap): UnitLayer {
       }
       if (puffTex) {
         for (let i = 0; i < SMOKE_COUNT; i++) {
-          const material = new THREE.SpriteMaterial({ map: puffTex, transparent: true, opacity: 0, depthWrite: false });
+          const material = new THREE.SpriteMaterial({ map: puffTex, transparent: true, opacity: 0, depthWrite: false, toneMapped: false, fog: false });
           const sp = new THREE.Sprite(material);
           sp.renderOrder = 4;
           group.add(sp);
@@ -391,6 +440,9 @@ export function createUnitLayer(map: HeightMap): UnitLayer {
       flashFrames,
       flashSprite,
       flashMaterial,
+      model,
+      holder,
+      height,
       hpBar: hp.group,
       hpFill: hp.fill,
       shieldBar: sh.group,
@@ -398,10 +450,11 @@ export function createUnitLayer(map: HeightMap): UnitLayer {
       pose: null,
       shadow,
       smoke,
-      heading: facingToYaw(spec.facing),
+      heading: heading0,
       scale,
       phase: spec.id * 1.7,
       shown: '',
+      lastT: null,
     };
     shadow.scale.set(scale * 0.8, 1, scale * 0.5);
     entries.set(spec.id, e);
@@ -434,32 +487,55 @@ export function createUnitLayer(map: HeightMap): UnitLayer {
         if (!pose.visible) continue;
         e.group.position.set(tileCenterX(map, pose.cx), pose.groundY, tileCenterZ(map, pose.cy));
       }
-      const { view, mirror } = chooseFrame(e.heading, cameraYaw);
-      const key = `${view}:${mirror}`;
-      if (key !== e.shown) {
-        e.material.map = e.frames[view];
-        e.material.needsUpdate = true;
-        e.flashMaterial.map = e.flashFrames[view];
-        e.flashMaterial.needsUpdate = true;
-        e.shown = key;
-      }
       const moving = pose !== null && pose.moving;
-      const s = Math.sin(timeSeconds * (moving ? MOVE_SPEED : BOB_SPEED) + e.phase);
-      let sy = 1 + (moving ? 0.07 : 0.035) * s;
-      let sx = 1 - (moving ? 0.05 : 0.025) * s;
-      let lift = moving ? 0.07 * Math.abs(s) : BOB_LIFT * (0.5 + 0.5 * s);
-      if (pose && pose.recoil > 0) {
-        const r = Math.min(1, pose.recoil);
-        sy *= 1 - 0.14 * r;
-        sx *= 1 + 0.1 * r;
-        lift *= 1 - r;
+      let spriteY = 0;
+      if (e.model && e.holder) {
+        const dt = e.lastT === null ? 0 : Math.min(0.1, Math.max(0, timeSeconds - e.lastT));
+        e.lastT = timeSeconds;
+        e.holder.rotation.y = modelYaw(e.heading);
+        e.model.update(dt, timeSeconds + e.phase, {
+          moving,
+          recoil: pose?.recoil ?? 0,
+          flash: pose?.flash ?? 0,
+          shieldFrac: pose?.shieldFrac ?? 0,
+        });
+      } else if (e.sprite && e.material && e.flashMaterial && e.frames && e.flashFrames) {
+        const { view, mirror } = chooseFrame(e.heading, cameraYaw);
+        const key = `${view}:${mirror}`;
+        if (key !== e.shown) {
+          e.material.map = e.frames[view];
+          e.material.needsUpdate = true;
+          e.flashMaterial.map = e.flashFrames[view];
+          e.flashMaterial.needsUpdate = true;
+          e.shown = key;
+        }
+        const s = Math.sin(timeSeconds * (moving ? MOVE_SPEED : BOB_SPEED) + e.phase);
+        let sy = 1 + (moving ? 0.07 : 0.035) * s;
+        let sx = 1 - (moving ? 0.05 : 0.025) * s;
+        let lift = moving ? 0.07 * Math.abs(s) : BOB_LIFT * (0.5 + 0.5 * s);
+        if (pose && pose.recoil > 0) {
+          const r = Math.min(1, pose.recoil);
+          sy *= 1 - 0.14 * r;
+          sx *= 1 + 0.1 * r;
+          lift *= 1 - r;
+        }
+        const sxm = e.scale * sx * (mirror ? -1 : 1);
+        const sym = e.scale * sy;
+        e.sprite.scale.set(sxm, sym, 1);
+        e.sprite.position.y = 0.03 + lift;
+        spriteY = e.sprite.position.y;
+        const shr = moving ? 1 - 0.1 * Math.abs(s) : 1 - 0.06 * (0.5 + 0.5 * s);
+        e.shadow.scale.set(e.scale * 0.8 * shr, 1, e.scale * 0.5 * shr);
+        if (pose && e.flashSprite) {
+          const f = pose.flash;
+          e.flashSprite.visible = f > 0;
+          if (f > 0) {
+            e.flashMaterial.opacity = Math.min(1, f);
+            e.flashSprite.scale.set(sxm, sym, 1);
+            e.flashSprite.position.y = e.sprite.position.y;
+          }
+        }
       }
-      const sxm = e.scale * sx * (mirror ? -1 : 1);
-      const sym = e.scale * sy;
-      e.sprite.scale.set(sxm, sym, 1);
-      e.sprite.position.y = 0.03 + lift;
-      const shr = moving ? 1 - 0.1 * Math.abs(s) : 1 - 0.06 * (0.5 + 0.5 * s);
-      e.shadow.scale.set(e.scale * 0.8 * shr, 1, e.scale * 0.5 * shr);
 
       for (let i = 0; i < e.smoke.length; i++) {
         const p = smokePuff(timeSeconds, i, e.phase);
@@ -467,17 +543,10 @@ export function createUnitLayer(map: HeightMap): UnitLayer {
         sp.material.opacity = p.opacity;
         sp.sprite.scale.set(p.scale, p.scale, 1);
         sp.sprite.center.set(0.5 - p.drift / p.scale, 0.5);
-        sp.sprite.position.y = e.sprite.position.y + e.scale * 0.8 + p.rise;
+        sp.sprite.position.y = spriteY + e.height * 0.8 + p.rise;
       }
 
       if (pose) {
-        const f = pose.flash;
-        e.flashSprite.visible = f > 0;
-        if (f > 0) {
-          e.flashMaterial.opacity = Math.min(1, f);
-          e.flashSprite.scale.set(sxm, sym, 1);
-          e.flashSprite.position.y = e.sprite.position.y;
-        }
         const hp = pose.hpFrac;
         e.hpBar.visible = hp !== null;
         if (hp !== null) {
