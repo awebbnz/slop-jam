@@ -30,7 +30,24 @@ Ranked from hardest. "Why" is what makes it hard for an agent, not just how much
 
 ## Status and handoff
 
-**S1 (M0), S2 (M1a sim core), S3 (M1b combat rules) and S4 (M1c battle replay) are complete.** All four are on `main` (S4 built and merged on 2026-12-06, awebbnz/slop-jam#4). Next session: **S5 on Opus** (hot-seat match loop, first playable); **start from `docs/handoff-s5.md`**, which lists the decisions to confirm first, the APIs to build on and a task plan. S6 (upgrade mechanics, Fable) can also start, as it only depends on S3.
+**S1 (M0), S2 (M1a sim core), S3 (M1b combat rules) and S4 (M1c battle replay) are complete and on `main`. S5 (M2 hot-seat match loop, first playable) was built on 2026-12-07 on branch `claude/compassionate-mccarthy-9dhqvl`, waiting for Aidan's review and merge.** Next: **S6 (upgrade mechanics, Fable)**, then **S7 (progression loop and UI, Opus)**, which needs S5 and S6 on `main`.
+
+### What S5 added (hot-seat match loop)
+- **Decisions (start of S5, recorded in `07-open-questions.md`):** loss below the cheapest deployment cost; **battle damage** (loser pays the base cost of the winner's survivors) and a **10-round cap**, because supply could otherwise never run out; garage starts empty (all units recruited from the tray); discard to make room, no refund; offers saved until the next level-up (S7); click-to-place controls; optional setup timer (off by default); MVP by kills, then damage; GitHub Pages and `localStorage` save.
+- **Modules:** `src/game/` (pure: `types.ts`, `rules.ts`, `match.ts`), `src/data/economy.ts`, `src/data/names.ts`, `src/app/app.ts` (wiring), `src/render/placement.ts` (board picking, half highlight, cursor, selection ring), `src/ui/setup-hud.ts`, `src/ui/screens.ts` (title, hand-over, battle ready, results, match end). `src/main.ts` starts the game; the old debug page is `src/debug-main.ts` at `?debug=1` (or `?seed=N&battle=1`, which `npm run replay:fps` uses). Details in `06-tech-architecture.md` "Match loop (built in S5)".
+- **Tests:** `tests/game-rules.test.ts`, `tests/match.test.ts` (every action in every wrong phase, a full round, save round trip, a scripted whole match), helper tests for the HUD, screens and placement (with a headless pick). `npm test` has 433 tests.
+- **Checks by the director:** a scripted Playwright match from title to match end at 1366 x 768 and 1920 x 1080, with "watch again" in round 1 and a page reload during round 2's second setup (resumes at that player's hand-over cover with their draft); no page or console errors. Screenshots of every phase.
+
+### Findings for Aidan (not tuned in S5)
+- **Matches are short:** scripted matches end in 3-4 rounds (target 5-8). Battle damage at 100% of the survivors' base cost snowballs quickly; `battleDamageBp` in `src/data/economy.ts` is the lever (50% would roughly double match length), and so are income and starting supply.
+- **Battles are short with real placements too:** 4-17 s in the scripted matches (squads of 4-6 units in two rows), below the 30-60 s target; consistent with combat model finding 4.
+- **Headless rendering note:** in the cloud container's software renderer, a panel `box-shadow` on a scrolling, centred panel was composited at the wrong place (a navy block over the sky). Fixed by using a thicker border instead; worth a glance on a real browser.
+
+### Notes for S7 (progression loop)
+- Level is already derived from XP at round end (`levelForXp`, thresholds in `ECONOMY.levelXp`) and `UnitRoundLine` has `levelBefore`/`levelAfter`; the results screen shows a "Level up!" tag. Offers, cards and buying go in the setup phase of each player (`03-game-flow.md` 6): add an `offers` field to `UnitRecord` and spend from `PlayerState.supply` outside the deployment cap.
+- Upgrade effects go into `UnitSetup.effects` in `buildBattleInput` (`src/game/rules.ts`), after Wrecked.
+- The phase machine has no Upgrade phase yet; offers can live inside setup, so it may not need one.
+- Setup keys in use: Enter, T, Z, Delete/Backspace/X, Esc. Camera keys: Q, E, R, F, +, -, Home (and 1-9 in the replay).
 
 ### What S4 added (battle replay)
 - **Modules:** `src/render/replay/` with `types.ts` (interfaces, time and coordinate rules), `timeline.ts` (`buildTimeline(events)`: keyframes and series from `SimEvent[]` only), `clock.ts` (t, play/pause, 1x/2x, restart, skip, seek), `player.ts` (`createReplayPlayer(parent, map, events, hudRoot)`: wires everything per frame), `effects.ts` (projectiles with arcs and trails, landing markers, bursts, damage/heal numbers, death puffs with spinning cap, XP stars, shield bubbles), `pose.ts`. `src/render/units.ts` gains `setPose` (fractional position, smooth heading, move and recoil animation, white hit-flash overlay, health and shield bars) and now places units at the centre of their 2x2 block (S1 follow-up done). `src/ui/replay-hud.ts` is the DOM HUD (controls, scrub bar, scoreboard, result banner). Details in `06-tech-architecture.md` "Battle replay".

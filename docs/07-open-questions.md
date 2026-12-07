@@ -42,6 +42,17 @@
 - **Friendly fire:** off.
 - **Landing markers:** on, visible to both players. Vision is live in the sim (lost when the spotter dies), but fired shells keep their markers.
 
+Decided at the start of S5 (2026-12-07):
+- **Loss trigger (12):** you lose at the start of your setup if your supply is below the cheapest deployment cost you have (garage units, or the cheapest recruit).
+- **Battle damage and round cap (new):** with income added before the loss check and 1-cost recruits, supply could never run out, so: the round loser also loses supply equal to the summed base cost of the winner's surviving units (draws: nobody), supply floors at 0, and a 10-round safety cap ends the match (more supply wins, equal is a draw). Numbers in `src/data/economy.ts`.
+- **Level-up offers (14):** saved until the next level-up (S7).
+- **Garage full (15):** discard a garage unit to make room, no refund.
+- **Starting roster (new):** garages start empty; every unit is recruited from the tray at base cost the first time it is fielded, then stays in the garage.
+- **Placement controls (23):** click a tray or garage card, then click a tile; click a placed unit to select it (move, stance, remove). Keys: Enter Ready, T cycle stance, Z undo, Delete/X remove, Esc cancel. Drag-to-place is an extra for later.
+- **Setup timer (new):** optional, off by default; the title screen offers Off / 60 s / 90 s, and expiry auto-Readies.
+- **Results MVP (new):** most kills, then most damage dealt, then survived, then lowest unit id, over both sides.
+- **Hosting (28) and reload (29):** GitHub Pages (deploy in S8); the match is saved to `localStorage` after every change, and a reload during a setup resumes at that player's hand-over cover with their placements kept.
+
 ## Before we build
 Needed to start the first milestones (M0 board and camera, M1 deterministic sim):
 1. **Board size and unit footprint** (19, 20): the sim grid dimensions and one-tile-per-unit rule.
@@ -68,10 +79,10 @@ Risk spikes worth doing first: cross-browser determinism of the sim; frame rate 
 9. **Deployment cap:** draft is 10 + 2 per round.
 10. **Upkeep scaling:** draft is +1 per level above 1 and +1 per 100 banked XP.
 11. **Starting supply:** draft is 30.
-12. **Loss trigger:** draft is "supply below your cheapest deployable unit at the start of setup". Or strictly 0?
+12. **Loss trigger:** decided in S5, see Decided.
 13. **Upgrade prices:** draft is 2 common, 3 class, 4 rare. Should upgrades count against the deployment cap?
-14. **Can a level-up offer be saved** for later, or must you decide immediately?
-15. **Garage full:** what happens when you reach 20 units and want a new one? Sell or discard for a refund (and what refund)?
+14. **Level-up offers:** decided in S5 (saved until the next level-up).
+15. **Garage full:** decided in S5 (discard, no refund).
 
 ## To settle on terrain
 16. **Asymmetric fairness:** the generator re-rolls boards that are too uneven (height averages, high-ground count). Are those the right checks, and should players be able to re-roll or vote on the board before the match?
@@ -86,7 +97,7 @@ Risk spikes worth doing first: cross-browser determinism of the sim; frame rate 
 
 ## Player experience
 22. Hidden placement: settled for hot-seat (hand-over screen). Commit-reveal only matters for the deferred two-device mode.
-23. Placement controls (mouse and keyboard): drag from tray vs click-select then click-tile, and which keyboard shortcuts.
+23. Placement controls: decided in S5 (see Decided).
 
 ## Art and audio
 24. Art production: hand-drawn atlas, AI-assisted, or procedural layered parts for a long time?
@@ -95,8 +106,8 @@ Risk spikes worth doing first: cross-browser determinism of the sim; frame rate 
 ## Technical
 26. Pairing UX (deferred with two-device play): is double QR scan acceptable, or add an optional small signalling fallback?
 27. Determinism: settled, whole numbers only in the sim.
-28. Hosting: GitHub Pages or other HTTPS host?
-29. Does a match need to survive a page reload?
+28. Hosting: decided in S5 (GitHub Pages).
+29. Reload survival: decided in S5 (`localStorage` after every phase).
 
 ## Naming
 30. Final game title and unit names/personalities.

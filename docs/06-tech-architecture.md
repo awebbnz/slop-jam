@@ -12,7 +12,8 @@
 ```
 src/
   sim/        pure TS, no DOM/Three: terrain generation (seeded height map), line of sight, projectile arcs, units, stats, targeting, pathfinding on a height grid, PRNG, step(), hashState()
-  game/       match state machine (phases), economy, XP/upgrade rules, round results
+  game/       match state machine (phases), economy, XP/upgrade rules, round results (pure, no DOM/Three)
+  app/        the game app: wires game/ to render/ and ui/ (phases to screens, camera, save/load)
   net/        (deferred) peer connection, pairing, protocol, commit-reveal, desync check
   render/     Three.js scene, board, camera controls, sprite atlas, VFX, replays sim events
   ui/         setup HUD, unit cards, results, menus (DOM components)
@@ -37,6 +38,13 @@ docs/         design documents
 - **Coordinates:** replay positions are tile-centre floats (`layout.ts`: tile x's centre is x, a unit block's centre is origin + 0.5, millitile m is m / 1000 - 0.5).
 - **Billboard offsets:** anything that must sit above or beside a sprite on screen (health bars) is offset with `sprite.center`, not with a world position, so camera yaw and pitch do not move it.
 - **Debug entry point:** the debug page's Battle! button (or `?seed=N&battle=1`) runs `scriptedBattle(seed, { maxTicks: 1800 })` and plays it. `window.__replay` exposes the player for scripts. `npm run replay:fps` measures frame rate at 1366 x 768 and 1920 x 1080.
+
+## Match loop (built in S5)
+- **Pure core:** `src/game/types.ts` (MatchState, PlayerState, UnitRecord, SetupDraft, BattleInput, RoundSummary), `src/game/rules.ts` (costs, cap, placement legality, recruit, discard, `buildBattleInput`, `resolveRound`, `matchEndCheck`), `src/game/match.ts` (`newMatch`, `reduce(state, action)`, `battleResult`, save/load). Economy numbers in `src/data/economy.ts`, names in `src/data/names.ts`.
+- **Phases:** handover -> setup (first) -> handover -> setup (second) -> battleReady -> battle -> results -> handover (next round) or matchEnd. The Title screen sits outside the match. Upgrades (S7) will slot in between results and the next setup.
+- **Battle once:** the second Ready simulates the battle and resolves the round immediately (garage, supply, XP, Wrecked); the replay re-runs the same input (`battleResult`, memoised), so a reload during the replay or results never applies a round twice.
+- **Sim ids:** each side's placements are sorted by unit id and interleaved, A first in odd rounds and B first in even rounds, so neither side always wins contested tiles.
+- **App:** `src/app/app.ts` owns the renderer, camera, board, placement controller (`src/render/placement.ts`), setup HUD (`src/ui/setup-hud.ts`), screens (`src/ui/screens.ts`) and replay player. It saves to `localStorage` after every state change; a reload during a setup resumes at that player's hand-over cover. `window.__game` exposes `getState`, `dispatch`, `selectCard` and `clickTile` for scripted tests. The debug page is `?debug=1` (or `?seed=N&battle=1`).
 
 ## Rendering notes
 - Orthographic-feeling perspective camera with `OrbitControls`-style limits (custom: arc-clamped mode for setup, six preset views for the replay, mouse and keyboard input).

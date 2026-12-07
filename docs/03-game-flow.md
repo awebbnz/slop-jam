@@ -14,7 +14,7 @@ Title -> Match start
 - The match seed is generated locally (and can be typed in, for replaying a board).
 - The terrain is generated from the seed and stays the same every round.
 
-## 2. Setup phase (one player at a time, about 60-90 s each, timer)
+## 2. Setup phase (one player at a time, about 60-90 s each, optional timer)
 - Which player sets up first **alternates each round**. Player A goes first in round 1.
 - The camera is locked to the 180 degree arc behind the active player's side.
 - The active player sees only their own half; the enemy half is hidden.
@@ -22,9 +22,11 @@ Title -> Match start
 - The player chooses which garage units to deploy (paying each unit's deployment cost, up to the per-round deployment cap), drags or clicks them onto their half, and can move, undeploy (refund within the same setup phase) and upgrade them.
 - Each deployed unit is given a **stance** (Aggressive, Balanced, Defensive).
 - Terrain is always visible; players plan positions around height and line of sight.
-- The player presses **Ready** (button or keyboard shortcut). Timer expiry auto-readies.
+- The player presses **Ready** (button or Enter; at least one unit placed). The setup timer is optional and off by default (title screen: Off / 60 s / 90 s); when on, expiry auto-readies.
+- Controls: click a garage or tray card, then click a tile of your half; click a placed unit to select it, then click a tile to move it, pick a stance, or remove it. Keys: Enter Ready, T cycle stance, Z undo, Delete/X remove, Esc cancel. "Repeat last setup" re-places last round's squad where it still fits.
 
 ## 3. Hand-over
+- A full-screen hand-over cover comes before **every** setup, including the first of each round, so the right player has the laptop before anything of theirs is shown.
 - After the first player is ready, a full-screen cover hides the board: "Pass to Player B". The next player clicks or presses a key to start their setup.
 - After the second player is ready, a short "Both ready, battle!" screen, then the replay starts.
 
@@ -36,7 +38,7 @@ Title -> Match start
 - Health bars, damage numbers, XP stars as kills occur.
 
 ## 5. Results
-- Banner "Player A wins the round" (or B), supply income animation (winner gets more than the loser), MVP unit highlight, list of kills and XP gained, survivors listed.
+- Banner "Player A wins the round" (or B), supply line per player (spent, income, battle damage), MVP unit highlight (most kills, then damage dealt, then survived), list of kills, damage and XP gained, survivors and Wrecked units listed.
 - Fallen units are returned as **Wrecked** (half XP, aggressive but fragile) for the next setup phase; see `02-gameplay.md`.
 - Option to watch the replay again.
 
@@ -45,8 +47,8 @@ Title -> Match start
 - Income is added, then the next Setup begins.
 
 ## 7. Match end
-- When a player runs out of supply points: victory/defeat screen with match stats (rounds, kills, top unit), a Rematch button and a back-to-title button.
+- When a player runs out of supply points (or the round cap is reached): victory/defeat screen with match stats (rounds, kills, top unit), a Rematch button and a back-to-title button.
 
 ## Edge cases
-- **Page reload:** the match state is saved to `localStorage` after each phase so a reload resumes the match (placeholder, see `07-open-questions.md`).
+- **Page reload:** the match state is saved to `localStorage` after each phase so a reload resumes the match. A reload during a setup goes back to that player's hand-over cover, keeping their placements so far (the game saves on every change, not only at phase changes).
 - **Timeout/stalemate:** 90 s battle cap, then total-HP tiebreak.
