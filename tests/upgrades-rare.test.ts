@@ -2,6 +2,7 @@
 // Mega Bomb (src/data/upgrades.ts), tested through real battles. Expected numbers come from the
 // formulas in src/sim/sim.ts (DAMAGE) and src/sim/upgrades/*.ts.
 import { describe, expect, it } from 'vitest';
+import { UNITS } from '../src/data/units';
 import { splashAmount, unitCenter } from '../src/sim/combat';
 import { isqrt, mulBp } from '../src/sim/fixed';
 import { hashState } from '../src/sim/hash';
@@ -33,9 +34,9 @@ const DAZED: EffectDef = {
     { stat: 'stun', add: 1 },
   ],
 };
-/** 10% of the hit points (zippy 25 -> 2). */
+/** 10% of the hit points (zippy 31 -> 3). */
 const FRAIL: EffectDef = { id: 'frail', mods: [{ stat: 'maxHp', addBp: -9000 }] };
-/** 5% of the hit points (pip 45 -> 2). */
+/** 5% of the hit points (pip 56 -> 2). */
 const FRAILER: EffectDef = { id: 'frailer', mods: [{ stat: 'maxHp', addBp: -9500 }] };
 /** x101 hit points. */
 const FAT: EffectDef = { id: 'fat', mods: [{ stat: 'maxHp', addBp: 100000 }] };
@@ -145,11 +146,12 @@ describe('killing_spree', () => {
     expect(stacksOf(unitById(b.state, 1), 'spree')).toBe(0);
   });
 
-  it('is additive with damage_up: 10000 + 1500 + 2000 per stack', () => {
+  it('combines with damage_up: Bigger Guns gives MG bullets +1 flat (4 -> 5), the spree adds 2000 damageBp per stack', () => {
     const { snaps, hits } = spree([ref('damage_up'), ref('killing_spree')]);
-    expect(snaps.map((s) => s.damageBp)).toEqual([13500, 15500, 17500, 17500, 17500]);
-    // floor(4 * 1.15) = 4, then 5.4 -> 5, 6.2 -> 6, 7, 7
-    expect(hits).toEqual([4, 5, 6, 7, 7]);
+    // Bigger Guns no longer touches damageBp for machine guns.
+    expect(snaps.map((s) => s.damageBp)).toEqual([12000, 14000, 16000, 16000, 16000]);
+    // floor((4 + 1) * 1.0) = 5, then 6, 7, 8, 8
+    expect(hits).toEqual([5, 6, 7, 8, 8]);
   });
 
   it('a carrier that dies in the same tick as its victim gains no stack', () => {
@@ -195,8 +197,8 @@ describe('emergency_repair', () => {
   // unless stated. Allies are hurt by setting hp directly.
   const scene = (patchFx: EffectRef[]): UnitSetup[] => [
     unit(1, 'A', 'patch', 10, 10, [...patchFx, ref('emergency_repair')]),
-    unit(2, 'A', 'zippy', 6, 10, [ref('still'), ref('dazed')]), // dx 4000: inside, 25 hp
-    unit(3, 'A', 'pip', 10, 6, [ref('still'), ref('dazed')]), // dy 4000: inside, 45 hp
+    unit(2, 'A', 'zippy', 6, 10, [ref('still'), ref('dazed')]), // dx 4000: inside
+    unit(3, 'A', 'pip', 10, 6, [ref('still'), ref('dazed')]), // dy 4000: inside
     unit(4, 'A', 'bruno', 4, 10, [ref('still'), ref('dazed')]), // dx 6000: on the edge, outside
     unit(5, 'A', 'zippy', 2, 10, [ref('still'), ref('dazed')]), // dx 8000: outside
     unit(6, 'B', 'zippy', 10, 12, [ref('still'), ref('dazed')]), // enemy, dy 2000: inside the area
@@ -204,9 +206,9 @@ describe('emergency_repair', () => {
 
   function hurtScene(patchFx: EffectRef[]): Battle {
     const b = start(rulesWith(), scene(patchFx));
-    unitById(b.state, 1).hp = 20; // the patch itself (60 max)
-    unitById(b.state, 2).hp = 15; // missing 10
-    unitById(b.state, 3).hp = 15; // missing 30
+    unitById(b.state, 1).hp = 20; // the patch itself
+    unitById(b.state, 2).hp = UNITS.zippy.maxHp - 10; // missing 10
+    unitById(b.state, 3).hp = UNITS.pip.maxHp - 30; // missing 30
     unitById(b.state, 4).hp = 100;
     unitById(b.state, 5).hp = 5;
     unitById(b.state, 6).hp = 5;
@@ -229,9 +231,9 @@ describe('emergency_repair', () => {
     const heals = ofType(b.events, 'heal');
     expect(heals.every((h) => h.sourceId === 1)).toBe(true);
     expect(heals.map((h) => [h.tick, h.targetId, h.amount, h.hp])).toEqual([
-      [200, 2, 10, 25],
-      [200, 3, 15, 30],
-      [400, 3, 15, 45],
+      [200, 2, 10, UNITS.zippy.maxHp],
+      [200, 3, 15, UNITS.pip.maxHp - 15],
+      [400, 3, 15, UNITS.pip.maxHp],
     ]);
     // proc comes before the heals of its tick
     const at200 = b.events.filter((e) => e.tick === 200 && (e.type === 'proc' || e.type === 'heal')).map((e) => e.type);
@@ -310,7 +312,7 @@ describe('recharge', () => {
       [300, 60],
     ]);
     expect(unitById(b.state, 1).shield).toBe(60);
-    expect(unitById(b.state, 1).hp).toBe(110);
+    expect(unitById(b.state, 1).hp).toBe(UNITS.shelly.maxHp);
   });
 
   it('is capped at stats.shield, 100 with thick_bubble', () => {
@@ -349,7 +351,7 @@ describe('recharge', () => {
     unitById(b.state, 1).shield = 0;
     runTo(b, 5);
     // No bubble: full damage floor(20) - armour 2 = 18.
-    expect(ofType(b.events, 'damage').filter((d) => d.targetId === 1).map((d) => [d.tick, d.amount, d.hp])).toEqual([[5, 18, 92]]);
+    expect(ofType(b.events, 'damage').filter((d) => d.targetId === 1).map((d) => [d.tick, d.amount, d.hp])).toEqual([[5, 18, UNITS.shelly.maxHp - 18]]);
     run(b, 300 - 5);
     expect(rechargeEvents(b)).toEqual([
       [100, 20],
@@ -360,7 +362,7 @@ describe('recharge', () => {
     // Bubble up: takenBp halved, floor(20 * 0.5) - 2 = 8, all absorbed by the bubble.
     expect(ofType(b.events, 'shield').filter((s) => s.absorbed > 0).map((s) => [s.tick, s.absorbed, s.shield])).toEqual([[305, 8, 52]]);
     expect(ofType(b.events, 'damage').filter((d) => d.targetId === 1)).toHaveLength(1);
-    expect(unitById(b.state, 1).hp).toBe(92);
+    expect(unitById(b.state, 1).hp).toBe(UNITS.shelly.maxHp - 18);
   });
 
   it('shieldRecharge with a custom amount and period', () => {
@@ -379,7 +381,7 @@ describe('recharge', () => {
 // ---- Iron Will -------------------------------------------------------------------------------
 
 describe('iron_will', () => {
-  // Bruno (A, id 1, 150 hp, armour 2) takes environment hits of raw 30: 28 normally.
+  // Bruno (A, id 1, armour 2) takes environment hits of raw 30: 28 normally.
   const duel = (fx: EffectRef[]): UnitSetup[] => [
     unit(1, 'A', 'bruno', 10, 8, [ref('still'), ref('dazed'), ...fx]),
     unit(2, 'B', 'zippy', 30, 20, [ref('still'), ref('dazed')]),
@@ -389,8 +391,9 @@ describe('iron_will', () => {
 
   it('hits at or above 50% hp are unchanged, below 50% takenBp is 7000; the check uses hp before the hit', () => {
     const b = start(rulesWith(hurt('h30', [30, 30, 30, 30, 30])), duel([ref('iron_will'), ref('h30')]));
+    unitById(b.state, 1).hp = 150; // threshold is half of the bruno's max hp (94)
     run(b, 30);
-    // 150 -> 122 -> 94 -> 66 (hp 94 before the third hit is >= 75: full 28) -> 47 -> 28 (19 each)
+    // 150 -> 122 -> 94 -> 66 (hp 94 before the third hit is >= 94: full 28) -> 47 -> 28 (19 each)
     expect(damageTo1(b)).toEqual([
       [28, 122],
       [28, 94],
@@ -407,8 +410,9 @@ describe('iron_will', () => {
       run(b, 5);
       return ofType(b.events, 'damage').filter((d) => d.targetId === 1)[0]!.amount;
     };
-    expect(at(75)).toBe(28);
-    expect(at(74)).toBe(19);
+    const half = UNITS.bruno.maxHp / 2;
+    expect(at(half)).toBe(28);
+    expect(at(half - 1)).toBe(19);
   });
 
   it('without the upgrade the same hits stay at 28', () => {
@@ -427,9 +431,9 @@ describe('iron_will', () => {
   });
 
   it('is additive with wrecked: takenBp 10000 + 1500 - 3000 = 8500, and 7500 with damage_reduction', () => {
-    // Wrecked lowers max hp to 120: the threshold is 60 hp.
+    // Wrecked lowers max hp to 150 (floor(188 * 0.8)): the threshold is 75 hp.
     const lone = start(rulesWith(hurt('h30', [30])), duel([ref('wrecked'), ref('iron_will'), ref('h30')]));
-    expect(unitById(lone.state, 1).stats.maxHp).toBe(120);
+    expect(unitById(lone.state, 1).stats.maxHp).toBe(150);
     unitById(lone.state, 1).hp = 59;
     run(lone, 5);
     expect(damageTo1(lone)).toEqual([[23, 36]]); // floor(30 * 0.85) - 2
@@ -439,11 +443,11 @@ describe('iron_will', () => {
     run(all, 5);
     expect(damageTo1(all)).toEqual([[20, 39]]); // floor(30 * 0.75) - 2
 
-    // At 60 hp (exactly half of 120) there is no reduction: 10000 + 1500 - 1000 = 10500.
+    // At 75 hp (exactly half of 150) there is no reduction: 10000 + 1500 - 1000 = 10500.
     const half = start(rulesWith(hurt('h30', [30])), duel([ref('wrecked'), ref('damage_reduction'), ref('iron_will'), ref('h30')]));
-    unitById(half.state, 1).hp = 60;
+    unitById(half.state, 1).hp = 75;
     run(half, 5);
-    expect(damageTo1(half)).toEqual([[29, 31]]); // floor(30 * 1.05) - 2
+    expect(damageTo1(half)).toEqual([[29, 46]]); // floor(30 * 1.05) - 2
   });
 
   it('lowHpGuard never takes takenBp below 0', () => {

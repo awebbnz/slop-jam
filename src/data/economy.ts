@@ -38,7 +38,7 @@ export interface EconomyTuning {
 }
 
 export const ECONOMY: EconomyTuning = {
-  startingSupply: 30,
+  startingSupply: 36,
   incomeWinner: 8,
   incomeLoser: 5,
   incomeDraw: 6,
@@ -50,7 +50,7 @@ export const ECONOMY: EconomyTuning = {
   repairFee: 1,
   garageSize: 20,
   deployLimit: 12,
-  battleDamageBp: 10000,
+  battleDamageBp: 7500,
   maxRounds: 10,
   levelXp: [0, 40, 120],
   setupTimerChoices: [0, 60, 90],

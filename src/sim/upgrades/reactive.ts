@@ -1,4 +1,4 @@
-// Upgrade hooks that change damage or react to it: Hot Rounds, Armour Piercing, Squad Spirit,
+// Upgrade hooks that change damage or react to it: Bigger Guns, Hot Rounds, Armour Piercing, Squad Spirit,
 // Sticky Bomb, Reactive Armour, Earthquake, Afterimage.
 // Each function returns the hooks of one effect; the numbers come from src/data/upgrades.ts.
 // Pure and deterministic: whole numbers only, no randomness needed here.
@@ -30,6 +30,27 @@ export function weaponDamage(params: WeaponDamageParams): EffectHooks {
   return {
     modifyDamageDealt(_ctx, _self, fx, hit) {
       if (hit.weapon === params.weapon) hit.dealtBp += params.addBp * fx.stacks;
+    },
+  };
+}
+
+export interface BiggerGunsParams {
+  /** Added to the hit's dealtBp for every weapon except machine guns (additive with other bonuses). */
+  readonly addBp: number;
+  /** Flat damage added to a machine-gun bullet's raw amount, before multipliers and armour. */
+  readonly mgFlat: number;
+}
+
+/**
+ * Bigger Guns: +15% damage, but machine-gun bullets get a flat bonus instead.
+ * modifyDamageDealt(ctx, self, fx, hit): if hit.weapon === 'mg', hit.amount += mgFlat * fx.stacks;
+ * else if hit.weapon !== 'effect', hit.dealtBp += addBp * fx.stacks. (A 3-damage bullet becomes 4.)
+ */
+export function biggerGuns(params: BiggerGunsParams): EffectHooks {
+  return {
+    modifyDamageDealt(_ctx, _self, fx, hit) {
+      if (hit.weapon === 'mg') hit.amount += params.mgFlat * fx.stacks;
+      else if (hit.weapon !== 'effect') hit.dealtBp += params.addBp * fx.stacks;
     },
   };
 }

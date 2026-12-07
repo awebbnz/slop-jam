@@ -1,6 +1,8 @@
 // Stat-only upgrades and the core mechanics behind them, through real battles (DEFAULT_RULES plus
 // a few test-only effects). Hook-based upgrades (cluster_shot, hot_rounds, ...) are not tested here.
 import { describe, expect, it } from 'vitest';
+import { COMBAT } from '../src/data/combat';
+import { UNITS } from '../src/data/units';
 import { flightTicks, splashAmount } from '../src/sim/combat';
 import { BP, mulBp } from '../src/sim/fixed';
 import { DEFAULT_RULES } from '../src/sim/rules';
@@ -37,7 +39,7 @@ const hurt = (amount: number): EffectDef => ({
   id: `hurt${amount}`,
   hooks: { onBattleStart: (ctx, self) => void ctx.damage({ sourceId: self.id, targetId: self.id, amount, weapon: 'effect' }) },
 });
-/** Test-only: the carrier takes 20 damage once, at tick 60. */
+/** Test-only: the carrier takes 25 damage once, at tick 60 (a zippy: 31 -> 6, below 30%). */
 const HURT_LATE: EffectDef = {
   id: 'hurt_late',
   periodTicks: 60,
@@ -45,7 +47,7 @@ const HURT_LATE: EffectDef = {
     onPeriodic: (ctx, self, fx) => {
       if (fx.counter !== 0) return;
       fx.counter = 1;
-      ctx.damage({ sourceId: self.id, targetId: self.id, amount: 20, weapon: 'effect' });
+      ctx.damage({ sourceId: self.id, targetId: self.id, amount: 25, weapon: 'effect' });
     },
   },
 };
@@ -99,16 +101,18 @@ function startOf(kind: UnitKind, effects: (string | EffectRef)[]): UnitState {
 
 describe('stat-only upgrades: stats at battle start', () => {
   it('hp_up: +20% max hp, and hp starts at the new max', () => {
-    for (const [kind, base, up] of [['zippy', 25, 30], ['pip', 45, 54], ['bruno', 150, 180]] as const) {
+    for (const kind of ['zippy', 'pip', 'bruno'] as const) {
+      const base = UNITS[kind].maxHp;
+      const up = Math.floor((base * 12000) / 10000);
       expect(startOf(kind, []).stats.maxHp).toBe(base);
       const u = startOf(kind, ['hp_up']);
       expect(u.stats.maxHp).toBe(up);
       expect(u.hp).toBe(up);
     }
   });
-  it('damage_up: damageBp 11500', () => {
+  it('damage_up: no damageBp stat mod any more (Bigger Guns is a hook: +15%, machine guns +1 flat)', () => {
     expect(startOf('zippy', []).stats.damageBp).toBe(10000);
-    expect(startOf('zippy', ['damage_up']).stats.damageBp).toBe(11500);
+    expect(startOf('zippy', ['damage_up']).stats.damageBp).toBe(10000);
   });
   it('speed_up: +30 millitiles per tick', () => {
     expect(startOf('zippy', ['speed_up']).stats.speed).toBe(350);
@@ -125,9 +129,9 @@ describe('stat-only upgrades: stats at battle start', () => {
   it('damage_reduction: damageTakenBp 9000', () => {
     expect(startOf('pip', ['damage_reduction']).stats.damageTakenBp).toBe(9000);
   });
-  it('quick_reflexes: evadeDelay 4 -> 2', () => {
-    expect(startOf('pip', []).stats.evadeDelay).toBe(4);
-    expect(startOf('pip', ['quick_reflexes']).stats.evadeDelay).toBe(2);
+  it('quick_reflexes: evadeDelay halved (8 -> 4)', () => {
+    expect(startOf('pip', []).stats.evadeDelay).toBe(COMBAT.evadeDelayTicks);
+    expect(startOf('pip', ['quick_reflexes']).stats.evadeDelay).toBe(Math.floor(COMBAT.evadeDelayTicks / 2));
   });
   it('tough_plating: splashTakenBp 8500', () => {
     expect(startOf('pip', ['tough_plating']).stats.splashTakenBp).toBe(8500);
@@ -188,17 +192,18 @@ describe('stat-only upgrades: stats at battle start', () => {
 
 describe('percentages are additive', () => {
   it('hp_up plus wrecked: floor(maxHp * (10000 + 2000 - 2000) / 10000)', () => {
-    for (const [kind, base] of [['pip', 45], ['bruno', 150], ['stompy', 260]] as const) {
+    for (const kind of ['pip', 'bruno', 'stompy'] as const) {
+      const base = UNITS[kind].maxHp;
       const u = startOf(kind, ['wrecked', 'hp_up']);
       expect(u.stats.maxHp).toBe(Math.floor((base * (10000 + 2000 - 2000)) / 10000));
       expect(u.hp).toBe(u.stats.maxHp);
     }
-    // multiplied it would be floor(floor(45 * 1.2) * 0.8) = 43
-    expect(startOf('pip', ['wrecked', 'hp_up']).stats.maxHp).toBe(45);
+    // multiplied it would be floor(floor(56 * 1.2) * 0.8) = 53; added it is 56
+    expect(startOf('pip', ['wrecked', 'hp_up']).stats.maxHp).toBe(UNITS.pip.maxHp);
   });
-  it('damage_up plus wrecked: damageBp 12500', () => {
-    expect(startOf('pip', ['wrecked', 'damage_up']).stats.damageBp).toBe(12500);
-    expect(startOf('pip', ['damage_up', 'wrecked']).stats.damageBp).toBe(12500);
+  it('damage_up plus wrecked: damageBp 11000 (Bigger Guns acts through its hook, not the stat)', () => {
+    expect(startOf('pip', ['wrecked', 'damage_up']).stats.damageBp).toBe(11000);
+    expect(startOf('pip', ['damage_up', 'wrecked']).stats.damageBp).toBe(11000);
   });
   it('damage_reduction plus wrecked: damageTakenBp 10500', () => {
     expect(startOf('pip', ['wrecked', 'damage_reduction']).stats.damageTakenBp).toBe(10500);
@@ -208,7 +213,7 @@ describe('percentages are additive', () => {
 // ---- 2. behaviour ----------------------------------------------------------------------------
 
 describe('damage_up', () => {
-  it('changes MG damage events by the formula (damage_up + wrecked on a Pip: 4 -> 5)', () => {
+  it('gives MG bullets +1 flat before the multipliers (Pip: 4 -> 5; with wrecked floor(5 * 1.1) = 5)', () => {
     const expected = (base: number, dealt: number) => Math.max(1, Math.floor((Math.floor((base * dealt) / BP) * BP) / BP));
     const dmg = (fx: string[]): number[] => {
       const { events } = run([unit(1, 'A', 'pip', 10, 8, ['still', ...fx]), unit(2, 'B', 'patch', 10, 12, ['still'])], 40);
@@ -219,10 +224,10 @@ describe('damage_up', () => {
     expect(new Set(plain)).toEqual(new Set([4]));
     const both = dmg(['damage_up', 'wrecked']);
     expect(both.length).toBeGreaterThan(3);
-    expect(new Set(both)).toEqual(new Set([expected(4, 12500)]));
-    expect(expected(4, 12500)).toBe(5);
-    // damage_up alone: floor(4 * 1.15) = 4
-    expect(new Set(dmg(['damage_up']))).toEqual(new Set([expected(4, 11500)]));
+    expect(new Set(both)).toEqual(new Set([expected(4 + 1, 11000)]));
+    expect(expected(4 + 1, 11000)).toBe(5);
+    // damage_up alone: 4 + 1, not floor(4 * 1.15) = 4
+    expect(new Set(dmg(['damage_up']))).toEqual(new Set([5]));
   });
   it('raises missile damage: a Bruno missile at the blast centre does floor(8 * 1.15) = 9 instead of 8', () => {
     const dmg = (fx: string[]): number[] => {
@@ -392,10 +397,10 @@ describe('hit_and_run', () => {
       59,
     );
     const u = unitById(state, 1);
-    expect(u.hp).toBe(25);
+    expect(u.hp).toBe(UNITS.zippy.maxHp);
     expect(cheb(u)).toBeGreaterThan(1);
     for (let i = 0; i < 100; i++) events.push(...step(world, state));
-    expect(u.hp).toBe(5);
+    expect(u.hp).toBe(UNITS.zippy.maxHp - 25);
     expect(cheb(u)).toBeLessThanOrEqual(1);
     const at = [u.x, u.y];
     expect(u.moveCost).toBe(0);
@@ -407,7 +412,7 @@ describe('hit_and_run', () => {
   it('without the upgrade the same zippy stays where it was engaged', () => {
     const { state, world } = run([unit(1, 'A', 'zippy', 10, 8, ['hurt_late']), unit(2, 'B', 'patch', 10, 16, ['still'])], 160);
     void world;
-    expect(unitById(state, 1).hp).toBe(5);
+    expect(unitById(state, 1).hp).toBe(UNITS.zippy.maxHp - 25);
     expect(cheb(unitById(state, 1))).toBeGreaterThan(1);
   });
 
@@ -428,7 +433,7 @@ describe('hit_and_run', () => {
       const ev = step(world, state);
       if (u.hp * BP < u.stats.maxHp * 3000 && u.moveCost > 0 && fires(ev, 1).length > 0) firedWhileRetreating++;
     }
-    expect(u.hp).toBe(5);
+    expect(u.hp).toBe(UNITS.zippy.maxHp - 25);
     expect(firedWhileRetreating).toBeGreaterThan(0);
   });
 });

@@ -614,10 +614,11 @@ describe('resolveRound', () => {
     // Winner A income 8, survivors: bruno (3). B loses 3.
     expect(summary.sides.A.income).toBe(8);
     expect(summary.sides.B.income).toBe(5);
-    expect(summary.sides.B.damage).toBe(3);
+    const dmg = Math.floor((ECONOMY.battleDamageBp * UNITS.bruno.cost) / 10000); // 3 at 100%, 2 at 75%
+    expect(summary.sides.B.damage).toBe(dmg);
     expect(summary.sides.A.damage).toBe(0);
     expect(np.A.supply).toBe(20 - 10 + 8);
-    expect(np.B.supply).toBe(20 - 10 + 5 - 3);
+    expect(np.B.supply).toBe(20 - 10 + 5 - dmg);
     expect(np.A.roundsWon).toBe(1);
     expect(np.B.roundsWon).toBe(0);
     expect(summary.sides.A).toMatchObject({ fielded: 2, survivors: 1, supplyBefore: 20, supplyAfter: 18 });
@@ -675,9 +676,10 @@ describe('resolveRound', () => {
     const da2 = ok(placeUnit(ctxOf(poor), emptyDraft('A'), 1, 0, 0));
     const b2 = buildBattleInput(1, 1, { A: poor, B: pb }, { A: da2, B: db });
     const r2 = resolveRound(1, { A: poor, B: pb }, { A: da2, B: db }, b2, win);
-    // 5 - 5 + 5 - damage (zippy cost 1) = 4
-    expect(r2.summary.sides.A.damage).toBe(UNITS.zippy.cost);
-    expect(r2.players.A.supply).toBe(4);
+    // 5 - 5 + 5 - damage (zippy cost 1 at battleDamageBp 7500 rounds down to 0)
+    const zippyDamage = Math.floor((ECONOMY.battleDamageBp * UNITS.zippy.cost) / 10000);
+    expect(r2.summary.sides.A.damage).toBe(zippyDamage);
+    expect(r2.players.A.supply).toBe(5 - zippyDamage);
     const heavy: EconomyTuning = { ...ECONOMY, battleDamageBp: 10000 * 20 };
     const r3 = resolveRound(1, { A: poor, B: pb }, { A: da2, B: db }, b2, win, heavy);
     expect(r3.players.A.supply).toBe(0);

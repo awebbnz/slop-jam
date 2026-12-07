@@ -5,6 +5,7 @@
 import {
   afterimage,
   armourPiercing,
+  biggerGuns,
   earthquake,
   killStack,
   lowHpGuard,
@@ -61,7 +62,7 @@ function up(
 export const UPGRADES: readonly UpgradeDef[] = [
   // ---- Common (all units) ----------------------------------------------------------------------
   up('common', 'hp_up', 'Reinforced Hull', '+20% HP', UNIT_KINDS, { mods: [{ stat: 'maxHp', addBp: 2000 }] }),
-  up('common', 'damage_up', 'Bigger Guns', '+15% damage', ARMED, { mods: [{ stat: 'damageBp', addBp: 1500 }] }),
+  up('common', 'damage_up', 'Bigger Guns', '+15% damage (machine guns +1)', ARMED, { hooks: biggerGuns({ addBp: 1500, mgFlat: 1 }) }),
   /** +0.6 tiles/s = 30 millitiles per tick. */
   up('common', 'speed_up', 'Turbo', '+0.6 move speed', UNIT_KINDS, { mods: [{ stat: 'speed', add: 30 }] }),
   up('common', 'range_up', 'Long Barrel', '+2 range', UNIT_KINDS, {

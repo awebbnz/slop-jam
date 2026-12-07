@@ -15,8 +15,8 @@ interface Golden {
 import goldenRaw from './golden/sim-hashes.json?raw';
 const golden = JSON.parse(goldenRaw) as Golden;
 const simSources = import.meta.glob<string>('../src/sim/**/*.ts', { query: '?raw', import: 'default', eager: true });
-// Measured: 22 of 40 seeds end by elimination within 600 ticks; threshold set a few below.
-const MIN_ELIMINATED = 18;
+// Measured: 14 of 40 seeds end by elimination within 600 ticks (22 before S8 tuning: 22 -> 14); threshold set a few below.
+const MIN_ELIMINATED = 11;
 const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
 
 const t0 = performance.now();

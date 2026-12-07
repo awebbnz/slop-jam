@@ -24,7 +24,7 @@ export const COMBAT: CombatTuning = {
   /** Hooks may trigger damage that triggers hooks; beyond this nesting depth hooks are skipped. */
   maxHookDepth: 4,
   /** Reaction delay before a unit evades a landing marker, in ticks. */
-  evadeDelayTicks: 4,
+  evadeDelayTicks: 8,
   /** How far (tiles, Chebyshev) an evading unit searches for a safe block. */
   evadeSearchRadius: 4,
   /** Aggressive units evade only below 50% HP or when the shell alone is lethal. */
