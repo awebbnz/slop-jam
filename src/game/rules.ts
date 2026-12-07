@@ -4,7 +4,10 @@
 // Numbers come from src/data/economy.ts; every function takes the tuning as a last optional argument.
 import { ECONOMY } from '../data/economy';
 import type { EconomyTuning } from '../data/economy';
-import type { HeightMap, Side, SimEvent, SimResult, Stance, UnitKind, Winner } from '../sim/types';
+import { UNIT_NAMES } from '../data/names';
+import { UNITS } from '../data/units';
+import { createPrng } from '../sim/prng';
+import type { HeightMap, Side, SimEvent, SimResult, Stance, UnitKind, UnitSetup, Winner } from '../sim/types';
 import type {
   BattleInput,
   DraftBudget,
@@ -14,6 +17,7 @@ import type {
   SetupDraft,
   SetupError,
   SetupResult,
+  SideRoundLine,
   UnitRecord,
   UnitRoundLine,
 } from './types';
@@ -31,22 +35,31 @@ export interface SetupContext {
 
 /** Highest level whose levelXp threshold xp reaches (1-based). */
 export function levelForXp(xp: number, econ: EconomyTuning = ECONOMY): number {
-  throw new Error('not implemented');
+  let level = 1;
+  for (let i = 0; i < econ.levelXp.length; i++) {
+    if (xp >= econ.levelXp[i]!) level = i + 1;
+  }
+  return level;
 }
 
 /** UNITS[kind].cost + levelSurcharge * (level - 1) + xpSurcharge * floor(xp / xpSurchargeStep) + (wrecked ? repairFee : 0). */
 export function deploymentCost(unit: UnitRecord, econ: EconomyTuning = ECONOMY): number {
-  throw new Error('not implemented');
+  return (
+    UNITS[unit.kind].cost +
+    econ.levelSurcharge * (unit.level - 1) +
+    econ.xpSurcharge * Math.floor(unit.xp / econ.xpSurchargeStep) +
+    (unit.wrecked ? econ.repairFee : 0)
+  );
 }
 
 /** Base cost of a new recruit of this kind (UNITS[kind].cost). */
 export function recruitCost(kind: UnitKind): number {
-  throw new Error('not implemented');
+  return UNITS[kind].cost;
 }
 
 /** capBase + capPerRound * (round - 1). */
 export function deployCap(round: number, econ: EconomyTuning = ECONOMY): number {
-  throw new Error('not implemented');
+  return econ.capBase + econ.capPerRound * (round - 1);
 }
 
 /**
@@ -54,28 +67,37 @@ export function deployCap(round: number, econ: EconomyTuning = ECONOMY): number 
  * the cheapest recruit cost (a full garage can always discard to make room).
  */
 export function cheapestCost(player: PlayerState, econ: EconomyTuning = ECONOMY): number {
-  throw new Error('not implemented');
+  let min = Infinity;
+  for (const kind of Object.keys(UNITS) as UnitKind[]) {
+    min = Math.min(min, UNITS[kind].cost);
+  }
+  for (const u of player.garage) min = Math.min(min, deploymentCost(u, econ));
+  return min;
 }
 
 /** Loss check at the start of a setup: supply below cheapestCost. */
 export function isBroke(player: PlayerState, econ: EconomyTuning = ECONOMY): boolean {
-  throw new Error('not implemented');
+  return player.supply < cheapestCost(player, econ);
 }
 
 // ---- Round order and seeds -------------------------------------------------------------------
 
 /** A sets up first in odd rounds, B in even rounds. */
 export function firstSideForRound(round: number): Side {
-  throw new Error('not implemented');
+  return round % 2 === 1 ? 'A' : 'B';
 }
 
 export function otherSide(side: Side): Side {
-  throw new Error('not implemented');
+  return side === 'A' ? 'B' : 'A';
 }
 
 /** Round seed from the match seed and round with integer maths only (Math.imul, >>> 0). uint32. Different rounds give different seeds. */
 export function roundSeed(matchSeed: number, round: number): number {
-  throw new Error('not implemented');
+  // Offset by a multiple of an odd constant (distinct per round mod 2^32), then a bijective finaliser.
+  let h = (matchSeed + Math.imul(round, 0x9e3779b1)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+  return (h ^ (h >>> 16)) >>> 0;
 }
 
 /**
@@ -84,31 +106,62 @@ export function roundSeed(matchSeed: number, round: number): number {
  * name is used, return the drawn name with a number suffix (" 2", " 3", ...) that is not in `used`.
  */
 export function pickName(matchSeed: number, unitId: number, used: readonly string[]): string {
-  throw new Error('not implemented');
+  const prng = createPrng((matchSeed ^ Math.imul(unitId, 0x9e3779b1)) >>> 0);
+  const n = UNIT_NAMES.length;
+  const start = prng.int(n);
+  for (let i = 0; i < n; i++) {
+    const name = UNIT_NAMES[(start + i) % n]!;
+    if (!used.includes(name)) return name;
+  }
+  const base = UNIT_NAMES[start]!;
+  let k = 2;
+  while (used.includes(`${base} ${k}`)) k++;
+  return `${base} ${k}`;
 }
 
 // ---- Drafts ----------------------------------------------------------------------------------
 
 export function emptyDraft(side: Side): SetupDraft {
-  throw new Error('not implemented');
+  return { side, placements: [], recruits: [], discarded: [] };
 }
 
 /** The player's units as the draft sees them: garage minus discarded, plus recruits, ascending id. */
 export function draftUnits(player: PlayerState, draft: SetupDraft): UnitRecord[] {
-  throw new Error('not implemented');
+  const units = player.garage.filter((u) => !draft.discarded.includes(u.id)).concat(draft.recruits);
+  return units.sort((a, b) => a.id - b.id);
 }
 
 export function findPlacement(draft: SetupDraft, unitId: number): Placement | undefined {
-  throw new Error('not implemented');
+  return draft.placements.find((p) => p.unitId === unitId);
 }
 
 /** Placement whose 2x2 block covers tile (tx, ty), if any. */
 export function placementAtTile(draft: SetupDraft, tx: number, ty: number): Placement | undefined {
-  throw new Error('not implemented');
+  return draft.placements.find((p) => tx >= p.x && tx < p.x + 2 && ty >= p.y && ty < p.y + 2);
+}
+
+function spentOf(player: PlayerState, draft: SetupDraft, econ: EconomyTuning): number {
+  const units = draftUnits(player, draft);
+  let spent = 0;
+  for (const p of draft.placements) {
+    const u = units.find((r) => r.id === p.unitId);
+    if (u) spent += deploymentCost(u, econ);
+  }
+  return spent;
 }
 
 export function draftBudget(ctx: SetupContext, draft: SetupDraft, econ: EconomyTuning = ECONOMY): DraftBudget {
-  throw new Error('not implemented');
+  const spent = spentOf(ctx.player, draft, econ);
+  const cap = deployCap(ctx.round, econ);
+  return {
+    spent,
+    cap,
+    left: Math.min(cap, ctx.player.supply) - spent,
+    deployed: draft.placements.length,
+    deployLimit: econ.deployLimit,
+    garageCount: draftUnits(ctx.player, draft).length,
+    garageSize: econ.garageSize,
+  };
 }
 
 /**
@@ -116,12 +169,43 @@ export function draftBudget(ctx: SetupContext, draft: SetupDraft, econ: EconomyT
  * A owns rows 0 .. height/2 - 1, B owns rows height/2 .. height - 1; columns 0 .. width - 1.
  */
 export function blockInHalf(map: HeightMap, side: Side, x: number, y: number): boolean {
-  throw new Error('not implemented');
+  if (x < 0 || x > map.width - 2) return false;
+  const half = map.height / 2;
+  if (side === 'A') return y >= 0 && y + 1 <= half - 1;
+  return y >= half && y + 1 <= map.height - 1;
 }
 
 /** Two 2x2 blocks with these origins share a tile. */
 export function blocksOverlap(ax: number, ay: number, bx: number, by: number): boolean {
-  throw new Error('not implemented');
+  return Math.abs(ax - bx) < 2 && Math.abs(ay - by) < 2;
+}
+
+function fail(error: SetupError): SetupResult {
+  return { ok: false, error };
+}
+
+function placeImpl(
+  ctx: SetupContext,
+  draft: SetupDraft,
+  unitId: number,
+  x: number,
+  y: number,
+  stance: Stance | undefined,
+  econ: EconomyTuning,
+): SetupResult {
+  const units = draftUnits(ctx.player, draft);
+  const unit = units.find((u) => u.id === unitId);
+  if (!unit) return fail('unknown-unit');
+  if (findPlacement(draft, unitId)) return fail('already-placed');
+  if (!blockInHalf(ctx.map, draft.side, x, y)) return fail('out-of-half');
+  if (draft.placements.some((p) => blocksOverlap(p.x, p.y, x, y))) return fail('overlap');
+  if (draft.placements.length >= econ.deployLimit) return fail('over-deploy-limit');
+  const spent = spentOf(ctx.player, draft, econ);
+  const cost = deploymentCost(unit, econ);
+  if (spent + cost > deployCap(ctx.round, econ)) return fail('over-cap');
+  if (spent + cost > ctx.player.supply) return fail('over-supply');
+  const placement: Placement = { unitId, x, y, stance: stance ?? unit.stance };
+  return { ok: true, draft: { ...draft, placements: [...draft.placements, placement] } };
 }
 
 /**
@@ -130,7 +214,7 @@ export function blocksOverlap(ax: number, ay: number, bx: number, by: number): b
  * placement), over-deploy-limit, over-cap (spent + cost > cap), over-supply (spent + cost > supply).
  */
 export function placeUnit(ctx: SetupContext, draft: SetupDraft, unitId: number, x: number, y: number, stance?: Stance): SetupResult {
-  throw new Error('not implemented');
+  return placeImpl(ctx, draft, unitId, x, y, stance, ECONOMY);
 }
 
 /**
@@ -148,27 +232,60 @@ export function recruitAndPlace(
   y: number,
   econ: EconomyTuning = ECONOMY,
 ): SetupResult {
-  throw new Error('not implemented');
+  if (draftUnits(ctx.player, draft).length >= econ.garageSize) return fail('garage-full');
+  const record: UnitRecord = {
+    id: unitId,
+    kind,
+    name,
+    level: 1,
+    xp: 0,
+    wrecked: false,
+    stance: 'balanced',
+    kills: 0,
+    battles: 0,
+  };
+  const withRecruit: SetupDraft = { ...draft, recruits: [...draft.recruits, record] };
+  return placeImpl(ctx, withRecruit, unitId, x, y, undefined, econ);
 }
 
 /** Move a placed unit to a new origin. Errors: not-placed, out-of-half, overlap (ignoring itself). */
 export function moveUnit(ctx: SetupContext, draft: SetupDraft, unitId: number, x: number, y: number): SetupResult {
-  throw new Error('not implemented');
+  const existing = findPlacement(draft, unitId);
+  if (!existing) return fail('not-placed');
+  if (!blockInHalf(ctx.map, draft.side, x, y)) return fail('out-of-half');
+  if (draft.placements.some((p) => p.unitId !== unitId && blocksOverlap(p.x, p.y, x, y))) return fail('overlap');
+  const placements = draft.placements.map((p) => (p.unitId === unitId ? { ...p, x, y } : p));
+  return { ok: true, draft: { ...draft, placements } };
 }
 
 /** Take a placed unit back off the board (refund). A recruit is dropped from draft.recruits too. Error: not-placed. */
 export function removePlacement(draft: SetupDraft, unitId: number): SetupResult {
-  throw new Error('not implemented');
+  if (!findPlacement(draft, unitId)) return fail('not-placed');
+  return {
+    ok: true,
+    draft: {
+      ...draft,
+      placements: draft.placements.filter((p) => p.unitId !== unitId),
+      recruits: draft.recruits.filter((r) => r.id !== unitId),
+    },
+  };
 }
 
 /** Change a placed unit's stance. Error: not-placed. */
 export function setStance(draft: SetupDraft, unitId: number, stance: Stance): SetupResult {
-  throw new Error('not implemented');
+  if (!findPlacement(draft, unitId)) return fail('not-placed');
+  return {
+    ok: true,
+    draft: { ...draft, placements: draft.placements.map((p) => (p.unitId === unitId ? { ...p, stance } : p)) },
+  };
 }
 
 /** Discard an unplaced garage unit (not a recruit) to make room; no refund. Errors: unknown-unit, already-placed. */
 export function discardUnit(player: PlayerState, draft: SetupDraft, unitId: number): SetupResult {
-  throw new Error('not implemented');
+  const inGarage = player.garage.some((u) => u.id === unitId) && !draft.discarded.includes(unitId);
+  if (!inGarage) return fail('unknown-unit');
+  if (findPlacement(draft, unitId)) return fail('already-placed');
+  return { ok: true, draft: { ...draft, discarded: [...draft.discarded, unitId] } };
 }
 
 /**
@@ -177,12 +294,18 @@ export function discardUnit(player: PlayerState, draft: SetupDraft, unitId: numb
  * ones that fail any check are skipped. Starts from `draft` (normally emptyDraft).
  */
 export function repeatLastPlacements(ctx: SetupContext, draft: SetupDraft, econ: EconomyTuning = ECONOMY): SetupDraft {
-  throw new Error('not implemented');
+  let current = draft;
+  for (const p of ctx.player.lastPlacements) {
+    if (!ctx.player.garage.some((u) => u.id === p.unitId)) continue;
+    const res = placeImpl(ctx, current, p.unitId, p.x, p.y, p.stance, econ);
+    if (res.ok) current = res.draft;
+  }
+  return current;
 }
 
 /** Manual Ready needs at least one placement ('no-units'). Timer auto-Ready skips this check. */
 export function canReady(draft: SetupDraft): SetupError | null {
-  throw new Error('not implemented');
+  return draft.placements.length === 0 ? 'no-units' : null;
 }
 
 // ---- Battle ----------------------------------------------------------------------------------
@@ -200,17 +323,69 @@ export function buildBattleInput(
   players: Readonly<Record<Side, PlayerState>>,
   drafts: Readonly<Record<Side, SetupDraft>>,
 ): BattleInput {
-  throw new Error('not implemented');
+  const sorted = (side: Side) =>
+    [...drafts[side].placements].sort((a, b) => a.unitId - b.unitId).map((p) => ({ side, p }));
+  const lists: Record<Side, { side: Side; p: Placement }[]> = { A: sorted('A'), B: sorted('B') };
+  const first = firstSideForRound(round);
+  const second = otherSide(first);
+  const order: { side: Side; p: Placement }[] = [];
+  const n = Math.max(lists.A.length, lists.B.length);
+  for (let i = 0; i < n; i++) {
+    const a = lists[first][i];
+    const b = lists[second][i];
+    if (a) order.push(a);
+    if (b) order.push(b);
+  }
+  const recordsBySide: Record<Side, UnitRecord[]> = {
+    A: draftUnits(players.A, drafts.A),
+    B: draftUnits(players.B, drafts.B),
+  };
+  const units: UnitSetup[] = [];
+  const simIds: number[] = [];
+  const recordIds: number[] = [];
+  order.forEach(({ side, p }, i) => {
+    const rec = recordsBySide[side].find((r) => r.id === p.unitId);
+    const simId = i + 1;
+    units.push({
+      id: simId,
+      side,
+      kind: rec ? rec.kind : 'zippy',
+      x: p.x,
+      y: p.y,
+      stance: p.stance,
+      effects: rec && rec.wrecked ? [{ id: 'wrecked', stacks: 1 }] : [],
+    });
+    simIds.push(simId);
+    recordIds.push(p.unitId);
+  });
+  return { roundSeed: roundSeed(matchSeed, round), units, simIds, recordIds };
 }
 
 /** Total damage dealt per source sim id (sum of `damage` events' amount). */
 export function damageBySource(events: readonly SimEvent[]): Map<number, number> {
-  throw new Error('not implemented');
+  const map = new Map<number, number>();
+  for (const e of events) {
+    if (e.type === 'damage') map.set(e.sourceId, (map.get(e.sourceId) ?? 0) + e.amount);
+  }
+  return map;
 }
 
 /** MVP: most kills, then most damage, then survived, then lowest unitId. null for an empty list. */
 export function pickMvp(lines: readonly UnitRoundLine[]): number | null {
-  throw new Error('not implemented');
+  let best: UnitRoundLine | null = null;
+  for (const l of lines) {
+    if (best === null) {
+      best = l;
+      continue;
+    }
+    let better: boolean;
+    if (l.kills !== best.kills) better = l.kills > best.kills;
+    else if (l.damage !== best.damage) better = l.damage > best.damage;
+    else if (l.survived !== best.survived) better = l.survived;
+    else better = l.unitId < best.unitId;
+    if (better) best = l;
+  }
+  return best ? best.unitId : null;
 }
 
 /**
@@ -234,7 +409,117 @@ export function resolveRound(
   result: SimResult,
   econ: EconomyTuning = ECONOMY,
 ): { players: Record<Side, PlayerState>; summary: RoundSummary } {
-  throw new Error('not implemented');
+  const winner = result.winner;
+  const damageBySim = damageBySource(result.events);
+
+  // record id -> sim id
+  const simIdOf = new Map<number, number>();
+  battle.recordIds.forEach((rid, i) => simIdOf.set(rid, battle.simIds[i]!));
+  const outcomeOf = (simId: number | undefined) =>
+    simId === undefined ? undefined : result.outcomes.find((o) => o.id === simId);
+
+  const lines: UnitRoundLine[] = [];
+  const newPlayers = {} as Record<Side, PlayerState>;
+  const sideInfo: Record<Side, { before: number; spent: number; fielded: number; survivors: number; survivorBase: number }> = {
+    A: { before: 0, spent: 0, fielded: 0, survivors: 0, survivorBase: 0 },
+    B: { before: 0, spent: 0, fielded: 0, survivors: 0, survivorBase: 0 },
+  };
+  const updatedGarage: Record<Side, UnitRecord[]> = { A: [], B: [] };
+
+  for (const side of ['A', 'B'] as const) {
+    const player = players[side];
+    const draft = drafts[side];
+    const info = sideInfo[side];
+    info.before = player.supply;
+    for (const rec of draftUnits(player, draft)) {
+      const placement = findPlacement(draft, rec.id);
+      if (!placement) {
+        updatedGarage[side].push(rec);
+        continue;
+      }
+      const simId = simIdOf.get(rec.id);
+      const outcome = outcomeOf(simId);
+      const alive = outcome ? outcome.alive : false;
+      const kills = outcome ? outcome.kills : 0;
+      const outXp = outcome ? outcome.xp : 0;
+      const xpGained = alive ? outXp : Math.floor(outXp / 2);
+      const xp = rec.xp + xpGained;
+      const level = Math.max(rec.level, levelForXp(xp, econ));
+      info.spent += deploymentCost(rec, econ);
+      info.fielded += 1;
+      if (alive) {
+        info.survivors += 1;
+        info.survivorBase += UNITS[rec.kind].cost;
+      }
+      updatedGarage[side].push({
+        ...rec,
+        xp,
+        level,
+        wrecked: !alive,
+        stance: placement.stance,
+        kills: rec.kills + kills,
+        battles: rec.battles + 1,
+      });
+      lines.push({
+        unitId: rec.id,
+        side,
+        kind: rec.kind,
+        name: rec.name,
+        survived: alive,
+        kills,
+        damage: simId === undefined ? 0 : (damageBySim.get(simId) ?? 0),
+        xpGained,
+        levelBefore: rec.level,
+        levelAfter: level,
+        wrecked: !alive,
+      });
+    }
+  }
+
+  const summarySides = {} as Record<Side, SideRoundLine>;
+  for (const side of ['A', 'B'] as const) {
+    const player = players[side];
+    const info = sideInfo[side];
+    let income: number;
+    let damage = 0;
+    if (winner === 'draw') {
+      income = econ.incomeDraw;
+    } else if (winner === side) {
+      income = econ.incomeWinner;
+    } else {
+      income = econ.incomeLoser;
+      damage = Math.floor((econ.battleDamageBp * sideInfo[otherSide(side)].survivorBase) / 10000);
+    }
+    const supplyAfter = Math.max(0, info.before - info.spent + income - damage);
+    summarySides[side] = {
+      supplyBefore: info.before,
+      spent: info.spent,
+      income,
+      damage,
+      supplyAfter,
+      fielded: info.fielded,
+      survivors: info.survivors,
+    };
+    newPlayers[side] = {
+      ...player,
+      supply: supplyAfter,
+      garage: updatedGarage[side].sort((a, b) => a.id - b.id),
+      roundsWon: player.roundsWon + (winner === side ? 1 : 0),
+      lastPlacements: [...drafts[side].placements],
+    };
+  }
+
+  lines.sort((a, b) => a.unitId - b.unitId);
+  const summary: RoundSummary = {
+    round,
+    winner,
+    endReason: result.endReason,
+    ticks: result.ticks,
+    sides: summarySides,
+    units: lines,
+    mvp: pickMvp(lines),
+  };
+  return { players: newPlayers, summary };
 }
 
 /**
@@ -247,5 +532,15 @@ export function matchEndCheck(
   round: number,
   econ: EconomyTuning = ECONOMY,
 ): { winner: Winner; reason: 'supply' | 'maxRounds' } | null {
-  throw new Error('not implemented');
+  const brokeA = isBroke(players.A, econ);
+  const brokeB = isBroke(players.B, econ);
+  if (brokeA && brokeB) return { winner: 'draw', reason: 'supply' };
+  if (brokeA) return { winner: 'B', reason: 'supply' };
+  if (brokeB) return { winner: 'A', reason: 'supply' };
+  if (round >= econ.maxRounds) {
+    const a = players.A.supply;
+    const b = players.B.supply;
+    return { winner: a > b ? 'A' : b > a ? 'B' : 'draw', reason: 'maxRounds' };
+  }
+  return null;
 }
