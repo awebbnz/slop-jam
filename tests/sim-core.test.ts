@@ -508,25 +508,92 @@ describe('end check', () => {
     expect(res.winner).toBe('B');
     expect(res.endReason).toBe('eliminated');
   });
-  it('timeout compares total hp: damaging side B a little gives A the win at maxTicks', () => {
+  it('reaching maxTicks (the safety cap) is always a draw, even when one side has more hp (no tiebreak, S8b)', () => {
     const rules = rulesWith(reaper('B', 5), STILL);
     const units = [unit(1, 'A', 'pip', 4, 2, [...reap, ...still]), unit(2, 'B', 'pip', 4, 20, still)];
     const res = simulate(mkInput(units, flatMap(), { maxTicks: 30 }), rules);
     expect(res.endReason).toBe('timeout');
-    expect(res.winner).toBe('A');
+    expect(res.winner).toBe('draw');
     expect(res.ticks).toBe(30);
     expect(unitById(res.finalState, 2).hp).toBe(DEFAULT_RULES.units.pip.maxHp - 5);
-  });
-  it('timeout with equal hp is a draw, and total hp (not unit count) decides', () => {
-    const rules = rulesWith(STILL);
-    const draw = simulate(mkInput([unit(1, 'A', 'pip', 4, 2, still), unit(2, 'B', 'pip', 4, 20, still)], flatMap(), { maxTicks: 10 }), rules);
-    expect(draw.winner).toBe('draw');
-    // one stompy (260) against two zippies (50): A wins on hp
+    expect(ofType(res.events, 'end')).toEqual([{ type: 'end', tick: 30, winner: 'draw', reason: 'timeout' }]);
+    // one stompy against two zippies: still a draw at the cap
     const hp = simulate(
       mkInput([unit(1, 'A', 'stompy', 4, 2, still), unit(2, 'B', 'zippy', 4, 20, still), unit(3, 'B', 'zippy', 10, 20, still)], flatMap(), { maxTicks: 10 }),
       rules,
     );
-    expect(hp.winner).toBe('A');
+    expect(hp.winner).toBe('draw');
     expect(hp.endReason).toBe('timeout');
+  });
+  it('the default safety cap is 6000 ticks (300 s)', () => {
+    expect(DEFAULT_RULES.tuning.maxTicks).toBe(6000);
+  });
+});
+
+// ---- 9b. Defensive release (S8b anti-stalemate) -----------------------------------------------
+
+describe('defensive release', () => {
+  const RELEASE = 40;
+  const rules: SimRules = { ...DEFAULT_RULES, tuning: { ...DEFAULT_RULES.tuning, defensiveReleaseTicks: RELEASE } };
+  function def(id: number, side: Side, kind: UnitKind, x: number, y: number): UnitSetup {
+    return { id, side, kind, x, y, stance: 'defensive', effects: [] };
+  }
+  const leash = DEFAULT_RULES.tuning.leashTiles;
+
+  it('two Defensive squads out of range hold inside their leash, then are released after the quiet period and fight to elimination', () => {
+    const input = mkInput([def(1, 'A', 'pip', 10, 2), def(2, 'B', 'pip', 10, 20)], flatMap(), { maxTicks: 3000 });
+    const { world, state } = createBattle(input, rules);
+    const events: SimEvent[] = [];
+    while (state.tick < RELEASE) {
+      for (const e of step(world, state)) events.push(e);
+      for (const u of state.units) {
+        const dx = u.x - u.homeX;
+        const dy = u.y - u.homeY;
+        expect(dx * dx + dy * dy).toBeLessThanOrEqual(leash * leash);
+      }
+    }
+    expect(ofType(events, 'fire')).toEqual([]);
+    expect(ofType(events, 'release')).toEqual([{ type: 'release', tick: RELEASE }]);
+    expect(state.defensiveReleasedAt).toBe(RELEASE);
+    while (!state.ended) for (const e of step(world, state)) events.push(e);
+    expect(state.endReason).toBe('eliminated');
+    expect(ofType(events, 'release')).toHaveLength(1);
+    // after the release at least one unit left its leash
+    expect(state.units.some((u) => (u.x - u.homeX) ** 2 + (u.y - u.homeY) ** 2 > leash * leash)).toBe(true);
+  });
+
+  it('without the release the same battle is a draw at the safety cap', () => {
+    const never: SimRules = { ...DEFAULT_RULES, tuning: { ...DEFAULT_RULES.tuning, defensiveReleaseTicks: 1000000 } };
+    const res = simulate(mkInput([def(1, 'A', 'pip', 10, 2), def(2, 'B', 'pip', 10, 20)], flatMap(), { maxTicks: 600 }), never);
+    expect(res.winner).toBe('draw');
+    expect(res.endReason).toBe('timeout');
+    expect(ofType(res.events, 'release')).toEqual([]);
+  });
+
+  it('firing keeps the clock reset: units shooting each other never trigger a release, and lastShotTick follows the last shot', () => {
+    // Two Pips in range of each other (6 tiles), both rooted: they trade fire until one dies.
+    const tough: SimRules = { ...rules, effects: { ...rules.effects, still: STILL } };
+    const res = simulate(mkInput([unit(1, 'A', 'pip', 10, 8, still), unit(2, 'B', 'pip', 10, 13, still)], flatMap(), { maxTicks: 3000 }), tough);
+    expect(res.endReason).toBe('eliminated');
+    expect(ofType(res.events, 'release')).toEqual([]);
+    const fires = ofType(res.events, 'fire');
+    expect(fires.length).toBeGreaterThan(0);
+    expect(res.finalState.lastShotTick).toBe(fires[fires.length - 1]!.tick);
+    expect(res.finalState.defensiveReleasedAt).toBe(0);
+  });
+
+  it('a released Defensive unit no longer falls back from an enemy inside its minimum range', () => {
+    // Boomer (min range 6) with a rooted enemy Pip 3 tiles away. Leashed it steps back; after an
+    // early release (no shots for RELEASE ticks is impossible here, so force it) it holds and uses its MG.
+    const { world, state } = createBattle(mkInput([def(1, 'A', 'boomer', 10, 9), unit(2, 'B', 'pip', 10, 12, still)], flatMap(), { maxTicks: 3000 }), {
+      ...rules,
+      effects: { ...rules.effects, still: STILL },
+    });
+    state.defensiveReleasedAt = 1;
+    step(world, state);
+    const boomer = unitById(state, 1);
+    expect(boomer.moveCost).toBe(0);
+    expect(boomer.x).toBe(10);
+    expect(boomer.y).toBe(9);
   });
 });
