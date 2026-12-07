@@ -162,7 +162,7 @@ font:700 12px/1.2 ui-rounded,"Arial Rounded MT Bold","Nunito","Trebuchet MS",sys
 .shud .key{font-size:10px;font-weight:600;opacity:.7}
 .shud .msg{position:absolute;left:50%;transform:translateX(-50%);bottom:156px;max-width:calc(100% - 20px);padding:4px 14px;pointer-events:none;
 background:${CREAM};border:3px solid ${NAVY};border-radius:12px;font-size:13px}
-.shud .tray{bottom:10px;left:0;right:0;margin:0 auto;width:min(1100px,calc(100% - 20px));padding:6px 8px;display:flex;gap:12px;align-items:stretch;overflow-x:auto;overflow-y:hidden}
+.shud .tray{bottom:10px;left:0;right:0;margin:0 auto;width:min(1100px,calc(100% - 20px));padding:6px 8px;display:flex;gap:12px;align-items:stretch;overflow-x:auto;overflow-y:hidden;box-shadow:none;border-bottom-width:8px}
 .shud .tgrp{display:flex;flex-direction:column;gap:3px;flex:0 0 auto}
 .shud .tgrp .label{font-size:11px;padding-left:2px}
 .shud .cards{display:flex;gap:6px;padding:8px 2px 2px}
