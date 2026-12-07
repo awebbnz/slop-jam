@@ -8,7 +8,14 @@
 //  - Everything a hook creates has gen 1 and source = params.id.
 //  - Landing points are clamped per axis to [0, ctx.map.width * SUB - 1] and
 //    [0, ctx.map.height * SUB - 1] (clampInt).
-import type { EffectHooks, WeaponKind } from '../types';
+import { unitCenter } from '../combat';
+import { SUB, clampInt, divFloor, isqrt, mulBp } from '../fixed';
+import type { EffectHooks, ProjectileSpec, WeaponKind } from '../types';
+
+/** True for a shot of `weapon` that no upgrade has created yet (gen 0 or unset). */
+function qualifies(shot: { readonly weapon: WeaponKind; readonly gen?: number }, weapon: WeaponKind): boolean {
+  return shot.weapon === weapon && (shot.gen ?? 0) === 0;
+}
 
 export interface ClusterShotParams {
   /** Effect id, written to the children's `source`. */
@@ -35,8 +42,40 @@ export interface ClusterShotParams {
  * Flight time, origin, owner and targetId are the original's. No other hooks.
  */
 export function clusterShot(params: ClusterShotParams): EffectHooks {
-  void params;
-  return {};
+  return {
+    onFire(ctx, _self, _fx, plan) {
+      if (plan.slot !== 'primary') return;
+      const maxX = ctx.map.width * SUB - 1;
+      const maxY = ctx.map.height * SUB - 1;
+      const out: ProjectileSpec[] = [];
+      for (const s of plan.shots) {
+        if (!qualifies(s, params.weapon)) {
+          out.push(s);
+          continue;
+        }
+        const q = ctx.rngInt(4);
+        for (const o of params.offsets) {
+          let ox = o.x;
+          let oy = o.y;
+          for (let i = 0; i < q; i++) {
+            const nx = -oy;
+            oy = ox;
+            ox = nx;
+          }
+          out.push({
+            ...s,
+            toX: clampInt(s.toX + ox, 0, maxX),
+            toY: clampInt(s.toY + oy, 0, maxY),
+            damage: mulBp(s.damage, params.damageBp),
+            splashRadius: mulBp(s.splashRadius, params.radiusBp),
+            gen: 1,
+            source: params.id,
+          });
+        }
+      }
+      plan.shots = out;
+    },
+  };
 }
 
 export interface BarrageParams {
@@ -60,8 +99,24 @@ export interface BarrageParams {
  * Same landing point (no new scatter, no PRNG draw). The originals are unchanged. No other hooks.
  */
 export function barrage(params: BarrageParams): EffectHooks {
-  void params;
-  return {};
+  return {
+    onFire(_ctx, _self, _fx, plan) {
+      if (plan.slot !== 'primary') return;
+      const originals = plan.shots.slice();
+      for (const s of originals) {
+        if (!qualifies(s, params.weapon)) continue;
+        for (let k = 1; k <= params.extraShells; k++) {
+          plan.shots.push({
+            ...s,
+            flightTicks: s.flightTicks + k * params.gapTicks,
+            damage: mulBp(s.damage, params.damageBp),
+            gen: 1,
+            source: params.id,
+          });
+        }
+      }
+    },
+  };
 }
 
 export interface DelayedFuseParams {
@@ -83,8 +138,25 @@ export interface DelayedFuseParams {
  * The new projectile is a landing marker like any other, so units evade it. No other hooks.
  */
 export function delayedFuse(params: DelayedFuseParams): EffectHooks {
-  void params;
-  return {};
+  return {
+    onLand(ctx, _self, _fx, proj) {
+      if (!qualifies(proj, params.weapon)) return;
+      ctx.spawnProjectile({
+        ownerId: proj.ownerId,
+        weapon: proj.weapon,
+        fromX: proj.toX,
+        fromY: proj.toY,
+        toX: proj.toX,
+        toY: proj.toY,
+        flightTicks: params.delayTicks,
+        damage: mulBp(proj.damage, params.damageBp),
+        splashRadius: proj.splashRadius,
+        targetId: proj.targetId,
+        gen: 1,
+        source: params.id,
+      });
+    },
+  };
 }
 
 export interface HomingParams {
@@ -105,6 +177,24 @@ export interface HomingParams {
  * landTick is never changed. The core clamps the point and emits the 'aim' event. No other hooks.
  */
 export function homing(params: HomingParams): EffectHooks {
-  void params;
-  return {};
+  return {
+    onProjectileTick(ctx, _self, _fx, proj) {
+      if (!qualifies(proj, params.weapon)) return;
+      if (proj.landTick <= ctx.state.tick) return;
+      const t = ctx.unit(proj.targetId);
+      if (t === undefined || !t.alive || t.hp <= 0 || t.moveCost <= 0) return;
+      const c = unitCenter(t);
+      const dx = c.x - proj.toX;
+      const dy = c.y - proj.toY;
+      const d = isqrt(dx * dx + dy * dy);
+      if (d === 0) return;
+      if (d <= params.turnMilli) {
+        proj.toX = c.x;
+        proj.toY = c.y;
+      } else {
+        proj.toX += divFloor(dx * params.turnMilli, d);
+        proj.toY += divFloor(dy * params.turnMilli, d);
+      }
+    },
+  };
 }
