@@ -190,7 +190,11 @@ describe('a full round', () => {
     expect(s.drafts.B).not.toBeNull();
     for (const side of ['A', 'B'] as const) {
       expect(s.players[side].supply).toBe(s.lastRound!.sides[side].supplyAfter);
-      expect(s.players[side].supply).not.toBe(before.players[side].supply);
+      // The supply moved by exactly the round line (spend and income can cancel out, S8b).
+      const l = s.lastRound!.sides[side];
+      expect(l.supplyBefore).toBe(before.players[side].supply);
+      expect(l.supplyAfter).toBe(Math.max(0, l.supplyBefore - l.spent - l.upgrades + l.income - l.damage));
+      expect(l.spent).toBeGreaterThan(0);
       expect(s.players[side].garage.length).toBeGreaterThan(0);
     }
 
