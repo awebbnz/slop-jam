@@ -49,6 +49,12 @@ describe('formatters', () => {
   it('formats the supply line', () => {
     expect(formatSupplyLine(line)).toBe('30 - 12 spent + 8 income - 3 damage = 23');
   });
+  it('includes the upgrade spend when there is one', () => {
+    expect(formatSupplyLine({ ...line, spent: 9, upgrades: 4, supplyAfter: 22 })).toBe('30 - 9 spent - 4 upgrades + 8 income - 3 damage = 22');
+    const old = { ...line } as Partial<typeof line>;
+    delete old.upgrades;
+    expect(formatSupplyLine(old as typeof line)).toBe('30 - 12 spent + 8 income - 3 damage = 23');
+  });
   it('labels timer choices', () => {
     expect(timerLabel(0)).toBe('Off');
     expect(timerLabel(60)).toBe('60 s');
