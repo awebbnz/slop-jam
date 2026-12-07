@@ -346,7 +346,11 @@ export function createUnitLayer(map: HeightMap): UnitLayer {
       let h = heightCache.get(hkey);
       if (h === undefined) {
         model.object.updateMatrixWorld(true);
-        const box = new THREE.Box3().setFromObject(model.object);
+        // Visible parts only (Shelly's dome and the muzzle flashes start hidden).
+        const box = new THREE.Box3();
+        model.object.traverseVisible((o) => {
+          if (o instanceof THREE.Mesh) box.expandByObject(o, false);
+        });
         h = box.isEmpty() ? model.footprint : box.max.y - box.min.y;
         heightCache.set(hkey, h);
       }

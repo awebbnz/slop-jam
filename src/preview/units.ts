@@ -140,11 +140,11 @@ function buildGallery(): void {
     configureSun(sun);
   }
   const rows: Array<{ side: Side; wrecked: boolean; z: number }> = [
-    { side: 'A', wrecked: false, z: -2.6 },
+    { side: 'A', wrecked: false, z: -1.9 },
     { side: 'B', wrecked: false, z: 0 },
-    { side: 'A', wrecked: true, z: 2.6 },
+    { side: 'A', wrecked: true, z: 1.9 },
   ];
-  const spacing = 2.1;
+  const spacing = 1.55;
   for (const row of rows) {
     UNIT_KINDS.forEach((kind, i) => {
       const opts = galleryTheme ? { teamHex: galleryTheme.teamPaint[row.side], emissive: galleryTheme.unitEmissive } : undefined;
@@ -171,6 +171,7 @@ function buildGallery(): void {
   if (compare) {
     addHalfLabel('Navy #1d2342', 0);
     addHalfLabel('Dark grey #2a2c31', 50);
+    label.style.display = 'none';
   }
   galleryScene = gs;
   galleryCam = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
@@ -191,7 +192,8 @@ function configureSun(sun: THREE.DirectionalLight): void {
 function addHalfLabel(text: string, leftPct: number): void {
   const d = document.createElement('div');
   d.textContent = text;
-  d.style.cssText = `position:fixed;top:8px;left:${leftPct}%;width:50%;text-align:center;font:bold 15px monospace;color:#1d2342;pointer-events:none`;
+  // Compare mode stacks the two renders: navy on top, dark grey below.
+  d.style.cssText = `position:fixed;left:12px;top:calc(${leftPct}% + 8px);font:bold 18px monospace;color:#1d2342;pointer-events:none`;
   document.body.appendChild(d);
 }
 
@@ -204,21 +206,26 @@ function renderGallery(t: number): void {
   galleryModels.forEach((m, i) => {
     m.model.update(dt, t + i * 0.37, { moving: m.moves, recoil, flash: 0, shieldFrac: 1 });
   });
+  // Compare: two full-width renders stacked (viewport y counts from the bottom), navy on top.
+  const hTop = Math.floor(H / 2);
   const views = compare
     ? [
-        { x: 0, w: Math.floor(W / 2), color: OUTLINE_COLORS.navy },
-        { x: Math.floor(W / 2), w: W - Math.floor(W / 2), color: OUTLINE_COLORS.grey },
+        { y: H - hTop, h: hTop, color: OUTLINE_COLORS.navy as number | null },
+        { y: 0, h: H - hTop, color: OUTLINE_COLORS.grey as number | null },
       ]
-    : [{ x: 0, w: W, color: null as number | null }];
+    : [{ y: 0, h: H, color: null as number | null }];
   renderer.setScissorTest(true);
   for (const v of views) {
     if (v.color !== null) setOutlineColor(v.color);
-    renderer.setViewport(v.x, 0, v.w, H);
-    renderer.setScissor(v.x, 0, v.w, H);
-    galleryCam.aspect = v.w / H;
-    const span = 9.5 / Math.min(1, galleryCam.aspect / 1.6);
-    galleryCam.position.set(0, span * 0.62, span * 1.05);
-    galleryCam.lookAt(0, 0.4, 0);
+    renderer.setViewport(0, v.y, W, v.h);
+    renderer.setScissor(0, v.y, W, v.h);
+    galleryCam.aspect = W / v.h;
+    // Fit the rows (about 12.5 x 5.5 world units, 1.4 tall) to the view.
+    const tanV = Math.tan(THREE.MathUtils.degToRad(galleryCam.fov / 2));
+    const d = Math.max(6.8 / (tanV * galleryCam.aspect), 2.9 / tanV);
+    const pitch = THREE.MathUtils.degToRad(34);
+    galleryCam.position.set(0, d * Math.sin(pitch), d * Math.cos(pitch));
+    galleryCam.lookAt(0, 0.45, 0);
     galleryCam.updateProjectionMatrix();
     renderer.render(galleryScene, galleryCam);
   }
